@@ -1,9 +1,9 @@
 {
   "name": "interactive-slides",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "private": true,
   "type": "module",
-  "description": "Offline-first interactive Reveal.js v5 slide authoring, validation, logic verification, QA, and GPTs/Gems export toolkit.",
+  "description": "Offline-first interactive Reveal.js v5 slide authoring, validation, logic verification, QA, and Gemini Skill / ChatGPT Plugin export toolkit.",
   "engines": {
     "node": ">=18.0.0"
   },

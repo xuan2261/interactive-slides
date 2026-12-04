@@ -1,4 +1,7 @@
-# Hướng dẫn triển khai OpenAI Custom GPT (Interactive Slides v5.1)
+> **CẢNH BÁO NGỪNG HỖ TRỢ (11/12/2026):** OpenAI ngừng hỗ trợ Custom GPTs từ ngày 11/12/2026 — thư mục này chỉ giữ lại để tương thích ngược.
+> Vui lòng chuyển sang gói chính thức **ChatGPT Web Plugin** tại `exports/chatgpt-plugin/` (xem `exports/chatgpt-plugin/CHATGPT-WEB-INSTALL.md`).
+
+# Hướng dẫn triển khai OpenAI Custom GPT (Legacy — Interactive Slides v5.2.0)
 
 - **Độ dài `00-INSTRUCTIONS.txt`:** **6167 / 8,000 ký tự** (ngưỡng an toàn ≤ 7800).
 - **Không xung đột hợp đồng:** 1 chuẩn marker duy nhất (`@@TITLE@@`, `@@THEME_OVERRIDE@@`, `@@SLIDES@@`) và 1 chuẩn widget duy nhất (`data-widget` + `data-config`).
@@ -8,7 +11,7 @@
 | Tệp | Kích thước | Vai trò |
 |---|---:|---|
 | `00-INSTRUCTIONS.txt` | 6.7 KB | System Instructions dán vào Custom GPT (≤ 7,800 ký tự) |
-| `01-authoring-and-patterns.md` | 23.3 KB | Knowledge #1: Hợp đồng soạn thảo & 12 mẫu slide |
+| `01-authoring-and-patterns.md` | 23.4 KB | Knowledge #1: Hợp đồng soạn thảo & 12 mẫu slide |
 | `02-pedagogy-and-terminology.md` | 16.0 KB | Knowledge #2: Sư phạm HVHQ & chuẩn thuật ngữ |
 | `03-widget-catalog.md` | 12.2 KB | Knowledge #3: Danh mục JSON 19 widget |
 | `TEMPLATE-offline.html` | 1314.6 KB | Knowledge #4: Template offline đầy đủ cho Code Interpreter |

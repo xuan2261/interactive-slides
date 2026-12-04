@@ -1,6 +1,6 @@
-# Authoring Contract & Slide Patterns (v5.1)
+# Authoring Contract & Slide Patterns (v5.2.0)
 
-> Tự động đóng gói từ nguồn chuẩn Interactive Slides v5.1. Không chỉnh sửa tay.
+> Tự động đóng gói từ nguồn chuẩn Interactive Slides v5.2.0. Không chỉnh sửa tay.
 ---
 
 # Hợp đồng soạn thảo nội dung (Authoring Contract v5.1)
@@ -48,7 +48,7 @@ Mọi widget tương tác và câu hỏi quiz đều dùng duy nhất một mẫ
 - **`truth-table.hidden`** (`boolean`, mặc định `true`): ẩn bảng trạng thái ban đầu sau nút **Hiện/Ẩn bảng trạng thái** theo chuẩn sư phạm giảng đường; đặt `"hidden": false` khi cần mở sẵn ngay khi chiếu.
 - **`kmap.indexing`** (`"gray"` | `"binary"`, mặc định `"gray"`): chọn thứ tự nhãn hàng/cột bìa Karnaugh — `"gray"` (`00, 01, 11, 10`) là chuẩn rút gọn liền kề; `"binary"` (`00, 01, 10, 11`) dùng để giảng viên đối chiếu lý do lập bảng nhị phân thuần không tạo được tính liền kề.
 
-Xem đầy đủ schema JSON và ví dụ cấu hình của 19 widget tại `references/widget-catalog.md` (tự sinh từ registry bằng `merge.html`).
+Xem đầy đủ schema JSON và ví dụ cấu hình của 19 widget tại `references/widget-catalog.md` (xem tệp `03-widget-catalog.md` đính kèm trong Knowledge).
 
 ## 3. Hợp đồng JSON của `quiz` và `random-picker`
 
@@ -131,7 +131,7 @@ Sĩ số mặc định là `23` (giảng viên sửa trực tiếp trên ô nh�
 
 ## 5. Nhúng hình ảnh, `.diagram-img`, `replaced-image` & Logo học viện
 
-- Khi bài gốc `.pptx` có hình ảnh, giữ nguyên tên tệp ảnh (ví dụ `image1.png`) trong `<img src="image1.png" alt="...">` để Code Interpreter hoặc `merge.html` tự nhúng base64 khi xuất.
+- Khi bài gốc `.pptx` có hình ảnh, giữ nguyên tên tệp ảnh (ví dụ `image1.png` hoặc `slide-01-img-01.png`) trong `<img class="diagram-img" src="image1.png" alt="...">` để `build_web.py` (Python sandbox) hoặc `merge.html` tự nhúng base64 khi xuất.
 - Không tự gõ tay chuỗi base64 trong tệp nội dung vì dễ cắt cụt hoặc sai mã hóa; không dùng URL `http://`/`https://` vì máy chiếu không có Internet.
 - Với ảnh sơ đồ nét đen nền trong suốt, dùng lớp có sẵn **`.diagram-img`** trong `runtime/css/theme.css` (không viết mã màu hex trong inline `style="..."` để đạt Quy tắc #9 của `merge.html`):
 

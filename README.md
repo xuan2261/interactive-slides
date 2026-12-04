@@ -1,8 +1,17 @@
-# Interactive Slides v5.1 — Hệ thống Bài giảng Tương tác HTML5 Offline
+# Interactive Slides v5.2 — Hệ thống Bài giảng Tương tác HTML5 Offline
 
 Bộ kỹ năng và chuỗi công cụ chuyển đổi giáo án (PowerPoint/PPTX, PDF, Markdown) thành **1 tệp HTML5 Reveal.js chạy ngoại tuyến hoàn toàn** cho môn **Điện tử số** và các học phần học viện — tích hợp sẵn 19 widget tương tác (2 core + 17 mô phỏng mạch số), KaTeX offline, bảng đen Chalkboard, Menu mục lục và bộ kiểm chứng chất lượng 3 cổng.
 
-## Cài đặt môi trường (Windows, macOS & Linux)
+## Cài đặt theo nền tảng (2026)
+
+| Nền tảng | Gói sử dụng & Cách cài đặt |
+|---|---|
+| **Claude Code / Gemini CLI / Codex CLI** | Dùng trực tiếp thư mục gốc `interactive-slides/` (chuẩn mở Agent Skills `SKILL.md` + `references/` + `scripts/`). |
+| **Gemini Web** (`gemini.google.com` — Skills thay Gems từ 17/11/2026) | Tải lên `exports/gemini-skill/interactive-slides-gemini-skill.zip` (hoặc thư mục `exports/gemini-skill/interactive-slides/`) trong mục **Skills**; mở `merge.html` (722 KB, hỗ trợ kéo-thả `.pptx`) nếu không dùng Python sandbox. |
+| **ChatGPT Web** (`chatgpt.com` — Plugins & Skills thay Custom GPTs từ 11/12/2026) | Dùng `exports/chatgpt-plugin/interactive-slides-chatgpt-plugin.zip` (chuẩn `plugin.json` + `skills/interactive-slides/` + `agents/openai.yaml` + `scripts/build_web.py` cho Code Interpreter) hoặc cài qua `.agents/plugins/marketplace.json` / `@plugin-creator` theo `exports/chatgpt-plugin/CHATGPT-WEB-INSTALL.md`. |
+| **Dự phòng** (Custom GPTs / Gemini Gems cũ & ChatGPT Projects) | Dùng `exports/gpts/` và `exports/gems/` (đã gắn cảnh báo chuyển đổi sang Skills/Plugins). |
+
+## Cài đặt môi trường CLI (Windows, macOS & Linux)
 
 - **Yêu cầu:** Node.js ≥ 18 và Python ≥ 3.10.
 - **Cài đặt phụ thuộc Python & trình duyệt QA (chạy giống nhau trên Windows / macOS / Linux):**
@@ -42,9 +51,11 @@ Mở trực tiếp `dist/bai-2-1.html` bằng bất kỳ trình duyệt hiện �
 ```text
 interactive-slides/
 ├── SKILL.md                             # Điểm vào kỹ năng (≤ 5 KB, nạp tài liệu theo tình huống)
-├── README.md                            # Hướng dẫn cài đặt xuyên nền tảng, lệnh CLI và xuất gói
+├── README.md                            # Bảng cài đặt 4 nền tảng (2026), lệnh CLI và xuất gói
 ├── package.json                         # Tập lệnh npm (build, validate, check-logic, catalog, export, test)
 ├── requirements.txt                     # Danh sách gói Python cố định (python-pptx, Pillow, playwright...)
+├── .agents/
+│   └── plugins/marketplace.json         # Manifest đăng ký ChatGPT Web Plugin / Codex marketplace
 ├── references/                          # 6 tài liệu quy chuẩn (nạp 1 cấp từ SKILL.md)
 │   ├── authoring-contract.md            # Marker, data-widget, quiz.verify, data-verify-expr, .diagram-img
 │   ├── widget-catalog.md                # Danh mục 19 widget (tự sinh qua build.mjs --generate-catalog)
@@ -55,11 +66,16 @@ interactive-slides/
 ├── runtime/                             # CSS chủ đề (.diagram-img), 6 mô-đun lõi, 17 widget DTSo & vendor
 │   └── vendor/THIRD_PARTY_LICENSES.txt  # Thông tin giấy phép mã nguồn mở các thư viện nhúng offline
 ├── templates/                           # Khung deck.html tích hợp sẵn toàn bộ runtime
-├── scripts/                             # 7 công cụ tự động hóa và bộ test scripts/tests/
-│   └── run_py.mjs                       # Trình gọi Python xuyên nền tảng (Windows/macOS/Linux)
+├── scripts/                             # 8 công cụ tự động hóa và bộ test scripts/tests/
+│   ├── run_py.mjs                       # Trình gọi Python xuyên nền tảng (Windows/macOS/Linux)
+│   └── build_web.py                     # Trình build Python thuần (zero-dep) cho Code Interpreter / Web sandbox
 ├── examples/                            # Bài giảng mẫu golden-2-1.html
 ├── evals/                               # rubric.md, CHANGELOG.md, routing-cases.json, cases/, decks/, results/
-└── exports/                             # Gói xuất sẵn cho Custom GPTs (gpts/) và Gemini Gems (gems/)
+└── exports/                             # Gói xuất đồng bộ cho 4 nền tảng AI
+    ├── gemini-skill/                    # Gói Gemini Web Skill chính thức + interactive-slides-gemini-skill.zip
+    ├── chatgpt-plugin/                  # Gói ChatGPT Web Plugin chính thức + ZIP + CHATGPT-WEB-INSTALL.md
+    ├── gpts/                            # Gói dự phòng cho Custom GPTs cũ & ChatGPT Projects
+    └── gems/                            # Gói dự phòng cho Gemini Gems cũ
 ```
 
 ## Bảng lệnh CLI
@@ -69,10 +85,11 @@ interactive-slides/
 | `scripts/run_py.mjs` | Gọi Python xuyên nền tảng (tránh stub Win) | `node scripts/run_py.mjs <script.py> [args...]` |
 | `scripts/extract_source.py` | Tách chữ, dàn ý, ảnh & GIF động Proteus | `node scripts/run_py.mjs scripts/extract_source.py --input file.pptx --out-dir work` |
 | `scripts/build.mjs` | Build HTML offline hoặc tái sinh catalog | `node scripts/build.mjs --content c.html --out deck.html` / `--generate-catalog` |
+| `scripts/build_web.py` | Build HTML offline không cần Node.js (sandbox) | `python3 scripts/build_web.py --content c.html --out deck.html` |
 | `scripts/validate.mjs` | Kiểm tra hợp đồng, 0 URL ngoài, notes, dàn ý | `node scripts/validate.mjs deck.html --outline outline.json --strict` |
 | `scripts/check_logic.mjs` | Tự kiểm chứng logic mạch số, 5 FF và quiz | `node scripts/check_logic.mjs deck.html` |
 | `scripts/qa.py` | QA trình duyệt ngoại tuyến (28px & 56px) | `node scripts/run_py.mjs scripts/qa.py deck.html --screenshots-dir shots` |
-| `scripts/export_bundles.mjs` | Đóng gói tri thức cho GPTs và Gems | `node scripts/export_bundles.mjs` |
+| `scripts/export_bundles.mjs` | Đóng gói Gemini Skill, ChatGPT Plugin & GPTs/Gems | `node scripts/export_bundles.mjs` |
 
 Chạy toàn bộ kiểm thử tự động (Node + Python):
 
@@ -83,10 +100,13 @@ node --test scripts/tests/test_*.mjs
 node scripts/run_py.mjs -m unittest discover -s scripts/tests
 ```
 
-## Xuất gói cho các nền tảng AI (Claude Code / GPTs / Gems)
+## Tái đóng gói đồng bộ đa nền tảng
 
-1. **Claude Code / AgentKit:** dùng trực tiếp thư mục `interactive-slides/` làm thư mục skill chuẩn (`SKILL.md` + `references/` + `scripts/`).
-2. **ChatGPT Custom GPTs & Google Gemini Gems:** chạy `node scripts/export_bundles.mjs` để tạo các tệp tri thức hợp nhất đặt tại `exports/gpts/` và `exports/gems/` (đồng bộ trực tiếp từ `SKILL.md` và `references/`, tránh lệch phiên bản).
+Chạy `npm run export` (tức `node scripts/export_bundles.mjs`) để sinh đồng bộ toàn bộ gói phân phối từ một nguồn duy nhất (`SKILL.md`, `references/`, `templates/deck.html`, `scripts/build_web.py`):
+
+- **Gemini Web Skill:** `exports/gemini-skill/interactive-slides/` và `exports/gemini-skill/interactive-slides-gemini-skill.zip`.
+- **ChatGPT Web Plugin:** `exports/chatgpt-plugin/` (gồm `plugin.json`, `.codex-plugin/plugin.json`, `skills/interactive-slides/`, `agents/openai.yaml`, `CHATGPT-WEB-INSTALL.md`), tệp nén `exports/chatgpt-plugin/interactive-slides-chatgpt-plugin.zip` và `.agents/plugins/marketplace.json`.
+- **Gói dự phòng:** `exports/gpts/` và `exports/gems/` (kèm `merge.html` 722 KB và cảnh báo chuyển đổi).
 
 ## Mở rộng & Đánh giá
 

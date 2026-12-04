@@ -1,15 +1,11 @@
 #!/usr/bin/env node
 /**
- * export_bundles.mjs — Single-source-of-truth exporter for OpenAI Custom GPTs
- * and Google Gemini Gems bundles (interactive-slides v5.1).
+ * export_bundles.mjs — Single-source-of-truth exporter for:
+ *   - Google Gemini Web Skills & Gemini CLI (exports/gemini-skill/)
+ *   - OpenAI ChatGPT Web Plugins & Codex (exports/chatgpt-plugin/ + .agents/plugins/marketplace.json)
+ *   - Legacy OpenAI Custom GPTs (exports/gpts/) & Google Gemini Gems (exports/gems/)
  *
- * Generates:
- *   - exports/gpts/{00-INSTRUCTIONS.txt, 01-authoring-and-patterns.md,
- *                   02-pedagogy-and-terminology.md, 03-widget-catalog.md,
- *                   TEMPLATE-offline.html, merge.html, README-DEPLOY.md}
- *   - exports/gems/{00-INSTRUCTIONS.txt, 01-authoring-and-patterns.md,
- *                   02-pedagogy-and-terminology.md, 03-widget-catalog.md,
- *                   TEMPLATE-offline.html, merge.html, README-DEPLOY.md}
+ * Interactive Slides v5.2.0 — zero-dependency Node.js exporter.
  *
  * CLI:
  *   node scripts/export_bundles.mjs [--allow-missing] [--out-dir <dir>]
@@ -27,7 +23,123 @@ import {
   generateCatalog
 } from './build.mjs';
 
+export const PACKAGE_VERSION = '5.2.0';
 const GPTS_MAX_CHARS = 7800;
+const SKILL_MD_MAX_LINES = 120;
+const SKILL_MD_MAX_BYTES = 4800;
+const SKILL_DESC_MAX_CHARS = 500;
+
+export const PORTABLE_SKILL_DESCRIPTION =
+  'Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes into offline interactive HTML5 Reveal.js slides for digital electronics and academy courses (chuyển giáo án PPTX/PDF/MD thành bài giảng HTML5 offline Điện tử số với 19 widget, KaTeX và quiz). Not for exporting .pptx files, Google Slides, Word reports, or marketing decks.';
+
+/** Pure-Node IEEE 802.3 CRC-32 table for deterministic zero-dependency ZIP creation */
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c = CRC32_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/**
+ * Build a deterministic, PKZIP 2.0-compliant ZIP archive Buffer using Node.js stdlib only.
+ * Uses POSIX '/' paths, UTF-8 filename flag (0x0800), fixed DOS timestamp (2026-12-04 00:00:00),
+ * and DEFLATE level 9 (falling back to STORE if compressed is not smaller).
+ * @param {Array<{ name: string, data: Buffer | string, executable?: boolean }>} entries
+ */
+export function createZipBuffer(entries) {
+  const sorted = [...entries]
+    .map((e) => ({
+      name: String(e.name).replace(/\\/g, '/').replace(/^\/+/, ''),
+      data: Buffer.isBuffer(e.data) ? e.data : Buffer.from(String(e.data), 'utf8'),
+      executable: Boolean(e.executable)
+    }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
+  // Fixed DOS date/time: 2026-12-04 00:00:00 for reproducible builds
+  const dosTime = 0x0000;
+  const dosDate = ((2026 - 1980) << 9) | (12 << 5) | 4;
+  const utf8Flag = 0x0800;
+
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const entry of sorted) {
+    const nameBuf = Buffer.from(entry.name, 'utf8');
+    const rawBuf = entry.data;
+    const crc = crc32(rawBuf);
+    const deflated = zlib.deflateRawSync(rawBuf, { level: 9 });
+    const useDeflate = deflated.length < rawBuf.length;
+    const method = useDeflate ? 8 : 0;
+    const payload = useDeflate ? deflated : rawBuf;
+
+    // Local File Header (30 bytes + filename)
+    const lfh = Buffer.alloc(30);
+    lfh.writeUInt32LE(0x04034b50, 0);
+    lfh.writeUInt16LE(20, 4); // version needed to extract (2.0)
+    lfh.writeUInt16LE(utf8Flag, 6);
+    lfh.writeUInt16LE(method, 8);
+    lfh.writeUInt16LE(dosTime, 10);
+    lfh.writeUInt16LE(dosDate, 12);
+    lfh.writeUInt32LE(crc, 14);
+    lfh.writeUInt32LE(payload.length, 18);
+    lfh.writeUInt32LE(rawBuf.length, 22);
+    lfh.writeUInt16LE(nameBuf.length, 26);
+    lfh.writeUInt16LE(0, 28); // extra field length
+
+    localParts.push(lfh, nameBuf, payload);
+
+    // Central Directory Header (46 bytes + filename)
+    const cdh = Buffer.alloc(46);
+    const unixMode = entry.executable ? 0o100755 : 0o100644;
+    cdh.writeUInt32LE(0x02014b50, 0);
+    cdh.writeUInt16LE((3 << 8) | 20, 4); // version made by: UNIX + PKZIP 2.0
+    cdh.writeUInt16LE(20, 6); // version needed
+    cdh.writeUInt16LE(utf8Flag, 8);
+    cdh.writeUInt16LE(method, 10);
+    cdh.writeUInt16LE(dosTime, 12);
+    cdh.writeUInt16LE(dosDate, 14);
+    cdh.writeUInt32LE(crc, 16);
+    cdh.writeUInt32LE(payload.length, 20);
+    cdh.writeUInt32LE(rawBuf.length, 24);
+    cdh.writeUInt16LE(nameBuf.length, 28);
+    cdh.writeUInt16LE(0, 30); // extra length
+    cdh.writeUInt16LE(0, 32); // comment length
+    cdh.writeUInt16LE(0, 34); // disk number start
+    cdh.writeUInt16LE(0, 36); // internal attrs
+    cdh.writeUInt32LE((unixMode << 16) >>> 0, 38); // external attrs
+    cdh.writeUInt32LE(offset, 42); // relative offset of local header
+
+    centralParts.push(cdh, nameBuf);
+    offset += lfh.length + nameBuf.length + payload.length;
+  }
+
+  const centralDir = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4); // disk number
+  eocd.writeUInt16LE(0, 6); // disk with central dir
+  eocd.writeUInt16LE(sorted.length, 8);
+  eocd.writeUInt16LE(sorted.length, 10);
+  eocd.writeUInt32LE(centralDir.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20); // comment length
+
+  return Buffer.concat([...localParts, centralDir, eocd]);
+}
 
 function readRef(relPath) {
   const full = path.join(PROJECT_ROOT, relPath);
@@ -38,35 +150,47 @@ function readRef(relPath) {
 }
 
 /**
- * Strip CLI-only commands & script filenames from reference markdown when packaging
- * for web-only GPTs / Gems knowledge bases (no local Node/Python CLI available).
+ * Strip CLI-only Node/local script commands from reference markdown when packaging
+ * for web-only GPTs / Gems / Gemini Skills / ChatGPT Plugins.
  */
-export function stripCliReferences(mdText) {
+export function stripCliReferences(mdText, options = {}) {
+  const {
+    catalogRef = '03-widget-catalog.md',
+    catalogContext = 'đính kèm trong Knowledge',
+    builderLabel = 'trình ghép slide (`merge.html` / `TEMPLATE-offline.html`)',
+    fallbackTool = '`merge.html`'
+  } = options;
+
   let out = String(mdText || '');
 
-  // Rewrite known CLI-centric phrases into GPTs/Gems-accurate guidance
+  // Rewrite known CLI-centric phrases into web-bundle-accurate guidance
   out = out
-    .replace(
-      /cho `scripts\/build\.mjs`/gi,
-      'cho trình ghép slide (`merge.html` / `TEMPLATE-offline.html`)'
-    )
+    .replace(/cho `scripts\/build\.mjs`/gi, `cho ${builderLabel}`)
     .replace(
       /## 1\. Cấu trúc marker cho `scripts\/build\.mjs --content`/gi,
       '## 1. Cấu trúc marker 3 phần chuẩn'
     )
     .replace(
       /tự sinh trực tiếp từ registry bằng `node scripts\/build\.mjs --generate-catalog`/gi,
-      'xem tệp `03-widget-catalog.md` đính kèm trong Knowledge'
+      `xem tệp \`${catalogRef}\` ${catalogContext}`
+    )
+    .replace(
+      /tự sinh từ registry bằng `node scripts\/build\.mjs --generate-catalog`/gi,
+      `xem tệp \`${catalogRef}\` ${catalogContext}`
     )
     .replace(
       /^- Đặt ảnh trích xuất từ `scripts\/extract_source\.py`.*$/gim,
-      '- Khi bài gốc `.pptx` có hình ảnh, giữ nguyên tên tệp ảnh (ví dụ `image1.png`) trong `<img src="image1.png" alt="...">` để Code Interpreter hoặc `merge.html` tự nhúng base64 khi xuất.'
+      '- Khi bài gốc `.pptx` có hình ảnh, giữ nguyên tên tệp ảnh (ví dụ `image1.png` hoặc `slide-01-img-01.png`) trong `<img class="diagram-img" src="image1.png" alt="...">` để `build_web.py` (Python sandbox) hoặc `merge.html` tự nhúng base64 khi xuất.'
     )
-    // Remove lines that solely show CLI invocations (node scripts/..., python3 scripts/..., npm run ...)
-    .replace(/^[ \t]*(?:[-*]\s*)?`?(?:node|python3?|npm\s+run)\s+scripts\/[^\n]*$/gim, '')
-    // Scrub any remaining inline mentions of CLI scripts
-    .replace(/`?(?:node|python3?)\s+scripts\/[a-zA-Z0-9_./-]+(?:\s+[^`\n]*)?`?/gi, '`merge.html`')
-    .replace(/`?(?:scripts\/)?(?:extract_source\.py|build\.mjs|validate\.mjs|check_logic\.mjs|qa\.py|export_bundles\.mjs|run_py\.mjs)`?/gi, '`merge.html`')
+    // Remove lines that solely show local Node/npm CLI invocations (keep build_web.py if present)
+    .replace(/^[ \t]*(?:[-*]\s*)?`?(?:node|npm\s+run)\s+scripts\/[^\n]*$/gim, '')
+    .replace(/^[ \t]*(?:[-*]\s*)?`?python3?\s+scripts\/(?:extract_source|qa)\.py[^\n]*$/gim, '')
+    // Scrub any remaining inline mentions of local-only CLI scripts
+    .replace(/`?(?:node|python3?)\s+scripts\/(?!build_web\.py)[a-zA-Z0-9_./-]+(?:\s+[^`\n]*)?`?/gi, fallbackTool)
+    .replace(
+      /`?(?:scripts\/)?(?:extract_source\.py|build\.mjs|validate\.mjs|check_logic\.mjs|qa\.py|export_bundles\.mjs|run_py\.mjs)`?/gi,
+      fallbackTool
+    )
     .replace(/\n{3,}/g, '\n\n');
 
   return out.trim();
@@ -76,7 +200,7 @@ function combineMarkdown(title, parts) {
   const header = [
     `# ${title}`,
     '',
-    '> Tự động đóng gói từ nguồn chuẩn Interactive Slides v5.1. Không chỉnh sửa tay.',
+    `> Tự động đóng gói từ nguồn chuẩn Interactive Slides v${PACKAGE_VERSION}. Không chỉnh sửa tay.`,
     ''
   ].join('\n');
 
@@ -955,8 +1079,334 @@ function formatFileTable(dirPath, files) {
   return rows.join('\n');
 }
 
+function buildPortableSkillFrontmatter() {
+  if (PORTABLE_SKILL_DESCRIPTION.length > SKILL_DESC_MAX_CHARS) {
+    throw new Error(
+      `Portable skill description exceeds ${SKILL_DESC_MAX_CHARS} chars (${PORTABLE_SKILL_DESCRIPTION.length}).`
+    );
+  }
+  return [
+    '---',
+    'name: interactive-slides',
+    `description: ${JSON.stringify(PORTABLE_SKILL_DESCRIPTION)}`,
+    'license: ISC',
+    'metadata:',
+    `  version: "${PACKAGE_VERSION}"`,
+    '---'
+  ].join('\n');
+}
+
+function assertSkillMdLimits(label, content) {
+  const lineCount = content.split(/\r?\n/).length;
+  const byteSize = Buffer.byteLength(content, 'utf8');
+  if (lineCount > SKILL_MD_MAX_LINES) {
+    throw new Error(`${label} SKILL.md exceeds ${SKILL_MD_MAX_LINES} lines (${lineCount} lines).`);
+  }
+  if (byteSize > SKILL_MD_MAX_BYTES) {
+    throw new Error(`${label} SKILL.md exceeds ${SKILL_MD_MAX_BYTES} bytes (${byteSize} bytes).`);
+  }
+}
+
+/** Build Gemini Web Skill & Gemini CLI SKILL.md (strictly portable frontmatter, <= 120 lines, <= 4.8 KB) */
+export function buildGeminiSkillMd() {
+  const content = `${buildPortableSkillFrontmatter()}
+
+# Interactive Slides HVHQ (v${PACKAGE_VERSION} — Gemini Web & CLI)
+
+Chuyển giáo án PPTX/PDF/Markdown (Điện tử số & học phần Học viện Hải quân) thành **1 tệp HTML5 Reveal.js 5.2 offline 100%** kèm Chalkboard (\`B\`/\`C\`), KaTeX, Toolbar 20–56px, quay số, quiz và 17 mô phỏng Điện tử số.
+
+## Tài liệu & công cụ đi kèm
+
+- \`references/authoring-contract.md\`: hợp đồng 3 marker, \`.diagram-img\`, \`truth-table.hidden\`, \`kmap.indexing\`.
+- \`references/slide-patterns.md\`: 12 mẫu \`<section>\` chuẩn HVHQ (Bìa, KTBC, công thức, mô phỏng, bài tập, tổng kết).
+- \`references/pedagogy-hvhq.md\`: chuẩn sư phạm HVHQ, thuật ngữ Điện tử số Tiếng Việt, bảo toàn GIF động Proteus.
+- \`references/widget-catalog.md\`: schema JSON đủ 19 widget tương tác.
+- \`scripts/build_web.py\` & \`assets/TEMPLATE-offline.html\`: trình build Python stdlib và khung runtime offline.
+
+## Quy trình 2 bước
+
+1. **Dàn ý (Checkpoint):** Phân tích mục lục, bảng, công thức, ảnh nguồn → đề xuất danh sách slide + phân bổ widget/quiz chờ duyệt nhanh (bỏ qua nếu yêu cầu xuất ngay).
+2. **Xuất bài giảng (2 cách):**
+   - **Cách 1 (tự động nếu có Python sandbox / Gemini CLI):** ghi 3 marker ra \`content.md\` rồi chạy để xuất thẳng 1 tệp \`.html\` kèm ảnh base64 (tự trích \`ppt/media/*\`, giữ nguyên GIF động Proteus):
+     \`\`\`bash
+     python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --pptx <file.pptx> --out bai-giang-offline.html
+     \`\`\`
+     (Dùng \`--pptx auto\` nếu \`.pptx\` ở thư mục hiện hành; bỏ \`--pptx\` nếu không có PowerPoint.)
+   - **Cách 2 (luôn dùng được trên Gemini Web không cần Python):** xuất khối **văn bản thuần** 3 marker (\`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\` tùy chọn, \`@@SLIDES@@\`), giữ ảnh bằng \`<img class="diagram-img" src="image1.png" alt="Mô tả rõ">\`. Nhắc giảng viên dán vào \`merge.html\` (+ kéo thả \`.pptx\` nếu có ảnh) → bấm **Ghép & Tải HTML**.
+
+## Định dạng 3 marker chuẩn
+
+\`\`\`html
+@@TITLE@@
+Tên bài giảng ngắn gọn
+@@THEME_OVERRIDE@@
+/* Tùy chọn: chỉ ghi đè biến màu :root nếu cần */
+@@SLIDES@@
+<section class="slide-center">
+  <h1>TIÊU ĐỀ BÀI GIẢNG</h1>
+  <p class="subtitle">Học phần • Chương / Bài</p>
+  <aside class="notes">Lời dẫn mở đầu cho giảng viên.</aside>
+</section>
+\`\`\`
+
+## Hợp đồng 19 widget (\`data-widget\` + \`data-config\`)
+
+Dùng duy nhất \`<div data-widget="<id>" data-config='{...}'></div>\` (nháy đơn ngoài, JSON nháy kép trong):
+- **Core (2):** \`quiz\` (\`mcq\`/\`tf\`/\`fill\`, \`correct\` nguyên 0-based cho MCQ, bắt buộc \`explanation\`), \`random-picker\` (\`{"max":23}\`).
+- **Điện tử số (17):** \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
+
+## Quy tắc & Tiêu chí hoàn thành
+
+1. **Offline 100%:** Cấm \`http(s)://\` trong \`<script>/<link>/<img>\`; không xuất \`<script src>\`, \`Reveal.initialize()\` hay \`@@QUIZ_ENGINE@@\`.
+2. **CSS token:** Không hardcode mã màu hex trong inline \`style="..."\` (trừ \`<svg>\`); dùng \`var(--accent)\`, \`var(--bg-card)\`, \`var(--signal-0)\`, \`var(--signal-1)\`.
+3. **Sư phạm HVHQ:** Đủ Bìa (\`<h1>\`), KTBC (\`random-picker\`), ≥ 3 quiz, Tổng kết; **≤ 1 bài tập tương tác**/slide; mỗi \`<section>\` có \`<aside class="notes">\`; mọi \`<img>\` có \`alt\`; không lặp logo HVHQ.
+4. **Kiểm chứng & Môi trường:** \`scripts/build_web.py\` dùng Python 3 stdlib (chạy trên Linux, macOS, Windows và cloud sandbox; đã được kiểm thử đơn vị trong kho mã nguồn gốc — chạy độc lập trong gói xuất nên không đính kèm thư mục test). Hoàn thành khi báo cáo JSON tự kiểm chứng đạt \`ok: true\` (0 marker thừa, 0 URL ngoài, 0 ảnh chưa nhúng) và đáp án toán học đã xác minh.
+`;
+  assertSkillMdLimits('Gemini', content);
+  return content;
+}
+
+/** Build ChatGPT Web Plugin & Codex SKILL.md (strictly portable frontmatter, <= 120 lines, <= 4.8 KB) */
+export function buildChatgptSkillMd() {
+  const content = `${buildPortableSkillFrontmatter()}
+
+# Interactive Slides HVHQ (v${PACKAGE_VERSION} — ChatGPT Web Plugin & Codex)
+
+Chuyển giáo án PPTX/PDF/Markdown (Điện tử số & học phần Học viện Hải quân) thành **1 tệp HTML5 Reveal.js 5.2 offline 100%** kèm Chalkboard (\`B\`/\`C\`), KaTeX, Toolbar 20–56px, quay số, quiz và 17 mô phỏng Điện tử số.
+
+## Tài liệu & công cụ đi kèm
+
+- \`references/authoring-contract.md\`: hợp đồng 3 marker, \`.diagram-img\`, \`truth-table.hidden\`, \`kmap.indexing\`.
+- \`references/slide-patterns.md\`: 12 mẫu \`<section>\` chuẩn HVHQ (Bìa, KTBC, công thức, mô phỏng, bài tập, tổng kết).
+- \`references/pedagogy-hvhq.md\`: chuẩn sư phạm HVHQ, thuật ngữ Điện tử số Tiếng Việt, bảo toàn GIF động Proteus.
+- \`references/widget-catalog.md\`: schema JSON đủ 19 widget tương tác.
+- \`scripts/build_web.py\` & \`assets/TEMPLATE-offline.html\`: trình build Python 3 stdlib và khung runtime offline.
+
+## Quy trình 2 bước (ChatGPT Web / Code Interpreter)
+
+1. **Dàn ý (Checkpoint):** Phân tích tệp đính kèm (\`/mnt/data/*.pptx\`, \`.pdf\`, \`.md\`) hoặc chủ đề → trình bày danh sách slide + phân bổ widget/quiz chờ duyệt nhanh (bỏ qua nếu yêu cầu xuất ngay).
+2. **Ghi \`content.md\` & xuất thẳng tệp \`.html\` tải về:**
+   - Viết \`content.md\` gồm 3 marker (\`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\` tùy chọn, \`@@SLIDES@@\`), giữ ảnh bằng \`<img class="diagram-img" src="image1.png" alt="Mô tả rõ">\` (hoặc \`slide-01-img-01.png\`).
+   - Chạy trực tiếp trong Code Interpreter / Python sandbox:
+     \`\`\`bash
+     python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --pptx /mnt/data/<file>.pptx --out /mnt/data/<slug>-offline.html
+     \`\`\`
+     (Hỗ trợ \`--pptx auto\` tự tìm \`.pptx\` trong \`/mnt/data\` hoặc CWD; giữ nguyên GIF động Proteus. Bỏ \`--pptx\` nếu không có PowerPoint.)
+   - Xác nhận JSON trả về (\`ok: true\`, 0 marker thừa, 0 URL ngoài, 0 ảnh chưa tìm thấy) rồi trả trực tiếp **link tải \`/mnt/data/<slug>-offline.html\`**.
+   - **Dự phòng (không có Code Interpreter):** xuất khối văn bản thuần 3 marker để giảng viên dán vào \`merge.html\` (+ kéo thả \`.pptx\`).
+
+## Định dạng 3 marker chuẩn
+
+\`\`\`html
+@@TITLE@@
+Tên bài giảng ngắn gọn
+@@THEME_OVERRIDE@@
+/* Tùy chọn: chỉ ghi đè biến màu :root nếu cần */
+@@SLIDES@@
+<section class="slide-center">
+  <h1>TIÊU ĐỀ BÀI GIẢNG</h1>
+  <p class="subtitle">Học phần • Chương / Bài</p>
+  <aside class="notes">Lời dẫn mở đầu cho giảng viên.</aside>
+</section>
+\`\`\`
+
+## Hợp đồng 19 widget (\`data-widget\` + \`data-config\`)
+
+Dùng duy nhất \`<div data-widget="<id>" data-config='{...}'></div>\` (nháy đơn ngoài, JSON nháy kép trong):
+- **Core (2):** \`quiz\` (\`mcq\`/\`tf\`/\`fill\`, \`correct\` nguyên 0-based cho MCQ, bắt buộc \`explanation\`), \`random-picker\` (\`{"max":23}\`).
+- **Điện tử số (17):** \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
+
+## Quy tắc & Tiêu chí hoàn thành
+
+1. **Offline 100%:** Cấm \`http(s)://\` trong \`<script>/<link>/<img>\`; không xuất \`<script src>\`, \`Reveal.initialize()\` hay \`@@QUIZ_ENGINE@@\`.
+2. **CSS token:** Không hardcode mã màu hex trong inline \`style="..."\` (trừ \`<svg>\`); dùng \`var(--accent)\`, \`var(--bg-card)\`, \`var(--signal-0)\`, \`var(--signal-1)\`.
+3. **Sư phạm HVHQ:** Đủ Bìa (\`<h1>\`), KTBC (\`random-picker\`), ≥ 3 quiz, Tổng kết; **≤ 1 bài tập tương tác**/slide; mỗi \`<section>\` có \`<aside class="notes">\`; mọi \`<img>\` có \`alt\`; không lặp logo HVHQ.
+4. **Kiểm chứng & Môi trường:** \`scripts/build_web.py\` dùng Python 3 stdlib (chạy trên Linux, macOS, Windows và Code Interpreter; đã được kiểm thử đơn vị trong kho mã nguồn gốc — chạy độc lập trong gói xuất nên không đính kèm thư mục test). Hoàn thành khi báo cáo JSON đạt \`ok: true\` (0 marker thừa, 0 URL ngoài, 0 ảnh lỗi) và đáp án toán học đã xác minh.
+`;
+  assertSkillMdLimits('ChatGPT', content);
+  return content;
+}
+
+/** Build official Agent Plugins v1.0.0 manifest (plugin.json) for ChatGPT Web Plugins */
+export function buildChatgptPluginManifest() {
+  return {
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+    name: 'interactive-slides',
+    version: PACKAGE_VERSION,
+    description:
+      'Chuyển giáo án PPTX/PDF/Markdown thành bài giảng tương tác HTML5 offline 100% (Reveal.js 5.2, KaTeX, 19 widget Điện tử số, quiz tự kiểm chứng) cho giảng đường Học viện Hải quân.',
+    author: { name: 'HVHQ Digital Electronics Team' },
+    license: 'ISC',
+    keywords: ['education', 'digital-electronics', 'revealjs', 'interactive-slides', 'offline'],
+    extensions: {
+      'com.openai': {
+        interface: {
+          displayName: 'Interactive Slides HVHQ',
+          shortDescription:
+            'Tạo bài giảng tương tác HTML5 offline (Reveal.js + 19 widget Điện tử số) từ PPTX/PDF/MD',
+          longDescription:
+            'Chuyển đổi giáo án PowerPoint/PDF/Markdown thành 1 tệp bài giảng HTML5 tự chứa chạy offline hoàn toàn trên giảng đường, tích hợp bảng đen Chalkboard, công thức KaTeX, quay số học viên, quiz 3 dạng và 17 mô phỏng Điện tử số (cổng logic, giản đồ xung, bìa Karnaugh SOP/POS, mạch tổ hợp, IC 74xx, Flip-Flop, bộ đếm).',
+          developerName: 'HVHQ Digital Electronics Team',
+          category: 'Education',
+          capabilities: ['Read', 'Write'],
+          defaultPrompt: [
+            'Dùng @interactive-slides chuyển tệp PPTX đính kèm thành bài giảng HTML5 offline chuẩn Học viện Hải quân.',
+            'Dùng @interactive-slides tạo slide tương tác Điện tử số kèm bìa Karnaugh, mô phỏng Flip-Flop và 4 câu quiz.'
+          ],
+          brandColor: '#00B8D4',
+          composerIcon: './assets/icon.png',
+          logo: './assets/logo.png'
+        }
+      }
+    }
+  };
+}
+
+/** Build compatibility manifest (.codex-plugin/plugin.json) for Codex & legacy ChatGPT Desktop */
+export function buildCodexPluginManifest() {
+  const portable = buildChatgptPluginManifest();
+  return {
+    name: portable.name,
+    version: portable.version,
+    description: portable.description,
+    author: portable.author,
+    license: portable.license,
+    keywords: portable.keywords,
+    skills: './skills/',
+    interface: portable.extensions['com.openai'].interface
+  };
+}
+
+/** Build OpenAI skill UI metadata (skills/interactive-slides/agents/openai.yaml) */
+export function buildOpenAiAgentYaml() {
+  return [
+    'interface:',
+    '  display_name: "Interactive Slides HVHQ"',
+    '  short_description: "Tạo bài giảng tương tác HTML5 offline (Reveal.js + 19 widget Điện tử số)"',
+    '  default_prompt: "Sử dụng $interactive-slides để chuyển tài liệu đính kèm thành bài giảng HTML5 offline hoàn chỉnh theo chuẩn Học viện Hải quân."',
+    'policy:',
+    '  allow_implicit_invocation: true',
+    ''
+  ].join('\n');
+}
+
+/** Build official OpenAI local/repo marketplace catalog (.agents/plugins/marketplace.json) */
+export function buildMarketplaceManifest() {
+  return {
+    name: 'interactive-slides-hvhq',
+    interface: {
+      displayName: 'Interactive Slides HVHQ Marketplace'
+    },
+    plugins: [
+      {
+        name: 'interactive-slides',
+        source: {
+          source: 'local',
+          path: './exports/chatgpt-plugin/interactive-slides'
+        },
+        policy: {
+          installation: 'AVAILABLE',
+          authentication: 'ON_INSTALL'
+        },
+        category: 'Education'
+      }
+    ]
+  };
+}
+
+function buildGeminiSkillReadme(geminiRootDir, files) {
+  return `# Hướng dẫn cài đặt Google Gemini Web Skill & Gemini CLI (Interactive Slides v${PACKAGE_VERSION})
+
+> **Lưu ý chuyển đổi (17/11/2026):** Google đã chính thức chuyển đổi từ **Gemini Gems** sang **Gemini Skills** kể từ ngày 17/11/2026. Hãy sử dụng gói trong thư mục \`exports/gemini-skill/\` này thay cho gói \`exports/gems/\` cũ.
+
+## 1. Cài đặt trên Gemini Web (\`gemini.google.com\`)
+
+1. Mở [gemini.google.com](https://gemini.google.com) → chọn **Skills** ở thanh bên → bấm **Upload Skill** (hoặc **New Skill → Upload**).
+2. Chọn 1 trong 2 cách tải lên:
+   - **Upload ZIP (khuyên dùng):** tải thẳng tệp \`interactive-slides-gemini-skill.zip\` (\`SKILL.md\` đã đặt đúng ở thư mục gốc của ZIP theo chuẩn Google Help).
+   - **Upload Folder:** chọn nguyên thư mục \`interactive-slides/\` (tên thư mục khớp chính xác \`name: interactive-slides\`).
+3. Khi soạn bài giảng, gọi skill và đính kèm tệp \`.pptx\` / \`.pdf\` / \`.md\` giáo án:
+   - Nếu phiên Gemini có **Python sandbox**, Gemini sẽ tự chạy \`scripts/build_web.py\` để xuất thẳng 1 tệp \`.html\` offline kèm ảnh (giữ nguyên GIF động Proteus).
+   - Nếu phiên Gemini không bật sandbox, Gemini sẽ xuất khối văn bản 3 marker để giảng viên ghép bằng \`merge.html\` (xem mục 3).
+
+## 2. Cài đặt trên Gemini CLI
+
+Sao chép nguyên thư mục \`interactive-slides/\` vào thư mục skills của Gemini CLI:
+
+\`\`\`bash
+mkdir -p ~/.gemini/skills
+cp -r exports/gemini-skill/interactive-slides ~/.gemini/skills/interactive-slides
+\`\`\`
+
+(Trên Windows PowerShell: \`Copy-Item -Recurse exports\\gemini-skill\\interactive-slides "$HOME\\.gemini\\skills\\interactive-slides"\`.)
+
+## 3. Dùng kèm \`merge.html\` khi không có Python sandbox
+
+1. Mở trực tiếp tệp \`merge.html\` trên máy tính bằng Chrome/Edge/Firefox (chạy offline 100%, không cần Node.js hay Python).
+2. Dán nội dung 3 marker (\`@@TITLE@@\`, \`@@SLIDES@@\`) mà Gemini vừa xuất ra.
+3. Nếu bài giảng gốc có hình ảnh, kéo thả tệp \`.pptx\` hoặc các tệp ảnh vào ô **Đính kèm ảnh / .pptx**.
+4. Bấm **Ghép & Tải HTML** để nhận 1 tệp \`.html\` trình chiếu ngay trên máy chiếu giảng đường.
+
+## Danh sách tệp đóng gói
+
+${formatFileTable(geminiRootDir, files)}
+`;
+}
+
+function buildChatgptInstallReadme(chatgptRootDir, files) {
+  return `# Hướng dẫn cài đặt ChatGPT Web Plugin & Codex (Interactive Slides v${PACKAGE_VERSION})
+
+> **Lưu ý chuyển đổi (11/12/2026):** OpenAI ngừng hỗ trợ Custom GPTs từ ngày 11/12/2026 và chuyển sang **ChatGPT Web Plugins & Agent Skills**. Hãy sử dụng gói \`exports/chatgpt-plugin/\` và catalog \`.agents/plugins/marketplace.json\` dưới đây.
+
+## 1. ChatGPT Web Plugins (Work / Business / Enterprise / Edu / Plus Skills beta)
+
+### Cách 1A — Tạo & cài nhanh bằng \`@plugin-creator\` trên ChatGPT Web (1 lượt)
+
+1. Mở ChatGPT Web, đính kèm tệp \`interactive-slides-chatgpt-plugin.zip\` (hoặc thư mục \`interactive-slides/skills/interactive-slides/\`).
+2. Dán nguyên prompt sau vào khung chat:
+
+\`\`\`text
+@plugin-creator Hãy đóng gói và cài đặt plugin "interactive-slides" từ tệp interactive-slides-chatgpt-plugin.zip đính kèm, giữ nguyên manifest plugin.json, biểu tượng assets/icon.png, assets/logo.png và toàn bộ skill trong skills/interactive-slides/ (SKILL.md, agents/openai.yaml, references/*, scripts/build_web.py, assets/TEMPLATE-offline.html).
+\`\`\`
+
+3. Sau khi cài xong, gõ \`@interactive-slides\` (hoặc \`$interactive-slides\`) kèm tệp \`.pptx\` / \`.pdf\` / \`.md\` giáo án — ChatGPT sẽ chạy \`scripts/build_web.py\` bằng Code Interpreter và trả trực tiếp liên kết tải về tệp \`.html\` offline hoàn chỉnh!
+
+### Cách 1B — Import trực tiếp từ GitHub (Quản trị viên Workspace)
+
+1. Vào **Admin → Plugins → Import from GitHub**.
+2. Chọn repository chứa tệp \`.agents/plugins/marketplace.json\` ở thư mục gốc — hệ thống sẽ tự nhận diện plugin \`interactive-slides\` tại \`./exports/chatgpt-plugin/interactive-slides\`.
+
+### Cách 1C — Tải Skill trực tiếp trên ChatGPT Web
+
+1. Vào **Sidebar → Plugins → Skills → Upload Skill**.
+2. Chọn thư mục \`interactive-slides/skills/interactive-slides/\` (hoặc tệp nén tương ứng).
+
+## 2. ChatGPT Desktop & Codex CLI
+
+Chạy tại thư mục gốc repository (tự đọc \`.agents/plugins/marketplace.json\`):
+
+\`\`\`bash
+codex plugin marketplace add .
+\`\`\`
+
+Sau đó kích hoạt \`interactive-slides\` trong danh sách plugin đã cài.
+
+## 3. Tài khoản ChatGPT Free / Plus chưa bật Plugins
+
+- **Dùng ChatGPT Projects:** Tạo Project mới → dán nội dung \`interactive-slides/skills/interactive-slides/SKILL.md\` vào **Project Instructions** → tải 4 tệp lên **Project Files** (\`references/authoring-contract.md\`, \`references/pedagogy-hvhq.md\`, \`references/widget-catalog.md\`, \`assets/TEMPLATE-offline.html\`, kèm \`scripts/build_web.py\` nếu có Code Interpreter).
+- **Ghép offline không cần Code Interpreter:** Sao chép đầu ra 3 marker → mở \`merge.html\` trên trình duyệt → kéo thả \`.pptx\`/ảnh nếu có → bấm **Ghép & Tải HTML**.
+
+## Danh sách tệp đóng gói
+
+${formatFileTable(chatgptRootDir, files)}
+`;
+}
+
 function buildGptsReadme(dirPath, instrChars, files) {
-  return `# Hướng dẫn triển khai OpenAI Custom GPT (Interactive Slides v5.1)
+  return `> **CẢNH BÁO NGỪNG HỖ TRỢ (11/12/2026):** OpenAI ngừng hỗ trợ Custom GPTs từ ngày 11/12/2026 — thư mục này chỉ giữ lại để tương thích ngược.
+> Vui lòng chuyển sang gói chính thức **ChatGPT Web Plugin** tại \`exports/chatgpt-plugin/\` (xem \`exports/chatgpt-plugin/CHATGPT-WEB-INSTALL.md\`).
+
+# Hướng dẫn triển khai OpenAI Custom GPT (Legacy — Interactive Slides v${PACKAGE_VERSION})
 
 - **Độ dài \`00-INSTRUCTIONS.txt\`:** **${instrChars} / 8,000 ký tự** (ngưỡng an toàn ≤ ${GPTS_MAX_CHARS}).
 - **Không xung đột hợp đồng:** 1 chuẩn marker duy nhất (\`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`) và 1 chuẩn widget duy nhất (\`data-widget\` + \`data-config\`).
@@ -980,7 +1430,10 @@ ${formatFileTable(dirPath, files)}
 }
 
 function buildGemsReadme(dirPath, instrChars, files) {
-  return `# Hướng dẫn triển khai Google Gemini Gem (Interactive Slides v5.1)
+  return `> **CẢNH BÁO NGỪNG HỖ TRỢ (17/11/2026):** Google đã thay thế Gemini Gems bằng **Gemini Skills** từ ngày 17/11/2026 — thư mục này chỉ giữ lại để tương thích ngược.
+> Vui lòng chuyển sang gói chính thức **Gemini Web Skill** tại \`exports/gemini-skill/\` (xem \`exports/gemini-skill/README-GEMINI.md\`).
+
+# Hướng dẫn triển khai Google Gemini Gem (Legacy — Interactive Slides v${PACKAGE_VERSION})
 
 - **Độ dài \`00-INSTRUCTIONS.txt\`:** **${instrChars} ký tự**.
 - **Không cần Node.js cho giảng viên:** Chỉ cần mở \`merge.html\` bằng trình duyệt bất kỳ (nén Gzip gọn nhẹ, chạy offline 100%, hỗ trợ đính kèm \`.pptx\`/ảnh trực tiếp, không lỗi CORS \`file://\`).
@@ -992,7 +1445,7 @@ ${formatFileTable(dirPath, files)}
 ## Các bước tạo Gemini Gem (3 phút)
 
 1. Mở **Gemini → Gem manager → New Gem**.
-2. Đặt tên Gem (ví dụ: *Trợ lý Soạn Slide Điện tử số v5.1*).
+2. Đặt tên Gem (ví dụ: *Trợ lý Soạn Slide Điện tử số v${PACKAGE_VERSION}*).
 3. Dán toàn bộ nội dung \`00-INSTRUCTIONS.txt\` vào ô **Instructions**.
 4. Tải 3 tệp tri thức vào **Knowledge**:
    - \`01-authoring-and-patterns.md\`
@@ -1004,35 +1457,76 @@ ${formatFileTable(dirPath, files)}
 `;
 }
 
-/** Generate both exports/gpts/ and exports/gems/ bundles from single source of truth */
+function writeFilesFromEntries(rootDir, entries) {
+  for (const entry of entries) {
+    const target = path.join(rootDir, ...entry.name.split('/'));
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, entry.data);
+  }
+}
+
+/**
+ * Generate ALL bundles deterministically from Single Source of Truth:
+ *   - exports/gemini-skill/  (Gemini Web Skill + ZIP + merge.html + README-GEMINI.md)
+ *   - exports/chatgpt-plugin/ (ChatGPT Web Plugin + Codex compat + ZIP + merge.html + CHATGPT-WEB-INSTALL.md)
+ *   - .agents/plugins/marketplace.json (repo marketplace catalog)
+ *   - exports/gpts/ & exports/gems/ (legacy compatibility with deprecation notices)
+ */
 export function exportBundles(options = {}) {
   const {
     allowMissing = false,
-    outDir = path.join(PROJECT_ROOT, 'exports')
+    outDir = path.join(PROJECT_ROOT, 'exports'),
+    marketplacePath = null
   } = options;
 
-  const authoring = stripCliReferences(readRef('references/authoring-contract.md'));
-  const patterns = stripCliReferences(readRef('references/slide-patterns.md'));
+  const rawAuthoring = readRef('references/authoring-contract.md');
+  const rawPatterns = readRef('references/slide-patterns.md');
   const pedagogy = readRef('references/pedagogy-hvhq.md');
   const terminology = readRef('references/terminology-vi.md');
-
-  let widgetCatalog;
-  if (fs.existsSync(DEFAULT_CATALOG_OUT)) {
-    widgetCatalog = stripCliReferences(fs.readFileSync(DEFAULT_CATALOG_OUT, 'utf8'));
-  } else {
-    widgetCatalog = stripCliReferences(generateCatalog(null).markdown);
+  const buildWebPy = fs.readFileSync(path.join(PROJECT_ROOT, 'scripts', 'build_web.py'));
+  const logoPngPath = path.join(PROJECT_ROOT, 'runtime', 'vendor', 'logo-hvhq.png');
+  if (!fs.existsSync(logoPngPath)) {
+    throw new Error(`Required logo asset not found: ${logoPngPath}`);
   }
+  const logoPngBuf = fs.readFileSync(logoPngPath);
 
-  const combinedAuthoringPatterns = combineMarkdown('Authoring Contract & Slide Patterns (v5.1)', [
-    authoring,
-    patterns
-  ]);
-  const combinedPedagogyTerms = combineMarkdown('Sư phạm HVHQ & Chuẩn thuật ngữ Điện tử số (v5.1)', [
-    pedagogy,
-    terminology
-  ]);
+  const rawCatalog = fs.existsSync(DEFAULT_CATALOG_OUT)
+    ? fs.readFileSync(DEFAULT_CATALOG_OUT, 'utf8')
+    : generateCatalog(null).markdown;
 
-  // Build pre-inlined self-contained offline template
+  // Legacy GPTs/Gems references (exact Knowledge filenames)
+  const legacyAuthoring = stripCliReferences(rawAuthoring);
+  const legacyPatterns = stripCliReferences(rawPatterns);
+  const legacyCatalog = stripCliReferences(rawCatalog);
+
+  const combinedAuthoringPatterns = combineMarkdown(`Authoring Contract & Slide Patterns (v${PACKAGE_VERSION})`, [
+    legacyAuthoring,
+    legacyPatterns
+  ]);
+  const combinedPedagogyTerms = combineMarkdown(
+    `Sư phạm HVHQ & Chuẩn thuật ngữ Điện tử số (v${PACKAGE_VERSION})`,
+    [pedagogy, terminology]
+  );
+
+  // Portable Skill references (Gemini Web Skill & ChatGPT Web Plugin)
+  const skillStripOpts = {
+    catalogRef: 'references/widget-catalog.md',
+    catalogContext: 'đi kèm trong skill',
+    builderLabel: 'trình build offline (`scripts/build_web.py` hoặc `merge.html`)',
+    fallbackTool: '`scripts/build_web.py` / `merge.html`'
+  };
+  const skillAuthoringContract = stripCliReferences(rawAuthoring, skillStripOpts) + '\n';
+  const skillSlidePatterns = stripCliReferences(rawPatterns, skillStripOpts) + '\n';
+  const skillPedagogyTerms = combineMarkdown(
+    `Sư phạm HVHQ & Chuẩn thuật ngữ Điện tử số (v${PACKAGE_VERSION})`,
+    [
+      stripCliReferences(pedagogy, { ...skillStripOpts, fallbackTool: 'kiểm chứng toán học nội bộ' }),
+      stripCliReferences(terminology, { ...skillStripOpts, fallbackTool: 'kiểm chứng toán học nội bộ' })
+    ]
+  );
+  const skillWidgetCatalog = stripCliReferences(rawCatalog, skillStripOpts) + '\n';
+
+  // Build pre-inlined self-contained offline template & Gzip browser merger
   const tplResult = buildOfflineTemplate({
     templatePath: DEFAULT_TEMPLATE,
     outPath: null,
@@ -1044,6 +1538,12 @@ export function exportBundles(options = {}) {
 
   const gptsInstr = buildGptsInstructions();
   const gemsInstr = buildGemsInstructions();
+  const geminiSkillMd = buildGeminiSkillMd();
+  const chatgptSkillMd = buildChatgptSkillMd();
+  const openaiAgentYaml = buildOpenAiAgentYaml();
+  const pluginJsonStr = JSON.stringify(buildChatgptPluginManifest(), null, 2) + '\n';
+  const codexPluginJsonStr = JSON.stringify(buildCodexPluginManifest(), null, 2) + '\n';
+  const marketplaceJsonStr = JSON.stringify(buildMarketplaceManifest(), null, 2) + '\n';
 
   // Assert strict GPTs char limit (<= 7,800 chars)
   if (gptsInstr.trimEnd().length > GPTS_MAX_CHARS) {
@@ -1051,6 +1551,146 @@ export function exportBundles(options = {}) {
   }
 
   const baseOut = path.resolve(outDir);
+  const defaultExportsDir = path.join(PROJECT_ROOT, 'exports');
+
+  // ===== A. Gemini Web Skill (exports/gemini-skill/) =====
+  const geminiSkillRoot = path.join(baseOut, 'gemini-skill');
+  const geminiSkillDir = path.join(geminiSkillRoot, 'interactive-slides');
+  fs.rmSync(geminiSkillDir, { recursive: true, force: true });
+  fs.mkdirSync(geminiSkillDir, { recursive: true });
+
+  const geminiEntries = [
+    { name: 'SKILL.md', data: Buffer.from(geminiSkillMd, 'utf8') },
+    { name: 'references/authoring-contract.md', data: Buffer.from(skillAuthoringContract, 'utf8') },
+    { name: 'references/slide-patterns.md', data: Buffer.from(skillSlidePatterns, 'utf8') },
+    { name: 'references/pedagogy-hvhq.md', data: Buffer.from(skillPedagogyTerms, 'utf8') },
+    { name: 'references/widget-catalog.md', data: Buffer.from(skillWidgetCatalog, 'utf8') },
+    { name: 'scripts/build_web.py', data: buildWebPy, executable: true },
+    { name: 'assets/TEMPLATE-offline.html', data: Buffer.from(offlineTemplateHtml, 'utf8') }
+  ];
+  writeFilesFromEntries(geminiSkillDir, geminiEntries);
+
+  const geminiZipPath = path.join(geminiSkillRoot, 'interactive-slides-gemini-skill.zip');
+  const geminiZipBuf = createZipBuffer(geminiEntries);
+  fs.writeFileSync(geminiZipPath, geminiZipBuf);
+  fs.writeFileSync(path.join(geminiSkillRoot, 'merge.html'), mergeHtml, 'utf8');
+
+  const geminiReadmeFiles = [
+    {
+      name: 'interactive-slides-gemini-skill.zip',
+      role: 'Tệp ZIP chuẩn upload trực tiếp lên gemini.google.com → Skills (SKILL.md ở ZIP root)'
+    },
+    {
+      name: 'interactive-slides/SKILL.md',
+      role: 'Định nghĩa Skill chuẩn portable Agent Skills (dùng cho Upload Folder & Gemini CLI)'
+    },
+    {
+      name: 'interactive-slides/scripts/build_web.py',
+      role: 'Trình build Python 3 stdlib (trích ảnh PPTX, giữ GIF động Proteus, tự kiểm chứng)'
+    },
+    {
+      name: 'interactive-slides/assets/TEMPLATE-offline.html',
+      role: 'Khung runtime Reveal.js + KaTeX + 19 widget offline nhúng sẵn'
+    },
+    {
+      name: 'merge.html',
+      role: 'Công cụ ghép 1 tệp nén Gzip chạy offline trên trình duyệt khi không có Python sandbox'
+    }
+  ];
+  fs.writeFileSync(
+    path.join(geminiSkillRoot, 'README-GEMINI.md'),
+    buildGeminiSkillReadme(geminiSkillRoot, geminiReadmeFiles),
+    'utf8'
+  );
+
+  // ===== B. ChatGPT Web Plugin (exports/chatgpt-plugin/) =====
+  const chatgptPluginRoot = path.join(baseOut, 'chatgpt-plugin');
+  const chatgptPluginDir = path.join(chatgptPluginRoot, 'interactive-slides');
+  fs.rmSync(chatgptPluginDir, { recursive: true, force: true });
+  fs.mkdirSync(chatgptPluginDir, { recursive: true });
+
+  const chatgptEntries = [
+    { name: 'plugin.json', data: Buffer.from(pluginJsonStr, 'utf8') },
+    { name: '.codex-plugin/plugin.json', data: Buffer.from(codexPluginJsonStr, 'utf8') },
+    { name: 'assets/icon.png', data: logoPngBuf },
+    { name: 'assets/logo.png', data: logoPngBuf },
+    { name: 'skills/interactive-slides/SKILL.md', data: Buffer.from(chatgptSkillMd, 'utf8') },
+    { name: 'skills/interactive-slides/agents/openai.yaml', data: Buffer.from(openaiAgentYaml, 'utf8') },
+    {
+      name: 'skills/interactive-slides/references/authoring-contract.md',
+      data: Buffer.from(skillAuthoringContract, 'utf8')
+    },
+    {
+      name: 'skills/interactive-slides/references/slide-patterns.md',
+      data: Buffer.from(skillSlidePatterns, 'utf8')
+    },
+    {
+      name: 'skills/interactive-slides/references/pedagogy-hvhq.md',
+      data: Buffer.from(skillPedagogyTerms, 'utf8')
+    },
+    {
+      name: 'skills/interactive-slides/references/widget-catalog.md',
+      data: Buffer.from(skillWidgetCatalog, 'utf8')
+    },
+    { name: 'skills/interactive-slides/scripts/build_web.py', data: buildWebPy, executable: true },
+    {
+      name: 'skills/interactive-slides/assets/TEMPLATE-offline.html',
+      data: Buffer.from(offlineTemplateHtml, 'utf8')
+    }
+  ];
+  writeFilesFromEntries(chatgptPluginDir, chatgptEntries);
+
+  const chatgptZipPath = path.join(chatgptPluginRoot, 'interactive-slides-chatgpt-plugin.zip');
+  const chatgptZipBuf = createZipBuffer(chatgptEntries);
+  fs.writeFileSync(chatgptZipPath, chatgptZipBuf);
+  fs.writeFileSync(path.join(chatgptPluginRoot, 'merge.html'), mergeHtml, 'utf8');
+
+  const chatgptReadmeFiles = [
+    {
+      name: 'interactive-slides-chatgpt-plugin.zip',
+      role: 'Gói ZIP chuẩn Agent Plugins v1.0.0 dùng với @plugin-creator / phân phối nội bộ'
+    },
+    {
+      name: 'interactive-slides/plugin.json',
+      role: 'Manifest chính thức Agent Plugins v1.0.0 + extensions.com.openai.interface'
+    },
+    {
+      name: 'interactive-slides/.codex-plugin/plugin.json',
+      role: 'Manifest tương thích Codex CLI & ChatGPT Desktop'
+    },
+    {
+      name: 'interactive-slides/skills/interactive-slides/SKILL.md',
+      role: 'Skill chính chuẩn portable Agent Skills (Code Interpreter build trực tiếp .html)'
+    },
+    {
+      name: 'interactive-slides/skills/interactive-slides/agents/openai.yaml',
+      role: 'Cấu hình giao diện & chính sách tự kích hoạt OpenAI Skill'
+    },
+    {
+      name: 'interactive-slides/skills/interactive-slides/scripts/build_web.py',
+      role: 'Trình build Python 3 stdlib chạy trực tiếp trong Code Interpreter'
+    },
+    {
+      name: 'merge.html',
+      role: 'Công cụ ghép offline dự phòng trên trình duyệt (không cần Code Interpreter)'
+    }
+  ];
+  fs.writeFileSync(
+    path.join(chatgptPluginRoot, 'CHATGPT-WEB-INSTALL.md'),
+    buildChatgptInstallReadme(chatgptPluginRoot, chatgptReadmeFiles),
+    'utf8'
+  );
+
+  // ===== Root .agents/plugins/marketplace.json =====
+  const resolvedMarketplacePath =
+    marketplacePath ||
+    (baseOut === defaultExportsDir
+      ? path.join(PROJECT_ROOT, '.agents', 'plugins', 'marketplace.json')
+      : path.join(baseOut, '.agents', 'plugins', 'marketplace.json'));
+  fs.mkdirSync(path.dirname(resolvedMarketplacePath), { recursive: true });
+  fs.writeFileSync(resolvedMarketplacePath, marketplaceJsonStr, 'utf8');
+
+  // ===== C. Legacy GPTs & Gems bundles =====
   const gptsDir = path.join(baseOut, 'gpts');
   const gemsDir = path.join(baseOut, 'gems');
   fs.mkdirSync(gptsDir, { recursive: true });
@@ -1059,12 +1699,12 @@ export function exportBundles(options = {}) {
   const sharedFiles = [
     ['01-authoring-and-patterns.md', combinedAuthoringPatterns],
     ['02-pedagogy-and-terminology.md', combinedPedagogyTerms],
-    ['03-widget-catalog.md', widgetCatalog],
+    ['03-widget-catalog.md', legacyCatalog],
     ['TEMPLATE-offline.html', offlineTemplateHtml],
     ['merge.html', mergeHtml]
   ];
 
-  // Write GPTs bundle
+  // Write GPTs bundle (legacy)
   fs.writeFileSync(path.join(gptsDir, '00-INSTRUCTIONS.txt'), gptsInstr, 'utf8');
   for (const [name, content] of sharedFiles) {
     fs.writeFileSync(path.join(gptsDir, name), content, 'utf8');
@@ -1083,7 +1723,7 @@ export function exportBundles(options = {}) {
     'utf8'
   );
 
-  // Write Gems bundle
+  // Write Gems bundle (legacy)
   fs.writeFileSync(path.join(gemsDir, '00-INSTRUCTIONS.txt'), gemsInstr, 'utf8');
   for (const [name, content] of sharedFiles) {
     fs.writeFileSync(path.join(gemsDir, name), content, 'utf8');
@@ -1103,6 +1743,19 @@ export function exportBundles(options = {}) {
   );
 
   return {
+    geminiSkillRoot,
+    geminiSkillDir,
+    geminiZipPath,
+    geminiZipSizeKB: +(geminiZipBuf.length / 1024).toFixed(1),
+    geminiSkillMdBytes: Buffer.byteLength(geminiSkillMd, 'utf8'),
+    geminiSkillMdLines: geminiSkillMd.split(/\r?\n/).length,
+    chatgptPluginRoot,
+    chatgptPluginDir,
+    chatgptZipPath,
+    chatgptZipSizeKB: +(chatgptZipBuf.length / 1024).toFixed(1),
+    chatgptSkillMdBytes: Buffer.byteLength(chatgptSkillMd, 'utf8'),
+    chatgptSkillMdLines: chatgptSkillMd.split(/\r?\n/).length,
+    marketplacePath: resolvedMarketplacePath,
     gptsDir,
     gemsDir,
     gptsInstructionChars: gptsInstr.trimEnd().length,
@@ -1121,9 +1774,14 @@ function runCli() {
   try {
     const res = exportBundles({ allowMissing, outDir });
     console.log(
-      `Exported GPTs & Gems bundles successfully!\n` +
-      `  GPTs: ${res.gptsDir} (00-INSTRUCTIONS.txt = ${res.gptsInstructionChars}/${GPTS_MAX_CHARS} chars)\n` +
-      `  Gems: ${res.gemsDir} (00-INSTRUCTIONS.txt = ${res.gemsInstructionChars} chars)\n` +
+      `Exported Interactive Slides v${PACKAGE_VERSION} bundles successfully!\n` +
+      `  Gemini Web Skill:   ${res.geminiSkillRoot}\n` +
+      `    - ZIP: ${path.basename(res.geminiZipPath)} (${res.geminiZipSizeKB} KB) | SKILL.md: ${res.geminiSkillMdLines} lines, ${res.geminiSkillMdBytes} B\n` +
+      `  ChatGPT Web Plugin: ${res.chatgptPluginRoot}\n` +
+      `    - ZIP: ${path.basename(res.chatgptZipPath)} (${res.chatgptZipSizeKB} KB) | SKILL.md: ${res.chatgptSkillMdLines} lines, ${res.chatgptSkillMdBytes} B\n` +
+      `  Marketplace:        ${res.marketplacePath}\n` +
+      `  Legacy GPTs:        ${res.gptsDir} (00-INSTRUCTIONS.txt = ${res.gptsInstructionChars}/${GPTS_MAX_CHARS} chars)\n` +
+      `  Legacy Gems:        ${res.gemsDir} (00-INSTRUCTIONS.txt = ${res.gemsInstructionChars} chars)\n` +
       `  TEMPLATE-offline.html: ${res.templateSizeKB} KB | merge.html: ${res.mergeHtmlSizeKB} KB`
     );
   } catch (err) {
@@ -1135,3 +1793,4 @@ function runCli() {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   runCli();
 }
+

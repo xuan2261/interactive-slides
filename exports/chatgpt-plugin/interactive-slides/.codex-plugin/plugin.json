@@ -1,0 +1,35 @@
+{
+  "name": "interactive-slides",
+  "version": "5.2.0",
+  "description": "Chuyển giáo án PPTX/PDF/Markdown thành bài giảng tương tác HTML5 offline 100% (Reveal.js 5.2, KaTeX, 19 widget Điện tử số, quiz tự kiểm chứng) cho giảng đường Học viện Hải quân.",
+  "author": {
+    "name": "HVHQ Digital Electronics Team"
+  },
+  "license": "ISC",
+  "keywords": [
+    "education",
+    "digital-electronics",
+    "revealjs",
+    "interactive-slides",
+    "offline"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Interactive Slides HVHQ",
+    "shortDescription": "Tạo bài giảng tương tác HTML5 offline (Reveal.js + 19 widget Điện tử số) từ PPTX/PDF/MD",
+    "longDescription": "Chuyển đổi giáo án PowerPoint/PDF/Markdown thành 1 tệp bài giảng HTML5 tự chứa chạy offline hoàn toàn trên giảng đường, tích hợp bảng đen Chalkboard, công thức KaTeX, quay số học viên, quiz 3 dạng và 17 mô phỏng Điện tử số (cổng logic, giản đồ xung, bìa Karnaugh SOP/POS, mạch tổ hợp, IC 74xx, Flip-Flop, bộ đếm).",
+    "developerName": "HVHQ Digital Electronics Team",
+    "category": "Education",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Dùng @interactive-slides chuyển tệp PPTX đính kèm thành bài giảng HTML5 offline chuẩn Học viện Hải quân.",
+      "Dùng @interactive-slides tạo slide tương tác Điện tử số kèm bìa Karnaugh, mô phỏng Flip-Flop và 4 câu quiz."
+    ],
+    "brandColor": "#00B8D4",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/logo.png"
+  }
+}

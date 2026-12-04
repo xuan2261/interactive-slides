@@ -1,5 +1,22 @@
 # Nhật ký phiên bản (CHANGELOG)
 
+## [5.2.0] — Gói chính thức Gemini Web Skill & ChatGPT Web Plugin (2026)
+
+### Đóng gói đa nền tảng từ một nguồn duy nhất (`export_bundles.mjs`)
+
+- **Gemini Web Skill chính thức (`exports/gemini-skill/`):** xuất thư mục skill chuẩn (`SKILL.md`, `references/`, `scripts/`, `assets/`) và tệp nén `interactive-slides-gemini-skill.zip` cho Gemini Web (`gemini.google.com`, thay Gems từ 17/11/2026), kèm `merge.html` (722 KB, kéo-thả `.pptx`) khi không dùng Python sandbox.
+- **ChatGPT Web Plugin chính thức (`exports/chatgpt-plugin/` & `.agents/plugins/marketplace.json`):** xuất gói chuẩn gồm `plugin.json`, `.codex-plugin/plugin.json`, `skills/interactive-slides/`, `agents/openai.yaml`, hướng dẫn `CHATGPT-WEB-INSTALL.md`, tệp nén `interactive-slides-chatgpt-plugin.zip` và manifest marketplace cho ChatGPT Web (`chatgpt.com`, thay Custom GPTs từ 11/12/2026) & Codex CLI.
+- **Trình build thuần Python không phụ thuộc (`scripts/build_web.py`):** chạy trực tiếp trên Python stdlib trong Code Interpreter / Web sandbox để ghép `content.html` vào `templates/deck.html` thành 1 tệp HTML5 offline hoàn chỉnh mà không cần Node.js.
+- **Gói dự phòng & Tài liệu gốc (`exports/gpts/`, `exports/gems/`, `package.json`, `SKILL.md`, `README.md`):** giữ gói dự phòng GPTs/Gems kèm cảnh báo chuyển đổi; nâng phiên bản lên `5.2.0`, giữ `SKILL.md` ≤ 5 KB và bổ sung bảng **"Cài đặt theo nền tảng (2026)"** trong `README.md`.
+
+### Kết quả kiểm chứng v5.2.0
+
+- **Bộ kiểm thử (`npm test`):** **53/53 Node tests + 12/12 Python tests PASS** (65/65, gồm 7 test `build_web.py` và 4 test gói Gemini Skill / ChatGPT Plugin).
+- **Kiểm chuẩn Skill & Lint:** `quick_validate.py` và `lint_cruft.py --routing` đạt **0 lỗi / 0 cảnh báo** trên cả 3 gói (`SKILL.md` gốc, Gemini Web Skill, ChatGPT Plugin Skill).
+- **Kiểm chứng thực nghiệm E2E từ tệp `.zip`:** giải nén `interactive-slides-chatgpt-plugin.zip` (~625 KB) và `interactive-slides-gemini-skill.zip` (~552 KB), chạy `scripts/build_web.py` (stdlib thuần) trực tiếp với `Bai_2_5.pptx` (trích 33 media, 41 alias slide, **4 GIF động Proteus**), đầu ra đạt `validate.mjs --strict` (0/0), `check_logic.mjs` PASS và `qa.py` Playwright offline (`ok: true`, 0 lỗi, 0 ảnh vỡ, cuộn 56px thật `scrollTopAfter=100`).
+
+---
+
 ## [5.1.0] — Khắc phục P0/P1 sau Swarm Audit (Runtime, QA, Xuyên nền tảng & Định tuyến)
 
 ### Các lỗi P0/P1 đã khắc phục

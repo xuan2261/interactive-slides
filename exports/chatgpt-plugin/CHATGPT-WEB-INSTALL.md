@@ -1,0 +1,53 @@
+# Hướng dẫn cài đặt ChatGPT Web Plugin & Codex (Interactive Slides v5.2.0)
+
+> **Lưu ý chuyển đổi (11/12/2026):** OpenAI ngừng hỗ trợ Custom GPTs từ ngày 11/12/2026 và chuyển sang **ChatGPT Web Plugins & Agent Skills**. Hãy sử dụng gói `exports/chatgpt-plugin/` và catalog `.agents/plugins/marketplace.json` dưới đây.
+
+## 1. ChatGPT Web Plugins (Work / Business / Enterprise / Edu / Plus Skills beta)
+
+### Cách 1A — Tạo & cài nhanh bằng `@plugin-creator` trên ChatGPT Web (1 lượt)
+
+1. Mở ChatGPT Web, đính kèm tệp `interactive-slides-chatgpt-plugin.zip` (hoặc thư mục `interactive-slides/skills/interactive-slides/`).
+2. Dán nguyên prompt sau vào khung chat:
+
+```text
+@plugin-creator Hãy đóng gói và cài đặt plugin "interactive-slides" từ tệp interactive-slides-chatgpt-plugin.zip đính kèm, giữ nguyên manifest plugin.json, biểu tượng assets/icon.png, assets/logo.png và toàn bộ skill trong skills/interactive-slides/ (SKILL.md, agents/openai.yaml, references/*, scripts/build_web.py, assets/TEMPLATE-offline.html).
+```
+
+3. Sau khi cài xong, gõ `@interactive-slides` (hoặc `$interactive-slides`) kèm tệp `.pptx` / `.pdf` / `.md` giáo án — ChatGPT sẽ chạy `scripts/build_web.py` bằng Code Interpreter và trả trực tiếp liên kết tải về tệp `.html` offline hoàn chỉnh!
+
+### Cách 1B — Import trực tiếp từ GitHub (Quản trị viên Workspace)
+
+1. Vào **Admin → Plugins → Import from GitHub**.
+2. Chọn repository chứa tệp `.agents/plugins/marketplace.json` ở thư mục gốc — hệ thống sẽ tự nhận diện plugin `interactive-slides` tại `./exports/chatgpt-plugin/interactive-slides`.
+
+### Cách 1C — Tải Skill trực tiếp trên ChatGPT Web
+
+1. Vào **Sidebar → Plugins → Skills → Upload Skill**.
+2. Chọn thư mục `interactive-slides/skills/interactive-slides/` (hoặc tệp nén tương ứng).
+
+## 2. ChatGPT Desktop & Codex CLI
+
+Chạy tại thư mục gốc repository (tự đọc `.agents/plugins/marketplace.json`):
+
+```bash
+codex plugin marketplace add .
+```
+
+Sau đó kích hoạt `interactive-slides` trong danh sách plugin đã cài.
+
+## 3. Tài khoản ChatGPT Free / Plus chưa bật Plugins
+
+- **Dùng ChatGPT Projects:** Tạo Project mới → dán nội dung `interactive-slides/skills/interactive-slides/SKILL.md` vào **Project Instructions** → tải 4 tệp lên **Project Files** (`references/authoring-contract.md`, `references/pedagogy-hvhq.md`, `references/widget-catalog.md`, `assets/TEMPLATE-offline.html`, kèm `scripts/build_web.py` nếu có Code Interpreter).
+- **Ghép offline không cần Code Interpreter:** Sao chép đầu ra 3 marker → mở `merge.html` trên trình duyệt → kéo thả `.pptx`/ảnh nếu có → bấm **Ghép & Tải HTML**.
+
+## Danh sách tệp đóng gói
+
+| Tệp | Kích thước | Vai trò |
+|---|---:|---|
+| `interactive-slides-chatgpt-plugin.zip` | 625.7 KB | Gói ZIP chuẩn Agent Plugins v1.0.0 dùng với @plugin-creator / phân phối nội bộ |
+| `interactive-slides/plugin.json` | 1.8 KB | Manifest chính thức Agent Plugins v1.0.0 + extensions.com.openai.interface |
+| `interactive-slides/.codex-plugin/plugin.json` | 1.6 KB | Manifest tương thích Codex CLI & ChatGPT Desktop |
+| `interactive-slides/skills/interactive-slides/SKILL.md` | 4.7 KB | Skill chính chuẩn portable Agent Skills (Code Interpreter build trực tiếp .html) |
+| `interactive-slides/skills/interactive-slides/agents/openai.yaml` | 0.4 KB | Cấu hình giao diện & chính sách tự kích hoạt OpenAI Skill |
+| `interactive-slides/skills/interactive-slides/scripts/build_web.py` | 31.7 KB | Trình build Python 3 stdlib chạy trực tiếp trong Code Interpreter |
+| `merge.html` | 722.5 KB | Công cụ ghép offline dự phòng trên trình duyệt (không cần Code Interpreter) |

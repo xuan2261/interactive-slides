@@ -1,0 +1,20 @@
+{
+  "name": "interactive-slides-hvhq",
+  "interface": {
+    "displayName": "Interactive Slides HVHQ Marketplace"
+  },
+  "plugins": [
+    {
+      "name": "interactive-slides",
+      "source": {
+        "source": "local",
+        "path": "./exports/chatgpt-plugin/interactive-slides"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Education"
+    }
+  ]
+}
