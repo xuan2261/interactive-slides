@@ -441,6 +441,18 @@
     return selected;
   }
 
+  function esc(s) {
+    if (root.EduWidgets && typeof root.EduWidgets.escapeHTML === 'function') {
+      return root.EduWidgets.escapeHTML(s);
+    }
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   /**
    * Convert a prime implicant to an SOP product term HTML string.
    * Bit=1 -> varName, Bit=0 -> `<span class="over">varName</span>`.
@@ -453,7 +465,7 @@
     for (var i = vars - 1; i >= 0; i--) {
       var bit = 1 << i;
       if (pi.mask & bit) continue;
-      var varName = names[vars - 1 - i];
+      var varName = esc(names[vars - 1 - i]);
       if (pi.val & bit) {
         term += varName;
       } else {
@@ -476,7 +488,7 @@
     for (var i = vars - 1; i >= 0; i--) {
       var bit = 1 << i;
       if (pi.mask & bit) continue;
-      var varName = names[vars - 1 - i];
+      var varName = esc(names[vars - 1 - i]);
       if (pi.val & bit) {
         parts.push('<span class="over">' + varName + '</span>');
       } else {

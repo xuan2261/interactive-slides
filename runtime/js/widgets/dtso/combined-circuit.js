@@ -206,7 +206,8 @@
         group: 'dtso',
         title: 'Mạch tổ hợp mẫu Y = (A·B) + C̄',
         description: 'Mô phỏng mạch kết hợp gồm cổng AND, NOT, OR với hiển thị giá trị trung gian theo thời gian thực.',
-        configExample: {}
+        configExample: {},
+        schema: {}
       }
     });
   }

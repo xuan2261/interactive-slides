@@ -1,14 +1,60 @@
 {
   "ok": true,
-  "deck": "/home/antigravity/interactive-slides/evals/decks/bai-2-2-v5.html",
+  "deck": "evals/decks/bai-2-2-v5.html",
   "reveal_ready": true,
-  "total_slides": 33,
-  "unique_slides_visited": 33,
-  "steps_taken": 65,
+  "total_slides": 34,
+  "unique_slides_visited": 34,
+  "steps_taken": 66,
   "console_errors": [],
   "page_errors": [],
   "external_requests": [],
   "local_404s": [],
+  "layout_28px": {
+    "passed": true,
+    "horizontal_overflows": [],
+    "broken_images": [],
+    "widget_errors": 0,
+    "katex_errors": 0,
+    "logo_h2_overlaps": []
+  },
+  "plugin_checks": {
+    "passed": true,
+    "buttons": {
+      "checked": [
+        {
+          "name": "menu-icon",
+          "selector": ".slide-menu-button i, .slide-menu-button a, .slide-menu-button",
+          "width": 24,
+          "height": 28.7,
+          "visible": true
+        },
+        {
+          "name": "Bật/tắt bút ghi chú trên slide (C)",
+          "selector": "#customcontrols ul > li button",
+          "width": 24,
+          "height": 25.7,
+          "visible": true
+        },
+        {
+          "name": "Bật/tắt bảng đen (B)",
+          "selector": "#customcontrols ul > li button",
+          "width": 24,
+          "height": 25.7,
+          "visible": true
+        }
+      ],
+      "passed": true
+    },
+    "shortcuts_smoke": {
+      "tested": [
+        "B",
+        "C",
+        "M"
+      ],
+      "passed": true,
+      "errors_added": 0
+    }
+  },
   "widget_checks": {
     "quiz": {
       "present": true,
@@ -18,26 +64,33 @@
     "random_picker": {
       "present": true,
       "passed": true,
-      "picked": "11"
+      "picked": "7"
     }
   },
   "font_scale_56px": {
     "passed": true,
+    "achieved_px": 56.0,
+    "used_toolbar_button": true,
     "samples": [
       {
         "slide": [
           0,
           0
         ],
+        "rect_ok": true,
         "horizontal_ok": true,
         "vertical_scroll_ok": true,
         "metrics": {
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
           "scrollWidth": 1280,
           "clientWidth": 1280,
-          "scrollHeight": 843,
-          "clientHeight": 843,
+          "scrollHeight": 852,
+          "clientHeight": 720,
           "overflowY": "auto",
-          "hasOverflowClass": false
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
         }
       },
       {
@@ -45,63 +98,83 @@
           8,
           0
         ],
+        "rect_ok": true,
         "horizontal_ok": true,
         "vertical_scroll_ok": true,
         "metrics": {
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
           "scrollWidth": 1280,
           "clientWidth": 1280,
-          "scrollHeight": 1294,
-          "clientHeight": 1294,
+          "scrollHeight": 1303,
+          "clientHeight": 720,
           "overflowY": "auto",
-          "hasOverflowClass": false
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
         }
       },
       {
         "slide": [
-          16,
+          17,
           0
         ],
+        "rect_ok": true,
         "horizontal_ok": true,
         "vertical_scroll_ok": true,
         "metrics": {
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
           "scrollWidth": 1280,
           "clientWidth": 1280,
-          "scrollHeight": 2313,
-          "clientHeight": 2313,
+          "scrollHeight": 1934,
+          "clientHeight": 720,
           "overflowY": "auto",
-          "hasOverflowClass": false
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
         }
       },
       {
         "slide": [
-          24,
+          25,
           0
         ],
+        "rect_ok": true,
         "horizontal_ok": true,
         "vertical_scroll_ok": true,
         "metrics": {
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
           "scrollWidth": 1280,
           "clientWidth": 1280,
-          "scrollHeight": 1344,
-          "clientHeight": 1344,
+          "scrollHeight": 1342,
+          "clientHeight": 720,
           "overflowY": "auto",
-          "hasOverflowClass": false
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
         }
       },
       {
         "slide": [
-          32,
+          33,
           0
         ],
+        "rect_ok": true,
         "horizontal_ok": true,
         "vertical_scroll_ok": true,
         "metrics": {
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
           "scrollWidth": 1280,
           "clientWidth": 1280,
-          "scrollHeight": 2779,
-          "clientHeight": 2779,
+          "scrollHeight": 2788,
+          "clientHeight": 720,
           "overflowY": "auto",
-          "hasOverflowClass": false
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
         }
       }
     ]

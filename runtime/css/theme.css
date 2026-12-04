@@ -19,6 +19,9 @@
   --quiz-wrong: #ff4444;
   --border-color: #2a2a44;
   --radius: 6px;
+  --r-link-color: var(--accent);
+  --r-link-color-hover: var(--accent2);
+  --r-background-color: var(--bg-primary);
 }
 
 /* -- Light Theme -- */
@@ -49,30 +52,49 @@
 }
 
 .reveal .slides section {
+  box-sizing: border-box;
+  height: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
   background: var(--bg-primary);
   color: var(--text-primary);
   text-align: left;
-  display: flex !important;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: stretch;
-  padding: 0.8em 1em 0.4em;
-  overflow-y: auto;
-  overflow-x: hidden;
+  padding: 0.75em 1.1em 0.6em;
   scrollbar-width: thin;
   scrollbar-color: var(--accent) transparent;
 }
 
+.reveal .slides section.present:not(.stack) {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.reveal .slides section.present:not(.stack) > * {
+  flex-shrink: 0;
+}
+
+.reveal .slides section.stack {
+  overflow: visible;
+  padding: 0;
+}
+
 /* Centered slides (title, special) */
-.reveal .slides section.slide-center,
-.reveal .slides > section:first-child {
+.reveal .slides section.slide-center:not(.stack),
+.reveal .slides > section:first-child:not(.stack),
+.reveal .slides section.present.slide-center:not(.stack),
+.reveal .slides > section.present:first-child:not(.stack) {
   text-align: center;
   justify-content: center;
   align-items: center;
 }
 
 /* When content overflows: scroll from top */
-.reveal .slides section.slide-overflow {
+.reveal .slides section.slide-overflow,
+.reveal .slides section.present.slide-overflow:not(.stack),
+.reveal .slides > section.present:first-child.slide-overflow:not(.stack) {
   justify-content: flex-start;
   padding-top: 0.4em;
 }
@@ -111,6 +133,12 @@
   border-left: 4px solid var(--accent);
 }
 
+/* Logo safe zone: reserve space for fixed top-left .hvhq-logo (52px tall at top:10px; left:14px) */
+.reveal .slides section:not(.slide-center):not(:first-child) > h2,
+.reveal .slides > section.stack:not(:first-child) > section:not(.slide-center) > h2 {
+  margin-left: 62px;
+}
+
 .reveal h3 {
   font-size: 1.1em;
   font-weight: 600;
@@ -127,21 +155,22 @@
   margin: 0.15em 0;
 }
 
-/* -- Lists (clean theme inspired) -- */
+/* -- Lists (clean theme inspired, scoped strictly to slide content) -- */
 
-.reveal ul, .reveal ol {
+.reveal .slides section ul:not(.quiz-options):not(.quiz-tf-list):not(.slide-menu-items),
+.reveal .slides section ol {
   margin: 0.2em 0;
   padding-left: 1.2em;
 }
 
-.reveal ul > li {
+.reveal .slides section ul:not(.quiz-options):not(.quiz-tf-list):not(.slide-menu-items) > li {
   margin-bottom: 0.2em;
   list-style: none;
   position: relative;
   padding-left: 0.2em;
 }
 
-.reveal ul > li::before {
+.reveal .slides section ul:not(.quiz-options):not(.quiz-tf-list):not(.slide-menu-items) > li::before {
   content: '\25B8';
   color: var(--accent);
   font-size: 0.8em;
@@ -151,10 +180,21 @@
 }
 
 /* Sub-list arrows */
-.reveal ul ul > li::before {
+.reveal .slides section ul:not(.quiz-options):not(.quiz-tf-list):not(.slide-menu-items) ul:not(.quiz-options):not(.quiz-tf-list):not(.slide-menu-items) > li::before {
   content: '\2192';
   color: var(--accent-dim);
   font-size: 0.75em;
+}
+
+/* Never render decorative bullets on quizzes, menus, or plugin controls */
+.quiz-options li::before,
+.quiz-tf-list li::before,
+.slide-menu li::before,
+#customcontrols li::before,
+.palette li::before,
+.boardhandle li::before {
+  content: none !important;
+  display: none !important;
 }
 
 .reveal ol > li {
@@ -314,7 +354,17 @@
   background: transparent !important;
 }
 
-/* -- Toolbar (theme toggle + utils) -- */
+/* Menu button follows theme accent in dark and light modes */
+.reveal .slide-menu-button a {
+  color: var(--accent);
+  transition: color 0.2s;
+}
+
+.reveal .slide-menu-button a:hover {
+  color: var(--accent2);
+}
+
+/* -- Toolbar (theme toggle + utils, touch-friendly >= 40px) -- */
 
 .toolbar {
   position: fixed;
@@ -322,7 +372,7 @@
   right: 10px;
   z-index: 9999;
   display: flex;
-  gap: 5px;
+  gap: 6px;
 }
 
 .toolbar button {
@@ -330,18 +380,29 @@
   color: var(--text-primary);
   border: 1px solid var(--border-color);
   border-radius: var(--radius);
-  padding: 5px 9px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 6px 10px;
   font-size: 15px;
   cursor: pointer;
-  transition: background 0.2s, color 0.2s, border-color 0.2s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s, color 0.2s, border-color 0.2s, opacity 0.2s, box-shadow 0.2s;
   line-height: 1;
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 .toolbar button:hover {
   background: var(--accent);
   color: var(--bg-primary);
   border-color: var(--accent);
+  opacity: 1;
+}
+
+.toolbar button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
   opacity: 1;
 }
 
@@ -364,20 +425,30 @@
   border-left-color: var(--accent);
 }
 
-/* -- Utility: overline for Boolean NOT -- */
-.over { text-decoration: overline; }
-
 /* -- v5 Core Utilities (HVHQ Pedagogy & Accessibility) -- */
 .hvhq-logo {
   position: fixed;
   top: 10px;
   left: 14px;
   z-index: 9000;
-  height: 52px;
+  height: clamp(36px, 6.2vh, 52px);
   width: auto;
   opacity: 0.92;
   pointer-events: none;
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
+}
+
+/* Clean white-backed technical diagram container (replaces inline background:#fff) */
+.diagram-img,
+.reveal img.diagram-img {
+  background: #ffffff;
+  padding: 8px;
+  border-radius: var(--radius);
+  max-width: 100%;
+  max-height: 520px;
+  object-fit: contain;
+  display: block;
+  margin: 0.3em auto;
 }
 
 .justify-list,
@@ -387,7 +458,7 @@
   line-height: 1.55;
 }
 
-/* Prevent overline collision on lines with Boolean negation */
+/* Utility: overline for Boolean NOT (prevents line collision) */
 .over {
   text-decoration: overline;
   display: inline-block;

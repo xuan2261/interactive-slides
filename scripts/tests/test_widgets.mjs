@@ -13,7 +13,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..', '..');
 const DTSO_DIR = path.join(ROOT, 'runtime', 'js', 'widgets', 'dtso');
-const REGISTRY_PATH = path.join(ROOT, 'runtime', 'js', 'core', 'registry.js');
+const CORE_DIR = path.join(ROOT, 'runtime', 'js', 'core');
+const REGISTRY_PATH = path.join(CORE_DIR, 'registry.js');
 
 const ALL_DTSO_FILES = [
   'logic-core.js',
@@ -34,8 +35,14 @@ const ALL_DTSO_FILES = [
   'counter-simulator.js'
 ];
 
-// Load unified registry first, then all 16 dtso widget files (browser-equivalent global load)
+// Load unified registry, optional core widgets, and all 16 dtso widget files (browser-equivalent global load)
 await import(pathToFileURL(REGISTRY_PATH).href);
+for (const coreFile of ['quiz-engine.js', 'random-picker.js']) {
+  const fullPath = path.join(CORE_DIR, coreFile);
+  if (fs.existsSync(fullPath)) {
+    await import(pathToFileURL(fullPath).href);
+  }
+}
 for (const fname of ALL_DTSO_FILES) {
   await import(pathToFileURL(path.join(DTSO_DIR, fname)).href);
 }
@@ -196,12 +203,61 @@ function createMiniDOM() {
       }
     }
     getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attributes, k) ? this.attributes[k] : null; }
+    hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attributes, k); }
     addEventListener(ev, fn) {
       if (!this.listeners[ev]) this.listeners[ev] = [];
       this.listeners[ev].push(fn);
     }
-    querySelectorAll() { return []; }
-    querySelector() { return null; }
+    matches(selector) {
+      return String(selector || '').split(',').some((part) => {
+        const s = part.trim();
+        if (!s) return false;
+        let rest = s;
+        const tagMatch = rest.match(/^([a-zA-Z][a-zA-Z0-9-]*)/);
+        if (tagMatch) {
+          if (this.tagName !== tagMatch[1].toUpperCase()) return false;
+          rest = rest.slice(tagMatch[0].length);
+        }
+        const attrRe = /\[([a-zA-Z0-9_-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]+)))?\]/g;
+        let m;
+        while ((m = attrRe.exec(rest)) !== null) {
+          const attrName = m[1];
+          const expected = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : m[4]);
+          const actual = this.getAttribute(attrName);
+          if (actual === null) return false;
+          if (expected !== undefined && actual !== expected) return false;
+        }
+        rest = rest.replace(attrRe, '');
+        const clsRe = /\.([a-zA-Z0-9_-]+)/g;
+        while ((m = clsRe.exec(rest)) !== null) {
+          if (!this.classList.contains(m[1])) return false;
+        }
+        return true;
+      });
+    }
+    closest(selector) {
+      let cur = this;
+      while (cur) {
+        if (cur.matches && cur.matches(selector)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+    querySelectorAll(selector) {
+      const out = [];
+      const walk = (node) => {
+        for (const ch of (node.children || [])) {
+          if (ch.matches && ch.matches(selector)) out.push(ch);
+          walk(ch);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(selector) {
+      const all = this.querySelectorAll(selector);
+      return all.length > 0 ? all[0] : null;
+    }
   }
   return {
     createElement: (tag) => new MiniElement(tag),
@@ -261,6 +317,7 @@ test('All 17 canonical dtso widgets are registered on EduWidgets with complete m
     assert.ok(typeof meta.title === 'string' && meta.title.length > 0, `Widget "${name}" needs title`);
     assert.ok(typeof meta.description === 'string' && meta.description.length > 0, `Widget "${name}" needs description`);
     assert.ok(meta.configExample !== undefined, `Widget "${name}" needs configExample`);
+    assert.ok(meta.schema && typeof meta.schema === 'object', `Widget "${name}" needs meta.schema`);
   }
 
   // UMD + EduWidgets exports
@@ -291,10 +348,45 @@ test('ff-simulator.js and counter-simulator.js use CSS variables only (zero hard
   }
 });
 
-test('boolean-algebra.js fixes Example 1 step 6 label to "Phần tử đồng nhất (Null): 1 + X = 1"', () => {
+test('boolean-algebra.js fixes Example 1 step 6 label to "Phần tử cưỡng bức (Null): 1 + X = 1", includes dual laws, and sanitizes rich HTML', () => {
   const src = fs.readFileSync(path.join(DTSO_DIR, 'boolean-algebra.js'), 'utf8');
-  assert.ok(src.includes('Phần tử đồng nhất (Null): 1 + X = 1'));
+  assert.ok(src.includes('Phần tử cưỡng bức (Null): 1 + X = 1'));
+  assert.ok(!src.includes('Phần tử đồng nhất (Null): 1 + X = 1'));
   assert.ok(!src.includes('Nuốt: 1 + X = 1'));
+  assert.ok(src.includes('Nuốt (dạng tích)'));
+  assert.ok(src.includes('Giản ước (dạng tích)'));
+
+  const prevDoc = globalThis.document;
+  globalThis.document = createMiniDOM();
+  try {
+    const demoEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('boolean-demo', demoEl, { law: 'domination' }), true);
+    assert.equal(demoEl.querySelectorAll('.ba-law-card').length, 2, 'domination must have both sum and product dual laws');
+
+    const simpEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('boolean-demo', simpEl, { law: 'simplification' }), true);
+    assert.equal(simpEl.querySelectorAll('.ba-law-card').length, 2, 'simplification must have both sum and product dual laws');
+
+    const stepsEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('boolean-steps', stepsEl, {
+      title: 'A + <span class="over">B</span><script>alert(1)</script><img src=x onerror=alert(2)>',
+      steps: [
+        { expr: '<span class="over" onclick="evil()">X</span><script>bad()</script>', law: 'Test <img src=x onerror=1>' }
+      ]
+    }), true);
+    const titleNode = stepsEl.querySelector('.ba-steps-title');
+    const stepNode = stepsEl.querySelector('.ba-step');
+    assert.ok(titleNode.innerHTML.includes('<span class="over">B</span>'));
+    assert.ok(!titleNode.innerHTML.includes('<script'));
+    assert.ok(!titleNode.innerHTML.includes('<img'));
+    assert.ok(!titleNode.innerHTML.includes('onerror'));
+    assert.ok(stepNode.innerHTML.includes('<span class="over">X</span>'));
+    assert.ok(!stepNode.innerHTML.includes('onclick'));
+    assert.ok(!stepNode.innerHTML.includes('<script'));
+    assert.ok(!stepNode.innerHTML.includes('<img'));
+  } finally {
+    globalThis.document = prevDoc;
+  }
 });
 
 test('kmap DOM mount handles bai-2-2 POS, all-0/all-1 edge cases, trailing commas, and out-of-range warnings', () => {
@@ -876,4 +968,455 @@ test('All 17 dtso widgets mount cleanly with their meta.configExample and drag-d
     globalThis.document = prevDoc;
   }
 });
+
+/* =========================================================================
+ * 10. v5.1.0 Hardening & Core Widget Regression Tests
+ * ========================================================================= */
+
+test('logic-core v5.1: string bit normalization, underscore identifiers (A_1), and unbalanced expr errors', () => {
+  // String '0'/'1' & boolean normalization
+  assert.equal(LogicCore.computeGate('AND', ['0', '0']), 0);
+  assert.equal(LogicCore.computeGate('AND', ['1', '0']), 0);
+  assert.equal(LogicCore.computeGate('AND', ['1', '1']), 1);
+  assert.equal(LogicCore.computeGate('AND', [true, '1', 1]), 1);
+  assert.equal(LogicCore.computeGate('OR', ['0', '0']), 0);
+  assert.equal(LogicCore.computeGate('OR', ['0', '1']), 1);
+  assert.equal(LogicCore.computeGate('NOT', ['0']), 1);
+  assert.equal(LogicCore.computeGate('NOT', ['1']), 0);
+  assert.equal(LogicCore.computeGate('NAND', ['0', '0']), 1);
+
+  // Underscore identifier A_1 must parse as a single variable, NOT A * 1
+  const ast = LogicCore.parseBooleanExpr('A_1 + B_2');
+  assert.deepEqual(LogicCore.extractVars(ast), ['A_1', 'B_2']);
+  assert.equal(ast.op, 'OR');
+  assert.equal(ast.args[0].op, 'VAR');
+  assert.equal(ast.args[0].name, 'A_1');
+  assert.equal(LogicCore.evalBooleanAst(ast, { A_1: 0, B_2: 0 }), 0);
+  assert.equal(LogicCore.evalBooleanAst(ast, { A_1: 1, B_2: 0 }), 1);
+  assert.equal(LogicCore.evalBooleanAst(ast, { A_1: '0', B_2: '0' }), 0);
+
+  // Trailing / unbalanced tokens must throw clear Errors
+  assert.throws(() => LogicCore.parseBooleanExpr('A)+B'), /Unexpected/i);
+  assert.throws(() => LogicCore.parseBooleanExpr('(A+B'), /parenthesis|closing/i);
+  assert.throws(() => LogicCore.parseBooleanExpr(')A'), /Unexpected/i);
+});
+
+test('conversion-exercise & gate-exercise v5.1: whitespace/underscore stripping, radix validation, XSS escape, and drag+click chip-lock unlock', () => {
+  const prevDoc = globalThis.document;
+  globalThis.document = createMiniDOM();
+  const fakeEvt = { preventDefault() {}, stopPropagation() {}, dataTransfer: { setData() {} } };
+
+  try {
+    // 1. bin2hex("1011 1100") -> ['B', 'C'] (NOT ['1','3','C']) in both drag and input modes
+    const ceDrag = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('conversion-exercise', ceDrag, { type: 'bin2hex', value: '1011 1100', mode: 'drag' }), true);
+    const dragDzs = ceDrag.querySelectorAll('.ce-drop-zone');
+    assert.deepEqual(dragDzs.map((d) => d.dataset.correct), ['B', 'C']);
+    assert.deepEqual(ceDrag.children[0]._correctAnswers, ['B', 'C']);
+
+    const ceUnder = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('conversion-exercise', ceUnder, { type: 'bin2hex', value: '1011_1100', mode: 'input' }), true);
+    assert.deepEqual(ceUnder.children[0]._correctAnswers, ['B', 'C']);
+
+    // 2. Empty / whitespace / invalid radix / XSS payload safely renders .widget-error
+    const invalidConfigs = [
+      { type: 'bin2hex', value: '', mode: 'drag' },
+      { type: 'bin2hex', value: '   ', mode: 'drag' },
+      { type: 'bin2hex', value: '10201', mode: 'drag' },
+      { type: 'oct2bin', value: '89', mode: 'input' },
+      { type: 'hex2bin', value: 'XYZ', mode: 'drag' },
+      { type: 'bin2hex', value: '<img src=x onerror=alert(1)>', mode: 'drag' },
+      { type: 'unknown', value: '1010', mode: 'drag' }
+    ];
+    for (const badCfg of invalidConfigs) {
+      const el = globalThis.document.createElement('div');
+      assert.equal(EduWidgets.mountElement('conversion-exercise', el, badCfg), true);
+      const errBox = el.querySelector('.widget-error');
+      assert.ok(errBox, `Expected .widget-error for invalid config ${JSON.stringify(badCfg)}`);
+      assert.equal(el.querySelectorAll('.ce-chip').length, 0);
+    }
+
+    // 3. conversion-exercise drag+click chip-lock fix & Reset cleanup
+    const ceLockEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('conversion-exercise', ceLockEl, { type: 'bin2hex', value: '1011 1100', mode: 'drag' }), true);
+    const ceWrap = ceLockEl.children[0];
+    const ceChips = ceLockEl.querySelectorAll('.ce-chip');
+    const ceDzs = ceLockEl.querySelectorAll('.ce-drop-zone');
+
+    // Click chip 0 (select), then drag & drop chip 0 onto dz[0]
+    ceChips[0].listeners.click[0](fakeEvt);
+    assert.equal(ceWrap._selectedChip, ceChips[0]);
+    assert.equal(ceChips[0].classList.contains('ce-chip-selected'), true);
+    ceChips[0].listeners.dragstart[0](fakeEvt);
+    ceDzs[0].listeners.drop[0](fakeEvt);
+    assert.equal(ceWrap._selectedChip, null, 'drop must clear wrapper._selectedChip when selected chip is dropped');
+    assert.equal(ceChips[0].classList.contains('ce-chip-selected'), false);
+    assert.equal(ceDzs[0]._placedChip, ceChips[0]);
+    // Clicking filled dz[0] must now cleanly return chip 0 (no lock!)
+    ceDzs[0].listeners.click[0](fakeEvt);
+    assert.equal(ceDzs[0]._placedChip, null, 'clicking filled drop zone must unlock and return chip');
+    assert.equal(ceChips[0].classList.contains('ce-chip-placed'), false);
+
+    // Select chip 1, then click Reset -> clears _selectedChip and .ce-chip-selected
+    ceChips[1].listeners.click[0](fakeEvt);
+    assert.equal(ceWrap._selectedChip, ceChips[1]);
+    const ceResetBtn = ceLockEl.querySelector('.ce-reset-btn');
+    assert.ok(ceResetBtn);
+    ceResetBtn.listeners.click[0](fakeEvt);
+    assert.equal(ceWrap._selectedChip, null);
+    assert.equal(ceChips[1].classList.contains('ce-chip-selected'), false);
+
+    // 4. gate-exercise drag+click chip-lock fix & Reset cleanup
+    const geLockEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('tt-exercise', geLockEl, { gate: 'NAND' }), true);
+    const geWrap = geLockEl.children[0];
+    const geChips = geLockEl.querySelectorAll('.ge-chip');
+    const geDzs = geLockEl.querySelectorAll('.ge-drop');
+
+    geChips[0].listeners.click[0](fakeEvt);
+    assert.equal(geWrap._selectedChip, geChips[0]);
+    geChips[0].listeners.dragstart[0](fakeEvt);
+    geDzs[0].listeners.drop[0](fakeEvt);
+    assert.equal(geWrap._selectedChip, null, 'gate-exercise drop must clear wrapper._selectedChip');
+    assert.equal(geChips[0].classList.contains('ge-chip-selected'), false);
+    geDzs[0].listeners.click[0](fakeEvt);
+    assert.equal(geDzs[0]._placedChip, null, 'gate-exercise clicking filled dz must return chip');
+
+    geChips[1].listeners.click[0](fakeEvt);
+    const geResetBtn = geLockEl.querySelector('.ge-reset-btn');
+    assert.ok(geResetBtn);
+    geResetBtn.listeners.click[0](fakeEvt);
+    assert.equal(geWrap._selectedChip, null);
+    assert.equal(geChips[1].classList.contains('ge-chip-selected'), false);
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+test('timing-diagram v5.1: 10-step patternA without patternB runs with 0 errors and stops on Reveal slidechanged', () => {
+  const prevDoc = globalThis.document;
+  const prevReveal = globalThis.Reveal;
+  const slideListeners = [];
+  globalThis.document = createMiniDOM();
+  globalThis.Reveal = {
+    on: (ev, fn) => { if (ev === 'slidechanged') slideListeners.push(fn); }
+  };
+
+  let el;
+  try {
+    const section = globalThis.document.createElement('section');
+    section.className = 'present';
+    el = globalThis.document.createElement('div');
+    section.appendChild(el);
+
+    const patA = [0, 1, 0, 1, 1, 0, 0, 1, 1, 0];
+    assert.equal(EduWidgets.mountElement('timing-diagram', el, { gate: 'AND', patternA: patA, speedMs: 200 }), true);
+    assert.equal(el._timingState.periods, 10);
+    assert.equal(el._timingState.patterns.B.length, 10);
+    assert.deepEqual(el._timingState.patterns.B, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]);
+
+    // Step through all 10 steps + 1 wrap step with zero errors
+    for (let i = 0; i < 10; i++) {
+      assert.equal(el._timingState.stepForward(), true, `step ${i} must succeed`);
+    }
+    assert.equal(el._timingState.stepForward(), false, 'step 10 must stop cleanly');
+
+    // Start playing, then leave slide -> Reveal slidechanged must stopTimer()
+    const playBtn = el.querySelectorAll('.td-play-btn')[0];
+    playBtn.listeners.click[0]();
+    assert.equal(el._timingState.playing, true);
+    assert.notEqual(el._timingState.timer, null);
+
+    section.classList.remove('present');
+    slideListeners.forEach((fn) => fn());
+    assert.equal(el._timingState.playing, false, 'slidechanged off-slide must stop timing-diagram playback');
+    assert.equal(el._timingState.timer, null, 'slidechanged off-slide must clear timing-diagram interval');
+  } finally {
+    if (el && el._timingState && el._timingState.stopTimer) el._timingState.stopTimer();
+    globalThis.document = prevDoc;
+    globalThis.Reveal = prevReveal;
+  }
+});
+
+test('counter-simulator v5.1: modulus bit inference, down direction inference, down+modulus+start, and Reveal slidechanged cleanup', () => {
+  // 1. { modulus: 10 } without bits -> 4-bit Mod-10 (0..9)
+  const mod10Auto = CounterLogic.normalizeConfig({ modulus: 10 });
+  assert.equal(mod10Auto.bits, 4);
+  assert.equal(mod10Auto.modulus, 10);
+  assert.equal(mod10Auto.lo, 0);
+  assert.equal(mod10Auto.hi, 9);
+  assert.deepEqual(CounterLogic.sequence({ modulus: 10 }, 11), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1]);
+
+  // 2. { bits: 3, start: 5, end: 0 } without direction -> infers down (5 -> 0)
+  const inferredDown = CounterLogic.normalizeConfig({ bits: 3, start: 5, end: 0 });
+  assert.equal(inferredDown.direction, 'down');
+  assert.deepEqual(CounterLogic.sequence({ bits: 3, start: 5, end: 0 }, 7), [5, 4, 3, 2, 1, 0, 5, 4]);
+
+  // 3. { direction: 'down', modulus: 6, start: 7 } without end -> 7..2
+  const downModStart = CounterLogic.normalizeConfig({ direction: 'down', modulus: 6, start: 7 });
+  assert.equal(downModStart.hi, 7);
+  assert.equal(downModStart.lo, 2);
+  assert.equal(downModStart.modulus, 6);
+  assert.deepEqual(CounterLogic.sequence({ direction: 'down', modulus: 6, start: 7 }, 7), [7, 6, 5, 4, 3, 2, 7, 6]);
+
+  // 4. Reveal slidechanged stops auto-run timer
+  const prevDoc = globalThis.document;
+  const prevReveal = globalThis.Reveal;
+  const slideListeners = [];
+  globalThis.document = createMiniDOM();
+  globalThis.Reveal = {
+    on: (ev, fn) => { if (ev === 'slidechanged') slideListeners.push(fn); }
+  };
+  let el;
+  try {
+    const section = globalThis.document.createElement('section');
+    section.className = 'present';
+    el = globalThis.document.createElement('div');
+    section.appendChild(el);
+
+    assert.equal(EduWidgets.mountElement('counter-simulator', el, { modulus: 10, speedMs: 200 }), true);
+    const autoBtn = el.querySelectorAll('.seq-btn')[1];
+    autoBtn.listeners.click[0]();
+    assert.notEqual(el._counterState.timer, null);
+
+    section.classList.remove('present');
+    slideListeners.forEach((fn) => fn());
+    assert.equal(el._counterState.timer, null, 'slidechanged off-slide must clear counter-simulator auto timer');
+  } finally {
+    if (el && el._counterState && el._counterState.stopAuto) el._counterState.stopAuto();
+    globalThis.document = prevDoc;
+    globalThis.Reveal = prevReveal;
+  }
+});
+
+test('ff-simulator v5.1: RS-NAND default {} -> Hold, consistent eqHtml, and initialQ="0" -> 0', () => {
+  // RS-NAND default inputs {} -> Hold (Sn=1, Rn=1) instead of Forbidden
+  const hold0 = FFLogic.step('RS-NAND', { Q: 0 }, {});
+  assert.equal(hold0.code, 'hold');
+  assert.equal(hold0.invalid, false);
+  assert.equal(hold0.Q, 0);
+  assert.equal(hold0.Qn, 1);
+
+  const hold1 = FFLogic.step('RS-NAND', { Q: 1 }, {});
+  assert.equal(hold1.code, 'hold');
+  assert.equal(hold1.invalid, false);
+  assert.equal(hold1.Q, 1);
+  assert.equal(hold1.Qn, 0);
+
+  // Equation HTML consistent with active-low S̄, R̄
+  assert.ok(FFLogic.META['RS-NAND'].eqHtml.includes('S=<span class="over">S̄</span>'));
+  assert.ok(FFLogic.META['RS-NAND'].eqHtml.includes('R=<span class="over">R̄</span>'));
+
+  // String initialQ: "0" must NOT be truthy
+  const prevDoc = globalThis.document;
+  globalThis.document = createMiniDOM();
+  try {
+    const el0 = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('ff-simulator', el0, { type: 'RS-NAND', initialQ: '0' }), true);
+    assert.equal(el0._ffState.Q, 0, 'initialQ: "0" must initialize Q to 0');
+    assert.equal(el0._ffState.Qn, 1);
+
+    const el1 = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('ff-simulator', el1, { type: 'JK', initialQ: '1' }), true);
+    assert.equal(el1._ffState.Q, 1, 'initialQ: "1" must initialize Q to 1');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+test('gate-simulator v5.1: 3-input & 4-input wire Y inside [cy-20, cy+20], 2-column section sync, and truth-table hidden:false', () => {
+  const prevDoc = globalThis.document;
+  globalThis.document = createMiniDOM();
+  try {
+    for (const inputs of [3, 4]) {
+      const el = globalThis.document.createElement('div');
+      assert.equal(EduWidgets.mountElement('gate-simulator', el, { gate: 'NAND', inputs }), true);
+      const cy = el._gateState.cy;
+      assert.equal(el._gateState.inputNodes.length, inputs);
+      for (const node of el._gateState.inputNodes) {
+        const y1 = Number(node.wire.getAttribute('y1'));
+        const y2 = Number(node.wire.getAttribute('y2'));
+        assert.ok(y1 >= cy - 20 && y1 <= cy + 20, `${inputs}-input wire y1=${y1} must be inside [${cy - 20}, ${cy + 20}]`);
+        assert.ok(y2 >= cy - 20 && y2 <= cy + 20, `${inputs}-input wire y2=${y2} must be inside [${cy - 20}, ${cy + 20}]`);
+      }
+    }
+
+    // 2-column sync across sibling columns within the same <section> + hidden:false contract
+    const section = globalThis.document.createElement('section');
+    const col1 = globalThis.document.createElement('div');
+    const col2 = globalThis.document.createElement('div');
+    const gateEl = globalThis.document.createElement('div');
+    const ttEl = globalThis.document.createElement('div');
+    col1.appendChild(gateEl);
+    col2.appendChild(ttEl);
+    section.appendChild(col1);
+    section.appendChild(col2);
+
+    assert.equal(EduWidgets.mountElement('truth-table', ttEl, { gate: 'NAND', inputs: 2, hidden: false }), true);
+    assert.equal(ttEl._truthTableState.table.style.display, '', 'hidden:false must show truth-table initially');
+    assert.equal(ttEl._truthTableState.button.textContent, '▲ Ẩn bảng trạng thái');
+
+    const ttDefault = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('truth-table', ttDefault, { gate: 'NAND', inputs: 2 }), true);
+    assert.equal(ttDefault._truthTableState.table.style.display, 'none', 'default truth-table must start hidden');
+    assert.equal(ttDefault._truthTableState.button.textContent, '▶ Hiện bảng trạng thái');
+
+    assert.equal(EduWidgets.mountElement('gate-simulator', gateEl, { gate: 'NAND', inputs: 2 }), true);
+    // Toggle input A -> inputs become [1, 0] ("10") -> sibling truth table in col2 highlights row "10"
+    gateEl._gateState.inputNodes[0].circle.listeners.click[0]();
+    const rows = ttEl._truthTableState.table.querySelectorAll('tr');
+    const activeRows = rows.filter((r) => r.classList.contains('active'));
+    assert.equal(activeRows.length, 1);
+    assert.equal(activeRows[0].dataset.inputs, '10', '2-column gate-simulator must sync active row across section');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+test('karnaugh-map v5.1: binary vs gray indexing equivalence, legacy data-var-names, XSS escaping, and ic-pinout DIP notch sweep', () => {
+  const prevDoc = globalThis.document;
+  globalThis.document = createMiniDOM();
+  try {
+    // 1. indexing: 'binary' vs 'gray' equivalence on 3-var and 4-var maps
+    const kmGray = globalThis.document.createElement('div');
+    const kmBin = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('kmap', kmGray, { vars: 4, minterms: [0, 2, 5, 7, 8, 10, 13, 15], indexing: 'gray' }), true);
+    assert.equal(EduWidgets.mountElement('kmap', kmBin, { vars: 4, minterms: [0, 2, 5, 7, 8, 10, 13, 15], indexing: 'binary' }), true);
+
+    assert.deepEqual(kmGray._kmapState.colLabels, ['00', '01', '11', '10']);
+    assert.deepEqual(kmBin._kmapState.colLabels, ['00', '01', '10', '11']);
+    assert.deepEqual(kmBin._kmapState.rowLabels, ['00', '01', '10', '11']);
+    assert.equal(kmBin._kmapState.resultEl.innerHTML, kmGray._kmapState.resultEl.innerHTML, 'Binary and Gray K-maps must yield identical simplified result');
+
+    // 2. XSS escaping on varNames in both K-map corner and QuineMcCluskey.piToTerm / piToSum
+    const xssNames = ['<img src=x onerror=1>', 'B"C', 'D'];
+    const kmXss = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('kmap', kmXss, { vars: 3, minterms: [1, 5], varNames: xssNames }), true);
+    assert.ok(!kmXss._kmapState.corner.innerHTML.includes('<img'), 'K-map corner header must escape HTML in varNames');
+    assert.ok(kmXss._kmapState.corner.innerHTML.includes('&lt;img'), 'K-map corner header must contain escaped &lt;img');
+    assert.ok(!kmXss._kmapState.resultEl.innerHTML.includes('<img'), 'K-map SOP result must escape varNames');
+
+    const posXss = QuineMcCluskey.solvePOS([3, 6], [1], 3, xssNames);
+    assert.ok(!posXss.html.includes('<img'), 'QuineMcCluskey.solvePOS must escape varNames');
+    assert.ok(posXss.html.includes('&lt;img'), 'QuineMcCluskey.solvePOS must contain escaped &lt;img');
+
+    // 3. Legacy parser supports BOTH data-var-names and data-vars-names
+    const legacySpec = EduWidgets._widgets.kmap;
+    const legacy1 = globalThis.document.createElement('div');
+    legacy1.setAttribute('data-vars', '3');
+    legacy1.setAttribute('data-var-names', 'X,Y,Z');
+    assert.deepEqual(legacySpec.parseLegacy(legacy1).varNames, ['X', 'Y', 'Z']);
+
+    const legacy2 = globalThis.document.createElement('div');
+    legacy2.setAttribute('data-vars', '3');
+    legacy2.setAttribute('data-vars-names', 'P,Q,R');
+    assert.deepEqual(legacySpec.parseLegacy(legacy2).varNames, ['P', 'Q', 'R']);
+
+    // 4. ic-pinout DIP notch curves inward (A 8,8 0 0,0)
+    const icEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('ic-pinout', icEl, { ic: '7400' }), true);
+    const notch = icEl.querySelector('.ic-notch');
+    assert.ok(notch, 'ic-pinout must render .ic-notch path');
+    assert.ok(notch.getAttribute('d').includes('A 8,8 0 0,0'), 'DIP notch must sweep inward with A 8,8 0 0,0');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+test('Core widgets v5.1: random-picker 23 non-repeating spins + reset, quiz-engine legacy TF, and registry unknown widget isolation', () => {
+  const prevDoc = globalThis.document;
+  const origSetInterval = globalThis.setInterval;
+  const origClearInterval = globalThis.clearInterval;
+  globalThis.document = createMiniDOM();
+
+  try {
+    // 1. Registry unknown widget isolation: returns false, does not throw, renders .widget-error
+    const unknownEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('non-existent-widget-xyz', unknownEl, {}), false);
+    const errNode = unknownEl.querySelector('.widget-error');
+    assert.ok(errNode, 'Unknown widget must render .widget-error placeholder');
+    assert.ok(errNode.textContent.includes('non-existent-widget-xyz'));
+
+    // 2. random-picker: 23 non-repeating spins + exhaustion + reset
+    if (EduWidgets.has('random-picker')) {
+      const timers = new Map();
+      let nextId = 1;
+      globalThis.setInterval = (fn) => {
+        const id = nextId++;
+        timers.set(id, fn);
+        return id;
+      };
+      globalThis.clearInterval = (id) => { timers.delete(id); };
+
+      const rpEl = globalThis.document.createElement('div');
+      assert.equal(EduWidgets.mountElement('random-picker', rpEl, { max: 23 }), true);
+      const spinBtn = rpEl.querySelector('.rp-spin-btn');
+      const resetBtn = rpEl.querySelector('.rp-reset-btn');
+      const display = rpEl.querySelector('.rp-display');
+
+      const seen = new Set();
+      for (let i = 0; i < 23; i++) {
+        spinBtn.listeners.click[0]();
+        let guard = 0;
+        while (timers.size > 0 && guard++ < 50) {
+          for (const [id, fn] of [...timers.entries()]) {
+            if (timers.has(id)) fn();
+          }
+        }
+        const picked = parseInt(display.textContent, 10);
+        assert.ok(picked >= 1 && picked <= 23, `Picked value ${picked} out of range 1..23`);
+        assert.equal(seen.has(picked), false, `Duplicate student number picked: ${picked}`);
+        seen.add(picked);
+      }
+      assert.equal(seen.size, 23, 'Must pick all 23 unique students without repeating');
+
+      // 24th spin shows done state
+      spinBtn.listeners.click[0]();
+      assert.equal(display.textContent, '✓ Hết!');
+
+      // Reset clears history & allows spinning again
+      resetBtn.listeners.click[0]();
+      assert.equal(display.textContent, '?');
+      spinBtn.listeners.click[0]();
+      let guard = 0;
+      while (timers.size > 0 && guard++ < 50) {
+        for (const [id, fn] of [...timers.entries()]) {
+          if (timers.has(id)) fn();
+        }
+      }
+      const afterReset = parseInt(display.textContent, 10);
+      assert.ok(afterReset >= 1 && afterReset <= 23, 'Spin after reset must produce valid number 1..23');
+
+      globalThis.setInterval = origSetInterval;
+      globalThis.clearInterval = origClearInterval;
+    }
+
+    // 3. quiz-engine legacy TF parsing & mount
+    if (EduWidgets.has('quiz')) {
+      const quizSpec = EduWidgets._widgets.quiz;
+      const tfLegacyEl = globalThis.document.createElement('div');
+      tfLegacyEl.className = 'quiz';
+      tfLegacyEl.setAttribute('data-type', 'tf');
+      tfLegacyEl.setAttribute('data-question', 'NAND(0,0) = 0?');
+      tfLegacyEl.setAttribute('data-correct', 'false');
+      tfLegacyEl.setAttribute('data-explanation', 'NAND(0,0) = 1');
+
+      const parsedCfg = quizSpec.parseLegacy(tfLegacyEl);
+      assert.equal(parsedCfg.type, 'tf');
+      assert.equal(parsedCfg.correct, 1, 'Legacy TF data-correct="false" must map to option index 1 (Sai)');
+      assert.equal(EduWidgets.mountElement('quiz', tfLegacyEl, parsedCfg), true);
+
+      const opts = tfLegacyEl.querySelectorAll('.quiz-option');
+      assert.equal(opts.length, 2, 'TF quiz must default to 2 options (Đúng / Sai)');
+      // Click option 1 ("Sai") -> marked correct
+      opts[1].listeners.click[0]();
+      assert.equal(opts[1].classList.contains('correct'), true);
+    }
+  } finally {
+    globalThis.setInterval = origSetInterval;
+    globalThis.clearInterval = origClearInterval;
+    globalThis.document = prevDoc;
+  }
+});
+
 

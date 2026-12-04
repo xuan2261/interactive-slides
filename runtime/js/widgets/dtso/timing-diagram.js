@@ -62,18 +62,19 @@
 
     var isNot = (gate === 'NOT');
     var aPattern, bPattern, yPattern;
+    var normBit = function (v) { return (v === 1 || v === '1' || v === true) ? 1 : 0; };
     if (isNot) {
       aPattern = Array.isArray(cfg.patternA) && cfg.patternA.length > 0
-        ? cfg.patternA.map(function (v) { return v ? 1 : 0; })
+        ? cfg.patternA.map(normBit)
         : [0, 1, 0, 1];
       yPattern = aPattern.map(function (a) { return computeGate(gate, [a]); });
     } else {
       aPattern = Array.isArray(cfg.patternA) && cfg.patternA.length > 0
-        ? cfg.patternA.map(function (v) { return v ? 1 : 0; })
+        ? cfg.patternA.map(normBit)
         : [0, 0, 1, 1, 0, 0, 1, 1];
       bPattern = Array.isArray(cfg.patternB) && cfg.patternB.length === aPattern.length
-        ? cfg.patternB.map(function (v) { return v ? 1 : 0; })
-        : [0, 1, 0, 1, 0, 1, 0, 1].slice(0, aPattern.length);
+        ? cfg.patternB.map(normBit)
+        : aPattern.map(function (_, i) { return i % 2; });
       yPattern = aPattern.map(function (a, i) { return computeGate(gate, [a, bPattern[i]]); });
     }
 
@@ -285,10 +286,14 @@
 
       var tIdx = state.step;
       for (var si = 0; si < segments.length; si++) {
-        segments[si][tIdx].style.opacity = '1';
+        if (segments[si] && segments[si][tIdx]) {
+          segments[si][tIdx].style.opacity = '1';
+        }
         var sigName = signals[si];
-        valLabels[si].textContent = String(allPatterns[sigName][tIdx]);
-        valLabels[si].setAttribute('opacity', '1');
+        if (valLabels[si] && allPatterns[sigName] && allPatterns[sigName][tIdx] !== undefined) {
+          valLabels[si].textContent = String(allPatterns[sigName][tIdx]);
+          valLabels[si].setAttribute('opacity', '1');
+        }
       }
 
       var cursorX = labelW + (tIdx + 1) * stepW;
@@ -334,6 +339,15 @@
 
     resetBtn.addEventListener('click', resetDiagram);
 
+    if (!container._tdSlideListenerBound && typeof root.Reveal !== 'undefined' && typeof root.Reveal.on === 'function') {
+      container._tdSlideListenerBound = true;
+      root.Reveal.on('slidechanged', function () {
+        if (!container.isConnected || (typeof container.closest === 'function' && !container.closest('section.present'))) {
+          stopTimer();
+        }
+      });
+    }
+
     controls.appendChild(playBtn);
     controls.appendChild(stepBtn);
     controls.appendChild(resetBtn);
@@ -342,6 +356,9 @@
 
     // Start cleanly in Reset state (empty waveform)
     resetDiagram();
+    state.stepForward = stepForward;
+    state.stopTimer = stopTimer;
+    state.patterns = allPatterns;
     container._timingState = state;
   }
 
@@ -354,7 +371,13 @@
         group: 'dtso',
         title: 'Giản đồ xung cổng logic',
         description: 'Hiển thị giản đồ thời gian chạy từng bước (mặc định 900ms/bước), bắt đầu ở trạng thái Đặt lại.',
-        configExample: { gate: 'AND', speedMs: 900 }
+        configExample: { gate: 'AND', speedMs: 900 },
+        schema: {
+          gate: { type: 'string', enum: ['NOT', 'AND', 'NAND', 'OR', 'NOR', 'XOR', 'XNOR'], default: 'AND', description: 'Loại cổng logic' },
+          speedMs: { type: 'number', minimum: 150, default: 900, description: 'Thời gian mỗi bước (ms)' },
+          patternA: { type: 'array', items: '0|1', description: 'Chuỗi bit ngõ vào A' },
+          patternB: { type: 'array', items: '0|1', description: 'Chuỗi bit ngõ vào B (bỏ qua với cổng NOT)' }
+        }
       }
     });
   }

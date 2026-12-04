@@ -140,22 +140,30 @@
     }
   }
 
-  function highlightTruthTable(gate) {
-    var scope = gate.container.parentElement || (typeof document !== 'undefined' ? document : null);
-    if (!scope || typeof scope.querySelector !== 'function') return;
-    var tableContainer = scope.querySelector(
-      '.truth-table-container[data-gate-type="' + gate.type + '"], ' +
-      '.truth-table-container[data-gate="' + gate.type + '"], ' +
-      '[data-widget="truth-table"][data-gate-type="' + gate.type + '"]'
-    );
-    if (!tableContainer) return;
-    var table = tableContainer.querySelector('.truth-table');
-    if (!table) return;
+  function getSyncScope(container) {
+    if (container && typeof container.closest === 'function') {
+      var sec = container.closest('section');
+      if (sec) return sec;
+    }
+    return (container && container.parentElement) || (typeof document !== 'undefined' ? document : null);
+  }
 
+  function highlightTruthTable(gate) {
+    var scope = getSyncScope(gate.container);
+    if (!scope || typeof scope.querySelectorAll !== 'function') return;
+    var candidates = scope.querySelectorAll('.truth-table-container, [data-widget="truth-table"]');
     var key = gate.inputs.join('');
-    table.querySelectorAll('tr').forEach(function (tr) {
-      tr.classList.toggle('active', tr.dataset.inputs === key);
-    });
+    for (var i = 0; i < candidates.length; i++) {
+      var tableContainer = candidates[i];
+      var tcType = String((tableContainer.dataset && (tableContainer.dataset.gateType || tableContainer.dataset.gate)) || '').toUpperCase();
+      if (tcType !== gate.type) continue;
+      var table = typeof tableContainer.querySelector === 'function' ? tableContainer.querySelector('.truth-table') : null;
+      if (!table || typeof table.querySelectorAll !== 'function') continue;
+      var rows = table.querySelectorAll('tr');
+      for (var r = 0; r < rows.length; r++) {
+        rows[r].classList.toggle('active', rows[r].dataset.inputs === key);
+      }
+    }
   }
 
   function updateGateOutput(gate) {
@@ -191,16 +199,17 @@
     });
 
     var cy = svgHeight / 2;
-    var inputSpacing = inputCount === 1 ? 0 : (inputCount === 2 ? 50 : Math.floor(46 / (inputCount - 1)) * 2);
+    var inputSpacing = inputCount === 1 ? 0 : Math.floor(40 / (inputCount - 1));
     var gateX = 120;
     var gateY = cy;
     var inputStartY = cy - ((inputCount - 1) * inputSpacing) / 2;
     var isCurvedLeft = (type === 'OR' || type === 'NOR' || type === 'XOR' || type === 'XNOR');
+    var nodeR = inputCount === 4 ? 8 : (inputCount === 3 ? 10 : 12);
 
     var inputNodes = [];
     var inputValues = new Array(inputCount).fill(0);
 
-    // Draw input nodes + wires
+    // Draw input nodes + wires (all input wires stay inside [cy - 20, cy + 20])
     for (var i = 0; i < inputCount; i++) {
       var iy = inputStartY + i * inputSpacing;
 
@@ -212,19 +221,22 @@
       var dyRatio = Math.abs(iy - cy) / 25;
       var wireEndX = isCurvedLeft && dyRatio < 0.85 ? gateX + Math.round(6 * (1 - dyRatio * dyRatio)) : gateX;
       var wire = svgEl('line', {
-        x1: 52, y1: iy, x2: wireEndX, y2: iy,
+        x1: 40 + nodeR, y1: iy, x2: wireEndX, y2: iy,
         class: 'wire', 'data-value': '0'
       });
       svg.appendChild(wire);
 
       var node = svgEl('circle', {
-        cx: 40, cy: iy, r: 12,
+        cx: 40, cy: iy, r: nodeR,
         class: 'input-node node-0',
         'data-index': i
       });
       svg.appendChild(node);
 
       var valLabel = svgEl('text', { x: 40, y: iy, class: 'node-label' });
+      if (inputCount === 4) {
+        valLabel.setAttribute('font-size', '11');
+      }
       valLabel.textContent = '0';
       svg.appendChild(valLabel);
 
@@ -265,6 +277,7 @@
     var gate = {
       id: id,
       type: type,
+      cy: cy,
       inputs: inputValues,
       el: svg,
       outputEl: outputNode,
@@ -305,19 +318,26 @@
     if (inputCount < 1) inputCount = 1;
     if (inputCount > 4) inputCount = 4;
 
+    var startHidden = cfg.hidden !== false;
+
     container.classList.add('truth-table-container');
     container.dataset.gateType = type;
     container.innerHTML = '';
 
     var table = document.createElement('table');
     table.className = 'truth-table';
-    table.style.display = 'none'; // Hidden by default per teacher rules
+    table.style.display = startHidden ? 'none' : '';
 
-    var headerCells = '';
+    var trHead = document.createElement('tr');
     for (var h = 0; h < inputCount; h++) {
-      headerCells += '<th>' + (INPUT_LETTERS[h] || ('I' + h)) + '</th>';
+      var th = document.createElement('th');
+      th.textContent = INPUT_LETTERS[h] || ('I' + h);
+      trHead.appendChild(th);
     }
-    var html = '<tr>' + headerCells + '<th>Y</th></tr>';
+    var thY = document.createElement('th');
+    thY.textContent = 'Y';
+    trHead.appendChild(thY);
+    table.appendChild(trHead);
 
     var totalRows = 1 << inputCount;
     for (var m = 0; m < totalRows; m++) {
@@ -327,30 +347,43 @@
       }
       var y = computeGate(type, bits);
       var key = bits.join('');
-      var cellsHtml = bits.map(function (bit) { return '<td>' + bit + '</td>'; }).join('');
-      html += '<tr data-inputs="' + key + '">' + cellsHtml + '<td>' + y + '</td></tr>';
+      var tr = document.createElement('tr');
+      tr.setAttribute('data-inputs', key);
+      tr.dataset.inputs = key;
+      for (var bi = 0; bi < bits.length; bi++) {
+        var td = document.createElement('td');
+        td.textContent = String(bits[bi]);
+        tr.appendChild(td);
+      }
+      var tdY = document.createElement('td');
+      tdY.textContent = String(y);
+      tr.appendChild(tdY);
+      table.appendChild(tr);
     }
-    table.innerHTML = html;
 
     // Highlight initial row (matching sibling gate-simulator inputs if present, else all-0)
     var initKey = new Array(inputCount + 1).join('0');
-    var scope = container.parentElement;
-    if (scope) {
-      var siblingGate = scope.querySelector(
-        '.gate-container[data-gate-type="' + type + '"], [data-widget="gate-simulator"][data-gate-type="' + type + '"]'
-      );
-      if (siblingGate && siblingGate._gateState) {
-        initKey = siblingGate._gateState.inputs.join('');
+    var scope = getSyncScope(container);
+    if (scope && typeof scope.querySelectorAll === 'function') {
+      var siblingGates = scope.querySelectorAll('.gate-container, [data-widget="gate-simulator"]');
+      for (var gi = 0; gi < siblingGates.length; gi++) {
+        var siblingGate = siblingGates[gi];
+        var sgType = String((siblingGate.dataset && (siblingGate.dataset.gateType || siblingGate.dataset.gate)) || '').toUpperCase();
+        if (sgType === type && siblingGate._gateState) {
+          initKey = siblingGate._gateState.inputs.join('');
+          break;
+        }
       }
     }
-    table.querySelectorAll('tr').forEach(function (tr) {
-      tr.classList.toggle('active', tr.dataset.inputs === initKey);
-    });
+    var tableRows = table.querySelectorAll('tr');
+    for (var trIdx = 0; trIdx < tableRows.length; trIdx++) {
+      tableRows[trIdx].classList.toggle('active', tableRows[trIdx].dataset.inputs === initKey);
+    }
 
     var btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'tt-toggle-btn';
-    btn.textContent = '▶ Hiện bảng trạng thái';
+    btn.className = 'tt-toggle-btn' + (startHidden ? '' : ' tt-active');
+    btn.textContent = startHidden ? '▶ Hiện bảng trạng thái' : '▲ Ẩn bảng trạng thái';
     btn.addEventListener('click', function () {
       var visible = table.style.display !== 'none';
       table.style.display = visible ? 'none' : '';
@@ -360,13 +393,24 @@
 
     container.appendChild(btn);
     container.appendChild(table);
+    container._truthTableState = {
+      type: type,
+      inputs: inputCount,
+      hidden: startHidden,
+      table: table,
+      button: btn
+    };
   }
 
   function parseLegacyGate(el) {
-    return {
+    var cfg = {
       gate: (el.dataset.gate || 'AND').toUpperCase(),
       inputs: parseInt(el.dataset.inputs, 10) || undefined
     };
+    if (el.dataset.hidden !== undefined) {
+      cfg.hidden = el.dataset.hidden !== 'false';
+    }
+    return cfg;
   }
 
   if (root.EduWidgets && typeof root.EduWidgets.register === 'function') {
@@ -378,7 +422,11 @@
         group: 'dtso',
         title: 'Mô phỏng cổng logic (IEEE SVG)',
         description: 'Mô phỏng tương tác 7 cổng logic (NOT, AND, NAND, OR, NOR, XOR, XNOR) với tín hiệu màu theo thời gian thực.',
-        configExample: { gate: 'NAND', inputs: 2 }
+        configExample: { gate: 'NAND', inputs: 2 },
+        schema: {
+          gate: { type: 'string', enum: ['NOT', 'AND', 'NAND', 'OR', 'NOR', 'XOR', 'XNOR'], default: 'AND', description: 'Loại cổng logic' },
+          inputs: { type: 'integer', minimum: 1, maximum: 4, description: 'Số ngõ vào (1 với NOT; 2–4 với cổng khác)' }
+        }
       }
     });
 
@@ -390,7 +438,12 @@
         group: 'dtso',
         title: 'Bảng trạng thái cổng logic',
         description: 'Bảng chân trị đồng bộ với gate-simulator, mặc định ẩn sau nút bật/tắt để hỗ trợ giảng dạy.',
-        configExample: { gate: 'NAND', inputs: 2 }
+        configExample: { gate: 'NAND', inputs: 2 },
+        schema: {
+          gate: { type: 'string', enum: ['NOT', 'AND', 'NAND', 'OR', 'NOR', 'XOR', 'XNOR'], default: 'AND', description: 'Loại cổng logic' },
+          inputs: { type: 'integer', minimum: 1, maximum: 4, description: 'Số ngõ vào (1 với NOT; 2–4 với cổng khác)' },
+          hidden: { type: 'boolean', default: true, description: 'Ẩn bảng ban đầu sau nút bật/tắt (đặt false để hiện sẵn)' }
+        }
       }
     });
   }

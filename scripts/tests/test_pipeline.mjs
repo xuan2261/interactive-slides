@@ -3,27 +3,45 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import zlib from 'node:zlib';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import {
   parseMarkers,
   applyTemplate,
   escapeInlineScript,
+  escapeInlineStyle,
+  hasMathContent,
   inlineHtmlAssets,
   buildFromContent,
-  buildOfflineTemplate
+  buildFromSrc,
+  buildOfflineTemplate,
+  generateCatalog
 } from '../build.mjs';
-import { validateDeck } from '../validate.mjs';
-import { checkDeckLogic } from '../check_logic.mjs';
-import { buildGptsInstructions, buildMergeHtml } from '../export_bundles.mjs';
+import { validateDeck, extractLeafSections } from '../validate.mjs';
+import {
+  checkDeckLogic,
+  normalizeBooleanHtmlToExpr,
+  computeFlipFlopNextState,
+  detectRadixQuiz,
+  extractClaimedOutputBit
+} from '../check_logic.mjs';
+import {
+  buildGptsInstructions,
+  buildMergeHtml,
+  stripCliReferences,
+  exportBundles
+} from '../export_bundles.mjs';
+import { findPython } from '../run_py.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
 const BUILD_SCRIPT = path.join(PROJECT_ROOT, 'scripts', 'build.mjs');
-const VALIDATE_SCRIPT = path.join(PROJECT_ROOT, 'scripts', 'validate.mjs');
-const CHECK_LOGIC_SCRIPT = path.join(PROJECT_ROOT, 'scripts', 'check_logic.mjs');
+const RUN_PY_SCRIPT = path.join(PROJECT_ROOT, 'scripts', 'run_py.mjs');
+
+const PNG_1X1_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'interactive-slides-test-'));
@@ -32,9 +50,7 @@ function makeTempDir() {
 function makeMiniTemplate(dir) {
   fs.writeFileSync(path.join(dir, 'style.css'), 'body { color: var(--text-primary); }', 'utf8');
   fs.writeFileSync(path.join(dir, 'app.js'), 'window.__DEMO__ = "</script> safe";', 'utf8');
-  // 1x1 transparent PNG
-  const pngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-  fs.writeFileSync(path.join(dir, 'logo.png'), Buffer.from(pngB64, 'base64'));
+  fs.writeFileSync(path.join(dir, 'logo.png'), Buffer.from(PNG_1X1_B64, 'base64'));
 
   const tplPath = path.join(dir, 'mini-template.html');
   fs.writeFileSync(
@@ -85,25 +101,49 @@ function buildValidDeckHtml(extraSlides = '') {
       <section>
         <h2>Câu hỏi 1</h2>
         <div data-widget="quiz" data-config='{"type":"mcq","question":"Cổng NAND(1, 1) = ?","options":["0","1"],"correct":0,"explanation":"NAND(1,1) = NOT(1) = 0.","verify":{"kind":"gate","gate":"NAND","inputs":[1,1]}}'></div>
+        <aside class="notes">Ghi chú câu 1.</aside>
       </section>
       <section>
         <h2>Câu hỏi 2</h2>
         <div data-widget="quiz" data-config='{"type":"tf","question":"Cổng XOR cho Y=1 khi 2 đầu vào khác nhau.","correct":true,"explanation":"Định nghĩa cổng XOR."}'></div>
+        <aside class="notes">Ghi chú câu 2.</aside>
       </section>
       <section>
         <h2>Câu hỏi 3</h2>
         <div data-widget="quiz" data-config='{"type":"mcq","question":"Đổi số 25₁₀ sang hệ nhị phân:","options":["11000","11001","10101","11100"],"correct":1,"explanation":"25 = 16 + 8 + 1 = 11001₂."}'></div>
+        <aside class="notes">Ghi chú câu 3.</aside>
       </section>
       ${extraSlides}
       <section>
         <h2>Tổng kết bài học</h2>
         <ul><li>Ghi nhớ các định luật Boole.</li></ul>
+        <aside class="notes">Chốt bài học.</aside>
       </section>
     </div>
   </div>
 </body>
 </html>`;
 }
+
+// ===== 0. Cross-platform Python Launcher Tests =====
+
+test('run_py.mjs locates Python >= 3.10 and forwards args & exit code', () => {
+  const py = findPython();
+  assert.ok(py, 'Expected Python >= 3.10 to be found');
+  const [maj, min] = py.version.split('.').map(Number);
+  assert.ok(maj > 3 || (maj === 3 && min >= 10), `Expected >=3.10, got ${py.version}`);
+
+  const okProc = spawnSync(process.execPath, [RUN_PY_SCRIPT, '-c', 'import sys; print(sys.version_info.major)'], {
+    encoding: 'utf8'
+  });
+  assert.equal(okProc.status, 0, okProc.stderr);
+  assert.equal(okProc.stdout.trim(), '3');
+
+  const failProc = spawnSync(process.execPath, [RUN_PY_SCRIPT, '-c', 'import sys; sys.exit(7)'], {
+    encoding: 'utf8'
+  });
+  assert.equal(failProc.status, 7);
+});
 
 // ===== 1. Marker Parsing & Merge Tests =====
 
@@ -120,7 +160,6 @@ Tiêu đề đặt sau
   assert.equal(parsed.themeOverride, '');
   assert.match(parsed.slides, /\$\$x\^2 \+ y\^2\$\$/);
 
-  // Single-pass substitution must preserve $$ AND not re-substitute {{TITLE}} inside SLIDES!
   const tpl = '<title>{{TITLE}}</title><style>{{THEME_OVERRIDE}}</style><main>{{SLIDES}}</main>';
   const out = applyTemplate(tpl, {
     TITLE: parsed.title,
@@ -136,9 +175,9 @@ test('parseMarkers throws when @@SLIDES@@ is missing', () => {
   assert.throws(() => parseMarkers('@@TITLE@@\nChỉ có tiêu đề\n'), /@@SLIDES@@/);
 });
 
-// ===== 2. build.mjs Tests =====
+// ===== 2. build.mjs Security, Inlining & Catalog Tests =====
 
-test('build.mjs --content succeeds, inlines assets, escapes </script, and preserves KaTeX $$', () => {
+test('build.mjs --content succeeds, inlines assets, escapes </script & </style in THEME_OVERRIDE, and preserves KaTeX $$', () => {
   const tmp = makeTempDir();
   try {
     const tplPath = makeMiniTemplate(tmp);
@@ -149,11 +188,12 @@ test('build.mjs --content succeeds, inlines assets, escapes </script, and preser
       `@@TITLE@@
 Demo Build & Math
 @@THEME_OVERRIDE@@
-:root { --accent: #00b8d4; }
+:root { --accent: #00b8d4; } /* </style><script>alert(1)</script> */
 @@SLIDES@@
 <section>
   <h1>Công thức $$Y = A \\cdot B$$</h1>
-  <img alt="Hình 1" src="logo.png">
+  <!-- <script src="commented-missing.js"></script><img src="commented-missing.png" alt="Ignored"> -->
+  <img data-src="keep-me.png" alt="Mũi tên A -> B" src="logo.png">
 </section>`,
       'utf8'
     );
@@ -169,10 +209,99 @@ Demo Build & Math
     const built = fs.readFileSync(outPath, 'utf8');
     assert.ok(built.includes('<title>Demo Build &amp; Math</title>'));
     assert.ok(built.includes('$$Y = A \\cdot B$$'));
-    assert.ok(built.includes('data:image/png;base64,'));
+    assert.ok(built.includes('data-src="keep-me.png"'), 'data-src attribute must NOT be mangled');
+    assert.ok(built.includes('alt="Mũi tên A -> B"'), 'alt="A -> B" must remain intact');
+    assert.ok(built.includes('src="data:image/png;base64,'), 'src must be inlined even after alt="A -> B" and data-src');
     assert.ok(built.includes('<\\/script> safe'), '</script inside JS must be escaped');
+    assert.ok(built.includes('<\\/style><script>alert(1)</script>'), '</style inside THEME_OVERRIDE must be escaped');
     assert.ok(!built.includes('href="style.css"'));
     assert.ok(!built.includes('src="app.js"'));
+    assert.ok(built.includes('commented-missing.js'), 'HTML comment should be preserved untouched');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('build.mjs rejects path traversal outside allowed roots unless --allow-external-paths is passed', () => {
+  const outer = makeTempDir();
+  try {
+    const inner = path.join(outer, 'lesson');
+    fs.mkdirSync(inner, { recursive: true });
+    fs.writeFileSync(path.join(outer, 'secret.png'), Buffer.from(PNG_1X1_B64, 'base64'));
+    const tplPath = makeMiniTemplate(inner);
+    const contentPath = path.join(inner, 'content.txt');
+    const outPath = path.join(inner, 'deck.html');
+    fs.writeFileSync(
+      contentPath,
+      `@@TITLE@@\nTraversal Test\n@@SLIDES@@\n<section><img src="../secret.png" alt="Secret"></section>`,
+      'utf8'
+    );
+
+    // Default: MUST reject traversal!
+    assert.throws(
+      () => buildFromContent({ contentPath, templatePath: tplPath, outPath, noLogo: true }),
+      /path traversal blocked/i
+    );
+    assert.ok(!fs.existsSync(outPath), 'Output file must not be written when traversal is blocked');
+
+    // Explicit opt-in: succeeds
+    const res = buildFromContent({
+      contentPath,
+      templatePath: tplPath,
+      outPath,
+      noLogo: true,
+      allowExternalPaths: true
+    });
+    assert.equal(res.stats.imgInlined, 1);
+    assert.ok(fs.readFileSync(outPath, 'utf8').includes('data:image/png;base64,'));
+  } finally {
+    fs.rmSync(outer, { recursive: true, force: true });
+  }
+});
+
+test('build.mjs inlines relative CSS url(...) assets and buildFromSrc --auto-katex ignores data-katex-asset', () => {
+  const tmp = makeTempDir();
+  try {
+    fs.mkdirSync(path.join(tmp, 'css'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'css', 'bg.png'), Buffer.from(PNG_1X1_B64, 'base64'));
+    fs.writeFileSync(path.join(tmp, 'css', 'local.css'), '.hero { background: url("./bg.png"); }', 'utf8');
+    fs.writeFileSync(path.join(tmp, 'katex.css'), '.katex { font-size: 1em; }', 'utf8');
+    fs.writeFileSync(path.join(tmp, 'katex.js'), 'window.katex = {};', 'utf8');
+
+    const noMathSrc = path.join(tmp, 'no-math.html');
+    fs.writeFileSync(
+      noMathSrc,
+      `<!doctype html><html lang="vi"><head>
+        <link rel="stylesheet" href="css/local.css">
+        <link rel="stylesheet" data-katex-asset="true" href="katex.css">
+      </head><body>
+        <section><h1>Không có công thức</h1></section>
+        <script data-katex-asset="true" src="katex.js"></script>
+      </body></html>`,
+      'utf8'
+    );
+
+    assert.equal(hasMathContent(fs.readFileSync(noMathSrc, 'utf8')), false, 'data-katex-asset must NOT trigger hasMathContent');
+    const resNoMath = buildFromSrc({ srcPath: noMathSrc, outPath: path.join(tmp, 'out-no-math.html'), autoKatex: true });
+    assert.equal(resNoMath.keepKatex, false);
+    assert.equal(resNoMath.stats.cssAssetsInlined, 1);
+    assert.ok(resNoMath.html.includes('url("data:image/png;base64,'), 'CSS relative url() must be inlined');
+    assert.ok(!resNoMath.html.includes('window.katex'), 'KaTeX JS should be stripped when no math exists');
+
+    const withMathSrc = path.join(tmp, 'with-math.html');
+    fs.writeFileSync(
+      withMathSrc,
+      `<!doctype html><html lang="vi"><head>
+        <link rel="stylesheet" data-katex-asset="true" href="katex.css">
+      </head><body>
+        <section><p>Công thức \\(Y = A + B\\)</p></section>
+        <script data-katex-asset="true" src="katex.js"></script>
+      </body></html>`,
+      'utf8'
+    );
+    const resMath = buildFromSrc({ srcPath: withMathSrc, outPath: null, autoKatex: true });
+    assert.equal(resMath.keepKatex, true);
+    assert.ok(resMath.html.includes('window.katex'));
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -245,115 +374,267 @@ test('build.mjs --template-out embeds assets while preserving {{TITLE}}, {{THEME
   }
 });
 
+test('build.mjs generateCatalog emits schema table for all 19 widgets within <= 220 lines', () => {
+  const res = generateCatalog(null);
+  assert.equal(res.count, 19);
+  assert.ok(res.lineCount <= 220, `Catalog exceeded 220 lines: got ${res.lineCount}`);
+  assert.ok(res.markdown.includes('## Schema thuộc tính'));
+  assert.ok(res.markdown.includes('`ff-simulator`'));
+  assert.ok(res.markdown.includes('`kmap`'));
+});
+
 // ===== 3. validate.mjs Tests =====
 
-test('validate.mjs passes on valid deck (even with external <a href> and SVG hex colors)', () => {
-  const svgSlide = `<section>
-    <h2>Sơ đồ cổng</h2>
-    <svg width="80" height="40"><rect width="80" height="40" style="fill:#ff0000;stroke:#00ff00"/></svg>
-  </section>`;
-  const report = validateDeck(buildValidDeckHtml(svgSlide), { strict: true });
+test('validate.mjs passes on valid deck (with external <a href>, SVG hex, omitted quiz type, fill answers:[0], legacy TF)', () => {
+  const extraSlides = `
+    <section>
+      <h2>Sơ đồ cổng &amp; Quiz nâng cao</h2>
+      <svg width="80" height="40"><rect width="80" height="40" style="fill:#ff0000;stroke:#00ff00"/></svg>
+      <div data-widget="quiz" data-config='{"question":"Mặc định MCQ không cần field type","options":["A","B"],"correct":0,"explanation":"Default mcq."}'></div>
+      <div data-widget="quiz" data-config='{"type":"fill","question":"0 AND 1 = ?","answers":[0],"explanation":"Bằng 0."}'></div>
+      <div class="quiz" data-type="tf" data-question="Legacy TF không cần data-options?" data-correct="true" data-explanation="Hợp lệ."></div>
+      <aside class="notes">Ghi chú cho slide mở rộng.</aside>
+    </section>`;
+  const report = validateDeck(buildValidDeckHtml(extraSlides), { strict: true });
   assert.equal(report.ok, true, `Unexpected errors: ${report.errors.join('; ')}`);
-  assert.equal(report.stats.quizzes, 3);
+  assert.equal(report.stats.quizzes, 6);
 });
 
-test('validate.mjs fails on external CDN URLs in script/link/img', () => {
-  const badHtml = buildValidDeckHtml('<section><script src="https://cdn.example.com/lib.js"></script></section>');
+test('validate.mjs quote-aware OPEN_TAG_RE catches external URLs after alt="A -> B", iframes, and CSS @import/url()', () => {
+  const badHtml = buildValidDeckHtml(`
+    <section>
+      <img alt="Mũi tên A -> B" src="https://evil.example/img.png">
+      <iframe src="https://evil.example/embed"></iframe>
+      <style>@import url("https://fonts.googleapis.com/css2?family=Inter"); .bg { background: url(https://evil.example/bg.png); }</style>
+      <aside class="notes">Test.</aside>
+    </section>`);
   const report = validateDeck(badHtml);
   assert.equal(report.ok, false);
-  assert.ok(report.errors.some((e) => /External script URL/i.test(e)));
+  assert.ok(report.errors.some((e) => /External image URL/i.test(e)));
+  assert.ok(report.errors.some((e) => /External iframe URL/i.test(e)));
+  assert.ok(report.errors.some((e) => /External CSS @import/i.test(e)));
+  assert.ok(report.errors.some((e) => /External CSS url\(\)/i.test(e)));
 });
 
-test('validate.mjs fails on unknown data-widget', () => {
-  const badHtml = buildValidDeckHtml('<section><div data-widget="not-a-widget" data-config="{}"></div></section>');
+test('validate.mjs extractLeafSections is quote-aware and ignores <section> inside data-config strings', () => {
+  const html = `
+    <section><h1>Cover</h1></section>
+    <section>
+      <h2>Slide 2</h2>
+      <div data-widget="quiz" data-config='{"question":"Thẻ <section>demo</section> là gì?","options":["A","B"],"correct":0,"explanation":"Ok"}'></div>
+    </section>`;
+  const secs = extractLeafSections(html);
+  assert.equal(secs.length, 2);
+});
+
+test('validate.mjs --outline recognizes <!-- replaced-image: ... --> declarations and --strict enforces speaker notes', () => {
+  const tmp = makeTempDir();
+  try {
+    const outlinePath = path.join(tmp, 'outline.json');
+    fs.writeFileSync(
+      outlinePath,
+      JSON.stringify({
+        slide_count: 6,
+        slides: [
+          {
+            index: 2,
+            images: [
+              { filename: 'slide-02-img-01.png', rel_path: 'images/slide-02-img-01.png', browser_compatible: true }
+            ]
+          }
+        ]
+      }),
+      'utf8'
+    );
+
+    const deckWithReplaced = buildValidDeckHtml(
+      `<!-- replaced-image: slide-02-img-01.png (replaced by gate-simulator widget) -->`
+    );
+    const repOk = validateDeck(deckWithReplaced, { strict: true, outlinePath });
+    assert.equal(repOk.ok, true, `Unexpected errors: ${repOk.errors.join('; ')}`);
+    assert.equal(repOk.outlineCoverage.coveredImages, 1);
+    assert.deepEqual(repOk.outlineCoverage.replacedImages, ['slide-02-img-01.png']);
+
+    // Missing speaker notes on non-title slide -> error under --strict, warning under non-strict
+    const noNotesSlide = `<section><h2>Slide thiếu ghi chú</h2><p>Nội dung.</p></section>`;
+    const repStrict = validateDeck(buildValidDeckHtml(noNotesSlide), { strict: true });
+    assert.equal(repStrict.ok, false);
+    assert.ok(repStrict.errors.some((e) => /missing speaker notes/i.test(e)));
+
+    const repRelaxed = validateDeck(buildValidDeckHtml(noNotesSlide), { strict: false });
+    assert.equal(repRelaxed.ok, true, `Non-strict should only warn: ${repRelaxed.errors.join('; ')}`);
+    assert.ok(repRelaxed.warnings.some((w) => /missing speaker notes/i.test(w)));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('validate.mjs fails on unknown data-widget, bad quiz index, 2 exercises per slide, hardcoded hex, and missing alt', () => {
+  const badHtml = buildValidDeckHtml(`
+    <section>
+      <div data-widget="not-a-widget" data-config="{}"></div>
+      <div data-widget="quiz" data-config='{"type":"mcq","question":"Q?","options":["A","B"],"correct":5,"explanation":"Exp"}'></div>
+      <div data-widget="conversion-exercise" data-config='{"from":"bin","to":"dec","value":"101"}'></div>
+      <div data-widget="tt-exercise" data-config='{"gate":"AND"}'></div>
+      <p style="color: #ff4444">Sai màu cứng</p>
+      <img src="data:image/png;base64,AAAA">
+      <aside class="notes">Test.</aside>
+    </section>`);
   const report = validateDeck(badHtml);
   assert.equal(report.ok, false);
   assert.ok(report.errors.some((e) => /Unknown widget/i.test(e)));
-});
-
-test('validate.mjs fails on out-of-range quiz correct index', () => {
-  const badHtml = buildValidDeckHtml(
-    `<section><div data-widget="quiz" data-config='{"type":"mcq","question":"Q?","options":["A","B"],"correct":5,"explanation":"Exp"}'></div></section>`
-  );
-  const report = validateDeck(badHtml);
-  assert.equal(report.ok, false);
   assert.ok(report.errors.some((e) => /"correct" must be an integer/i.test(e)));
-});
-
-test('validate.mjs fails when 2 interactive exercises appear on 1 <section>', () => {
-  const badHtml = buildValidDeckHtml(
-    `<section>
-      <h2>Hai bài tập (vi phạm!)</h2>
-      <div data-widget="conversion-exercise" data-config='{"from":"bin","to":"dec","value":"101"}'></div>
-      <div data-widget="tt-exercise" data-config='{"gate":"AND"}'></div>
-    </section>`
-  );
-  const report = validateDeck(badHtml);
-  assert.equal(report.ok, false);
   assert.ok(report.errors.some((e) => /2 interactive exercises/i.test(e)));
-});
-
-test('validate.mjs fails on hardcoded hex color in inline style outside <svg> and missing img alt', () => {
-  const badHtml = buildValidDeckHtml(
-    `<section><p style="color: #ff4444">Sai màu cứng</p><img src="data:image/png;base64,AAAA"></section>`
-  );
-  const report = validateDeck(badHtml);
-  assert.equal(report.ok, false);
   assert.ok(report.errors.some((e) => /hardcoded hex color/i.test(e)));
   assert.ok(report.errors.some((e) => /missing a non-empty alt/i.test(e)));
 });
 
 // ===== 4. check_logic.mjs Tests =====
 
-test('check_logic.mjs passes valid kmap, truth table, conversion-exercise, and quizzes', () => {
-  const logicSlides = `
+test('check_logic.mjs compiles infix & multi-arg NAND/NOR/XNOR and verifies truth tables accurately', () => {
+  assert.equal(normalizeBooleanHtmlToExpr('A NAND B'), '!((A)*(B))');
+  assert.equal(normalizeBooleanHtmlToExpr('A NOR B'), '!((A)+(B))');
+  assert.equal(normalizeBooleanHtmlToExpr('A XNOR B'), '!((A)^(B))');
+
+  const validSlides = `
     <section>
-      <h2>Bìa K 3 biến</h2>
-      <div data-widget="kmap" data-config='{"vars":3,"minterms":[1,3,5,7],"dontCares":[],"expected":"C"}'></div>
-    </section>
-    <section>
-      <h2>Bảng chân lý AND</h2>
-      <table class="truth-table" data-verify-expr="A * B">
+      <h2>Bảng chân lý NAND, NOR, XNOR &amp; !(A+B) NAND C</h2>
+      <table class="truth-table" data-verify-expr="A NAND B">
         <thead><tr><th>A</th><th>B</th><th>Y</th></tr></thead>
         <tbody>
-          <tr><td>0</td><td>0</td><td>0</td></tr>
+          <tr><td>0</td><td>0</td><td>1</td></tr>
+          <tr><td>0</td><td>1</td><td>1</td></tr>
+          <tr><td>1</td><td>0</td><td>1</td></tr>
+          <tr><td>1</td><td>1</td><td>0</td></tr>
+        </tbody>
+      </table>
+      <table class="truth-table" data-verify-expr="A NOR B">
+        <thead><tr><th>A</th><th>B</th><th>Y</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>0</td><td>1</td></tr>
+          <tr><td>0</td><td>1</td><td>0</td></tr>
+          <tr><td>1</td><td>0</td><td>0</td></tr>
+          <tr><td>1</td><td>1</td><td>0</td></tr>
+        </tbody>
+      </table>
+      <table class="truth-table" data-verify-expr="A XNOR B">
+        <thead><tr><th>A</th><th>B</th><th>Y</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>0</td><td>1</td></tr>
           <tr><td>0</td><td>1</td><td>0</td></tr>
           <tr><td>1</td><td>0</td><td>0</td></tr>
           <tr><td>1</td><td>1</td><td>1</td></tr>
         </tbody>
       </table>
-    </section>
-    <section>
-      <h2>Bài tập chuyển đổi</h2>
-      <div data-widget="conversion-exercise" data-config='{"type":"bin2hex","value":"101111001010","mode":"drag"}'></div>
-    </section>
-    <section>
-      <h2>Bài tập chuyển đổi 2</h2>
-      <div data-widget="conversion-exercise" data-config='{"from":"hex","to":"bin","value":"2A","answer":"101010"}'></div>
+      <div data-widget="quiz" data-config='{"type":"mcq","question":"NAND(1,1,1) = ?","options":["0","1"],"correct":0,"explanation":"0","verify":{"kind":"expr","expr":"NAND(A, B, C)","inputs":{"A":1,"B":1,"C":1}}}'></div>
+      <div data-widget="quiz" data-config='{"type":"mcq","question":"!(0+0) NAND 1 = ?","options":["0","1"],"correct":0,"explanation":"!(1*1)=0","verify":{"kind":"expr","expr":"!(A + B) NAND C","inputs":{"A":0,"B":0,"C":1}}}'></div>
+      <aside class="notes">Test NAND/NOR/XNOR.</aside>
     </section>`;
-  const report = checkDeckLogic(buildValidDeckHtml(logicSlides));
-  assert.equal(report.ok, true, `Unexpected logic errors: ${report.errors.join('; ')}`);
-  assert.ok(report.checksCount >= 6);
+  const rep = checkDeckLogic(buildValidDeckHtml(validSlides));
+  assert.equal(rep.ok, true, `Unexpected errors: ${rep.errors.join('; ')}`);
+  assert.equal(rep.enginesLoaded.FFLogic, true);
+});
+
+test('check_logic.mjs verifies all 5 Flip-Flop types including RS-NAND via FFLogic.step', () => {
+  assert.equal(computeFlipFlopNextState('RS-NAND', { Sn: 0, Rn: 0 }, 0), 'INVALID');
+  assert.equal(computeFlipFlopNextState('RS-NAND', { Sn: 0, Rn: 1 }, 0), 1);
+  assert.equal(computeFlipFlopNextState('RS-NAND', { Sn: 1, Rn: 0 }, 1), 0);
+  assert.equal(computeFlipFlopNextState('RS-NAND', { Sn: 1, Rn: 1 }, 1), 1);
+  assert.equal(computeFlipFlopNextState('RS-NAND', { Sn: 1, Rn: 1 }, 0), 0);
+
+  const ffSlides = `
+    <section>
+      <div data-widget="quiz" data-config='{"type":"mcq","question":"RS-NAND với S̄=0, R̄=0?","options":["Giữ nguyên","Trạng thái cấm (không xác định)"],"correct":1,"explanation":"Cấm","verify":{"kind":"ff","ff":"RS-NAND","inputs":{"Sn":0,"Rn":0},"q":0}}'></div>
+      <div data-widget="quiz" data-config='{"type":"mcq","question":"RS-NAND với S̄=0, R̄=1, Q=0?","options":["Q(t+1) = 0","Q(t+1) = 1"],"correct":1,"explanation":"Set","verify":{"kind":"ff","ff":"RS-NAND","inputs":{"Sn":0,"Rn":1},"q":0}}'></div>
+      <aside class="notes">FF RS-NAND.</aside>
+    </section>`;
+  const rep = checkDeckLogic(buildValidDeckHtml(ffSlides));
+  assert.equal(rep.ok, true, `Unexpected errors: ${rep.errors.join('; ')}`);
+});
+
+test('check_logic.mjs verify:gate extracts output bit accurately and does NOT false-pass on input digits', () => {
+  assert.equal(extractClaimedOutputBit('Khi A=0, B=1 thì Y = 1'), '1');
+  assert.equal(extractClaimedOutputBit('Khi A=0, B=1 → 0'), '0');
+  assert.equal(extractClaimedOutputBit('0'), '0');
+  assert.equal(extractClaimedOutputBit('A=0, B=1'), null);
+
+  // AND(0, 1) = 0, but answer claims "Khi A=0, B=1 thì Y = 1" -> MUST FAIL!
+  const wrongGateSlide = `
+    <section>
+      <div data-widget="quiz" data-config='{"type":"mcq","question":"AND(0,1)?","options":["Khi A=0, B=1 thì Y = 1","Khi A=0, B=1 thì Y = 0"],"correct":0,"explanation":"Sai","verify":{"kind":"gate","gate":"AND","inputs":[0,1]}}'></div>
+      <aside class="notes">Test gate output extraction.</aside>
+    </section>`;
+  const repFail = checkDeckLogic(buildValidDeckHtml(wrongGateSlide));
+  assert.equal(repFail.ok, false, 'Must catch wrong Y=1 despite A=0 appearing earlier');
+  assert.ok(repFail.errors.some((e) => /verify:gate/i.test(e)));
+});
+
+test('check_logic.mjs auto-radix supports KaTeX _{10}, skips arithmetic, and matches "Số hexa 1A" without false-matching "A1A"', () => {
+  // KaTeX braced subscripts supported
+  assert.deepEqual(detectRadixQuiz('Chuyển đổi \\(25_{10}\\) sang hệ nhị phân:'), {
+    from: 'dec',
+    to: 'bin',
+    value: '25'
+  });
+  // Arithmetic questions skipped
+  assert.equal(detectRadixQuiz('Tính tổng nhị phân 1011₂ + 0110₂ = ?₂'), null);
+  assert.equal(detectRadixQuiz('Thực hiện phép trừ 25_{10} − 10_{10} sang hệ nhị phân'), null);
+  assert.equal(detectRadixQuiz('Tính 101₂ × 11₂ sang hệ 10'), null);
+  assert.equal(detectRadixQuiz('Tính 1000₂ ÷ 10₂ = ?₂'), null);
+
+  // "Số hexa 1A" matches 26_10 -> 1A_16, and MUST fail when expected is A1A (2586_10)
+  const hexOkSlide = `
+    <section>
+      <div data-widget="quiz" data-config='{"type":"mcq","question":"Đổi \\\\(26_{10}\\\\) sang hệ 16:","options":["Số hexa 1A","Số hexa 1B"],"correct":0,"explanation":"26 = 1A_16"}'></div>
+      <aside class="notes">Hex ok.</aside>
+    </section>`;
+  assert.equal(checkDeckLogic(buildValidDeckHtml(hexOkSlide)).ok, true);
+
+  const hexFalsePosSlide = `
+    <section>
+      <div data-widget="quiz" data-config='{"type":"mcq","question":"Đổi \\\\(2586_{10}\\\\) sang hệ 16:","options":["Số hexa 1A","Số hexa A1A"],"correct":0,"explanation":"Sai!"}'></div>
+      <aside class="notes">Hex false-positive trap.</aside>
+    </section>`;
+  const repTrap = checkDeckLogic(buildValidDeckHtml(hexFalsePosSlide));
+  assert.equal(repTrap.ok, false, '"Số hexa 1A" must NOT false-match expected "A1A"');
+});
+
+test('check_logic.mjs handles kmap with mode:"sop" and maxterms identically to karnaugh-map.js', () => {
+  // 3 vars, maxterms [3, 6], dontCares [1] -> effectiveOnes = [0, 2, 4, 5, 7]
+  // Note m0..m7: 0=000(1), 1=001(x), 2=010(1), 3=011(0), 4=100(1), 5=101(1), 6=110(0), 7=111(1)
+  // Valid SOP covering [0,2,4,5,7] with dc [1]: !A*!C + A*C + !B = ... let's check: !B + !A*!C + A*C
+  // Wait: m0(000)->!B=1, m2(010)->!A*!C=1, m3(011)->0, m4(100)->!B=1, m5(101)->!B=1, m6(110)->0, m7(111)->A*C=1!
+  const kmapSlide = `
+    <section>
+      <div data-widget="kmap" data-config='{"vars":3,"mode":"sop","maxterms":[3,6],"dontCares":[1],"expected":"!B + !A*!C + A*C"}'></div>
+      <aside class="notes">K-map mode sop with maxterms.</aside>
+    </section>`;
+  const rep = checkDeckLogic(buildValidDeckHtml(kmapSlide));
+  assert.equal(rep.ok, true, `Unexpected errors: ${rep.errors.join('; ')}`);
+  const kmCheck = rep.checks.find((c) => c.kind === 'kmap');
+  assert.deepEqual(kmCheck.effectiveOnes, [0, 2, 4, 5, 7]);
 });
 
 test('check_logic.mjs catches K-map overlap, wrong truth table row, bad radix digit, and wrong quiz answer', () => {
   const buggySlides = `
     <section>
       <div data-widget="kmap" data-config='{"vars":3,"minterms":[1,3,9],"dontCares":[3]}'></div>
+      <aside class="notes">kmap.</aside>
     </section>
     <section>
       <table class="truth-table" data-verify-expr="A + B">
         <thead><tr><th>A</th><th>B</th><th>Y</th></tr></thead>
-        <tbody>
-          <tr><td>0</td><td>1</td><td>0</td></tr>
-        </tbody>
+        <tbody><tr><td>0</td><td>1</td><td>0</td></tr></tbody>
       </table>
+      <aside class="notes">tt.</aside>
     </section>
     <section>
       <div data-widget="conversion-exercise" data-config='{"type":"bin2hex","value":"102"}'></div>
+      <aside class="notes">conv.</aside>
     </section>
     <section>
       <div data-widget="quiz" data-config='{"type":"mcq","question":"Đổi số 10110₂ sang thập phân:","options":["20","21","22","24"],"correct":0,"explanation":"Sai đáp án!"}'></div>
+      <aside class="notes">radix.</aside>
     </section>`;
   const report = checkDeckLogic(buildValidDeckHtml(buggySlides));
   assert.equal(report.ok, false);
@@ -364,25 +645,53 @@ test('check_logic.mjs catches K-map overlap, wrong truth table row, bad radix di
   assert.ok(report.errors.some((e) => /auto-radix/i.test(e)));
 });
 
-// ===== 5. Export Bundle & Browser Merger Tests =====
+// ===== 5. Export Bundle & Gzipped Browser Merger Tests =====
 
-test('export_bundles instructions stay strictly <= 7,800 chars and merge.html embeds valid JS & decodable template', () => {
+test('export_bundles instructions stay <= 7,800 chars, include zipfile PPTX media snippet, and stripCliReferences cleans CLI commands', () => {
   const gptsInstr = buildGptsInstructions();
   assert.ok(gptsInstr.trimEnd().length <= 7800, `GPTs instructions too long: ${gptsInstr.length}`);
   assert.ok(gptsInstr.includes('@@TITLE@@'));
   assert.ok(gptsInstr.includes('@@SLIDES@@'));
   assert.ok(gptsInstr.includes('data-widget="quiz"'));
+  assert.ok(gptsInstr.includes('zipfile') && gptsInstr.includes('ppt/media/'), 'Must include zipfile PPTX image extraction snippet');
   assert.ok(!gptsInstr.includes('.quiz-container"'));
 
+  const dirtyMd = [
+    'Tài liệu cho `scripts/build.mjs`.',
+    'Chạy `node scripts/build.mjs --generate-catalog` hoặc `extract_source.py` và `qa.py`.',
+    'node scripts/validate.mjs deck.html'
+  ].join('\n');
+  const cleaned = stripCliReferences(dirtyMd);
+  assert.ok(!/extract_source\.py|build\.mjs|qa\.py|node scripts\//i.test(cleaned), `CLI refs leaked: ${cleaned}`);
+});
+
+test('export_bundles merge.html embeds gzipped Base64 template, valid browser JS, PPTX ZIP extractor & security checks', () => {
   const fakeTpl = '<!doctype html><html lang="vi"><head><title>{{TITLE}}</title><style>{{THEME_OVERRIDE}}</style></head><body><script>var x="</script>";</script>{{SLIDES}}</body></html>';
   const mergeHtml = buildMergeHtml(fakeTpl);
-  const b64Match = mergeHtml.match(/<script type="text\/plain" id="tpl-b64">([A-Za-z0-9+/=]+)<\/script>/);
-  assert.ok(b64Match, 'merge.html must embed Base64 template');
-  const decoded = Buffer.from(b64Match[1], 'base64').toString('utf8');
+  const gzMatch = mergeHtml.match(/<script type="text\/plain" id="tpl-gz-b64">([A-Za-z0-9+/=]+)<\/script>/);
+  assert.ok(gzMatch, 'merge.html must embed gzipped Base64 template in #tpl-gz-b64');
+  const decoded = zlib.gunzipSync(Buffer.from(gzMatch[1], 'base64')).toString('utf8');
   assert.equal(decoded, fakeTpl);
 
-  // Verify inline browser JS inside merge.html compiles with zero syntax errors
+  // Verify inline browser JS compiles with zero syntax errors and includes hardened features
   const scriptMatch = mergeHtml.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(scriptMatch, 'merge.html must contain inline browser script');
   assert.doesNotThrow(() => new Function(scriptMatch[1]));
+  assert.ok(scriptMatch[1].includes("DecompressionStream('gzip')"));
+  assert.ok(scriptMatch[1].includes("DecompressionStream('deflate-raw')"));
+  assert.ok(scriptMatch[1].includes('noopener,noreferrer'));
+  assert.ok(scriptMatch[1].includes('escapeInlineStyle'));
+  assert.ok(scriptMatch[1].includes('extractPptxMedia'));
+
+  // Test full exportBundles into an isolated temp directory (without touching repo exports/)
+  const tmp = makeTempDir();
+  try {
+    const res = exportBundles({ outDir: tmp });
+    assert.ok(res.gptsInstructionChars <= 7800);
+    assert.ok(res.mergeHtmlSizeKB < res.templateSizeKB * 0.65, `Expected gzipped merge.html (${res.mergeHtmlSizeKB} KB) to be much smaller than template (${res.templateSizeKB} KB)`);
+    const gptsAuth = fs.readFileSync(path.join(res.gptsDir, '01-authoring-and-patterns.md'), 'utf8');
+    assert.ok(!/extract_source\.py|build\.mjs|qa\.py|node scripts\//i.test(gptsAuth), 'Exported 01-authoring-and-patterns.md must not contain CLI commands');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

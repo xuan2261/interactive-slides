@@ -64,9 +64,10 @@ export function decodeHtmlEntities(str) {
 
 export function parseTagAttrs(attrString) {
   const attrs = {};
+  const cleaned = String(attrString || '').replace(/\/\s*$/, '');
   const re = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
   let m;
-  while ((m = re.exec(attrString)) !== null) {
+  while ((m = re.exec(cleaned)) !== null) {
     const name = m[1].toLowerCase();
     const val = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : (m[4] !== undefined ? m[4] : ''));
     attrs[name] = val;
@@ -74,29 +75,31 @@ export function parseTagAttrs(attrString) {
   return attrs;
 }
 
-/** Quote-aware opening HTML tag regex (handles > inside quoted attributes like data-config) */
+/** Quote-aware opening HTML tag regex (handles > inside quoted attributes like data-config or alt="A -> B") */
 export const OPEN_TAG_RE = /<([a-zA-Z][a-zA-Z0-9-]*)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
 
-/** Keep opening <script ...> and <style ...> tags, strip their inner code bodies */
+/** Keep opening <script ...> and <style ...> tags, strip their inner code bodies (quote-aware) */
 export function stripScriptAndStyleBodies(html) {
   return String(html || '')
-    .replace(/<script\b([^>]*)>[\s\S]*?<\/script>/gi, '<script$1></script>')
-    .replace(/<style\b([^>]*)>[\s\S]*?<\/style>/gi, '<style$1></style>');
+    .replace(/<script\b((?:"[^"]*"|'[^']*'|[^>"'])*)>[\s\S]*?<\/script\s*>/gi, '<script$1></script>')
+    .replace(/<style\b((?:"[^"]*"|'[^']*'|[^>"'])*)>[\s\S]*?<\/style\s*>/gi, '<style$1></style>');
 }
 
-/** Extract all leaf <section> slides using a proper nesting stack */
+/** Extract all leaf <section> slides using a quote-aware tag scanner and proper nesting stack */
 export function extractLeafSections(htmlNoScripts) {
-  const clean = htmlNoScripts.replace(/<!--[\s\S]*?-->/g, '');
-  const tagRe = /<(\/?)section\b([^>]*)>/gi;
+  const clean = String(htmlNoScripts || '').replace(/<!--[\s\S]*?-->/g, '');
+  // Consume ALL HTML tags quote-aware so "<section>...</section>" inside data-config never fools nesting
+  const tokenRe = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
   const stack = [];
   const allSections = [];
   let m;
 
-  while ((m = tagRe.exec(clean)) !== null) {
+  while ((m = tokenRe.exec(clean)) !== null) {
+    if (m[2].toLowerCase() !== 'section') continue;
     const isClose = m[1] === '/';
     if (!isClose) {
       const node = {
-        attrs: m[2] || '',
+        attrs: m[3] || '',
         openStart: m.index,
         contentStart: m.index + m[0].length,
         hasChildSection: false
@@ -128,7 +131,11 @@ function validateQuizConfig(cfg, label, errors) {
     return;
   }
 
-  const type = typeof cfg.type === 'string' ? cfg.type.toLowerCase().trim() : '';
+  // Default type to 'mcq' when omitted (matches quiz-engine.js & authoring-contract.md)
+  const type =
+    cfg.type === undefined
+      ? 'mcq'
+      : (typeof cfg.type === 'string' ? cfg.type.toLowerCase().trim() : '');
   if (!['mcq', 'tf', 'fill'].includes(type)) {
     errors.push(`${label}: "type" must be one of "mcq", "tf", "fill" (got ${JSON.stringify(cfg.type)}).`);
     return;
@@ -168,10 +175,10 @@ function validateQuizConfig(cfg, label, errors) {
       errors.push(`${label}: tf "options" when provided must have exactly 2 items.`);
     }
   } else if (type === 'fill') {
+    const hasNonEmptyAnswer = (a) => a !== null && a !== undefined && String(a).trim().length > 0;
     const hasAnswer =
-      (typeof cfg.correct === 'string' && cfg.correct.trim().length > 0) ||
-      typeof cfg.correct === 'number' ||
-      (Array.isArray(cfg.answers) && cfg.answers.some((a) => String(a || '').trim().length > 0));
+      hasNonEmptyAnswer(cfg.correct) ||
+      (Array.isArray(cfg.answers) && cfg.answers.some(hasNonEmptyAnswer));
     if (!hasAnswer) {
       errors.push(`${label}: fill quiz must provide a non-empty "correct" value or "answers" array.`);
     }
@@ -201,25 +208,85 @@ export function validateDeck(html, options = {}) {
   const htmlNoComments = htmlNoBodies.replace(/<!--[\s\S]*?-->/g, '');
   const sections = extractLeafSections(htmlNoBodies);
 
-  // 1. Zero external http://, https://, or // in <script src>, <link href>, <img src>
+  // 1. Quote-aware scan of ALL tags for offline violations, <html> lang, <meta viewport>, and <img> alt
   const externalRe = /^(?:https?:)?\/\//i;
+  let htmlTagFound = false;
+  let htmlLang = '';
+  let viewportCount = 0;
+  let imgIndex = 0;
 
-  for (const m of htmlNoComments.matchAll(/<script\b([^>]*)>/gi)) {
-    const attrs = parseTagAttrs(m[1]);
-    if (attrs.src && externalRe.test(attrs.src.trim())) {
-      errors.push(`External script URL forbidden (offline-first): <script src="${attrs.src}">`);
+  for (const m of htmlNoComments.matchAll(OPEN_TAG_RE)) {
+    const tag = m[1].toLowerCase();
+    const attrs = parseTagAttrs(m[2]);
+
+    if (tag === 'html') {
+      htmlTagFound = true;
+      htmlLang = attrs.lang || '';
+    } else if (tag === 'meta') {
+      if ((attrs.name || '').toLowerCase() === 'viewport') {
+        viewportCount++;
+      }
+    } else if (tag === 'script') {
+      if (attrs.src && externalRe.test(attrs.src.trim())) {
+        errors.push(`External script URL forbidden (offline-first): <script src="${attrs.src}">`);
+      }
+    } else if (tag === 'link') {
+      if (attrs.href && externalRe.test(attrs.href.trim())) {
+        errors.push(`External link URL forbidden (offline-first): <link href="${attrs.href}">`);
+      }
+    } else if (tag === 'img') {
+      imgIndex++;
+      if (attrs.src && externalRe.test(attrs.src.trim())) {
+        errors.push(`External image URL forbidden (offline-first): <img src="${attrs.src}">`);
+      }
+      if (!attrs.alt || !attrs.alt.trim()) {
+        const srcPreview = (attrs.src || '').slice(0, 60);
+        errors.push(`Image #${imgIndex} is missing a non-empty alt attribute (src="${srcPreview}").`);
+      }
+    } else if (tag === 'iframe') {
+      if (attrs.src && externalRe.test(attrs.src.trim())) {
+        errors.push(`External iframe URL forbidden (offline-first): <iframe src="${attrs.src}">`);
+      }
+    } else if (tag === 'video' || tag === 'audio' || tag === 'source') {
+      if (attrs.src && externalRe.test(attrs.src.trim())) {
+        errors.push(`External ${tag} URL forbidden (offline-first): <${tag} src="${attrs.src}">`);
+      }
+      if (attrs.poster && externalRe.test(attrs.poster.trim())) {
+        errors.push(`External ${tag} poster URL forbidden (offline-first): <${tag} poster="${attrs.poster}">`);
+      }
+    }
+
+    // Check inline style="..." for external url(https?:...)
+    if (attrs.style) {
+      for (const um of attrs.style.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)/gi)) {
+        const u = (um[1] ?? um[2] ?? um[3] ?? '').trim();
+        if (externalRe.test(u)) {
+          errors.push(`External CSS url() in inline style forbidden (offline-first): url("${u}")`);
+        }
+      }
     }
   }
-  for (const m of htmlNoComments.matchAll(/<link\b([^>]*)\/?>/gi)) {
-    const attrs = parseTagAttrs(m[1]);
-    if (attrs.href && externalRe.test(attrs.href.trim())) {
-      errors.push(`External link URL forbidden (offline-first): <link href="${attrs.href}">`);
+
+  // 1b. Check CSS @import and url(https?:...) inside <style> blocks (skipping HTML & CSS comments)
+  const htmlNoScriptBodies = String(html || '').replace(
+    /<script\b((?:"[^"]*"|'[^']*'|[^>"'])*)>[\s\S]*?<\/script\s*>/gi,
+    '<script$1></script>'
+  );
+  const styleBlockRe = /(<!--[\s\S]*?-->)|<style\b((?:"[^"]*"|'[^']*'|[^>"'])*)>([\s\S]*?)<\/style\s*>/gi;
+  for (const sm of htmlNoScriptBodies.matchAll(styleBlockRe)) {
+    if (sm[1]) continue; // skip HTML comments
+    const cssNoComments = String(sm[3] || '').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const im of cssNoComments.matchAll(/@import\s+(?:url\(\s*)?(?:"([^"]+)"|'([^']+)'|([^\s;)]+))/gi)) {
+      const target = (im[1] ?? im[2] ?? im[3] ?? '').trim();
+      if (externalRe.test(target)) {
+        errors.push(`External CSS @import forbidden (offline-first): @import "${target}"`);
+      }
     }
-  }
-  for (const m of htmlNoComments.matchAll(/<img\b([^>]*)\/?>/gi)) {
-    const attrs = parseTagAttrs(m[1]);
-    if (attrs.src && externalRe.test(attrs.src.trim())) {
-      errors.push(`External image URL forbidden (offline-first): <img src="${attrs.src}">`);
+    for (const um of cssNoComments.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)/gi)) {
+      const u = (um[1] ?? um[2] ?? um[3] ?? '').trim();
+      if (externalRe.test(u)) {
+        errors.push(`External CSS url() forbidden (offline-first): url("${u}")`);
+      }
     }
   }
 
@@ -236,7 +303,9 @@ export function validateDeck(html, options = {}) {
     '<!-- missing:'
   ];
   // Check body-stripped HTML PLUS the raw <style id="theme-override"> block
-  const themeStyleMatch = html.match(/<style\b[^>]*id=["']theme-override["'][^>]*>([\s\S]*?)<\/style>/i);
+  const themeStyleMatch = html.match(
+    /<style\b(?:"[^"]*"|'[^']*'|[^>"'])*\bid\s*=\s*["']theme-override["'](?:"[^"]*"|'[^']*'|[^>"'])*>([\s\S]*?)<\/style\s*>/i
+  );
   const markerSearchSpace = htmlNoBodies + '\n' + (themeStyleMatch ? themeStyleMatch[1] : '');
   for (const mk of markers) {
     if (markerSearchSpace.includes(mk)) {
@@ -245,23 +314,12 @@ export function validateDeck(html, options = {}) {
   }
 
   // 3. <html lang="vi"> and single <meta name="viewport">
-  const htmlTagMatch = htmlNoComments.match(/<html\b([^>]*)>/i);
-  if (!htmlTagMatch) {
+  if (!htmlTagFound) {
     errors.push('Missing <html> root tag.');
-  } else {
-    const htmlAttrs = parseTagAttrs(htmlTagMatch[1]);
-    if ((htmlAttrs.lang || '').toLowerCase() !== 'vi') {
-      errors.push(`Root <html> must declare lang="vi" (found lang=${JSON.stringify(htmlAttrs.lang || '')}).`);
-    }
+  } else if (htmlLang.toLowerCase() !== 'vi') {
+    errors.push(`Root <html> must declare lang="vi" (found lang=${JSON.stringify(htmlLang)}).`);
   }
 
-  let viewportCount = 0;
-  for (const m of htmlNoComments.matchAll(/<meta\b([^>]*)\/?>/gi)) {
-    const attrs = parseTagAttrs(m[1]);
-    if ((attrs.name || '').toLowerCase() === 'viewport') {
-      viewportCount++;
-    }
-  }
   if (viewportCount !== 1) {
     errors.push(`Expected exactly 1 <meta name="viewport"> tag, found ${viewportCount}.`);
   }
@@ -269,7 +327,6 @@ export function validateDeck(html, options = {}) {
   // 4 & 5. Canonical [data-widget], [data-config] JSON, quiz validation & legacy .quiz
   const widgetsFound = {};
   let quizCount = 0;
-  let widgetSeq = 0;
 
   for (const m of htmlNoComments.matchAll(OPEN_TAG_RE)) {
     const attrs = parseTagAttrs(m[2]);
@@ -291,7 +348,6 @@ export function validateDeck(html, options = {}) {
     }
 
     if (hasWidget) {
-      widgetSeq++;
       const wName = (attrs['data-widget'] || '').trim();
       if (!CANONICAL_WIDGETS.has(wName)) {
         errors.push(`Unknown widget data-widget="${wName}" (not in canonical 19-widget registry).`);
@@ -308,36 +364,46 @@ export function validateDeck(html, options = {}) {
         }
       }
     } else if (classes.includes('quiz') && (attrs['data-options'] !== undefined || attrs['data-question'] !== undefined)) {
-      // Legacy .quiz[data-options] validation
+      // Legacy .quiz[data-options] / .quiz[data-type="tf"] validation
       quizCount++;
-      const legacyType = (attrs['data-type'] || 'mcq').toLowerCase();
-      let legacyOpts = [];
+      const legacyType = (attrs['data-type'] || 'mcq').toLowerCase().trim();
+      let legacyOpts = undefined;
+      let optsOk = true;
       if (attrs['data-options'] !== undefined) {
         try {
           legacyOpts = JSON.parse(decodeHtmlEntities(attrs['data-options']));
         } catch (err) {
           errors.push(`Legacy Quiz #${quizCount}: invalid JSON in data-options (${err.message}).`);
-          legacyOpts = null;
+          optsOk = false;
         }
       }
-      if (legacyOpts !== null) {
-        const legacyCorrect =
-          legacyType === 'fill'
-            ? (attrs['data-answer'] || attrs['data-correct'] || '')
-            : (attrs['data-correct'] !== undefined && /^\d+$/.test(attrs['data-correct'].trim())
-                ? parseInt(attrs['data-correct'], 10)
-                : NaN);
-        validateQuizConfig(
-          {
-            type: legacyType,
-            question: decodeHtmlEntities(attrs['data-question'] || ''),
-            options: legacyOpts,
-            correct: legacyCorrect,
-            explanation: decodeHtmlEntities(attrs['data-explanation'] || '')
-          },
-          `Legacy Quiz #${quizCount}`,
-          errors
-        );
+      if (optsOk) {
+        let legacyCorrect;
+        if (legacyType === 'fill') {
+          legacyCorrect = attrs['data-answer'] !== undefined ? attrs['data-answer'] : (attrs['data-correct'] || '');
+        } else if (legacyType === 'tf') {
+          const rawC = (attrs['data-correct'] || '').trim().toLowerCase();
+          if (rawC === 'true') legacyCorrect = true;
+          else if (rawC === 'false') legacyCorrect = false;
+          else if (/^\d+$/.test(rawC)) legacyCorrect = parseInt(rawC, 10);
+          else legacyCorrect = NaN;
+        } else {
+          legacyCorrect =
+            attrs['data-correct'] !== undefined && /^\d+$/.test(attrs['data-correct'].trim())
+              ? parseInt(attrs['data-correct'], 10)
+              : NaN;
+        }
+
+        const legacyCfg = {
+          type: legacyType,
+          question: decodeHtmlEntities(attrs['data-question'] || ''),
+          correct: legacyCorrect,
+          explanation: decodeHtmlEntities(attrs['data-explanation'] || '')
+        };
+        if (legacyOpts !== undefined) {
+          legacyCfg.options = legacyOpts;
+        }
+        validateQuizConfig(legacyCfg, `Legacy Quiz #${quizCount}`, errors);
       }
     }
   }
@@ -352,11 +418,14 @@ export function validateDeck(html, options = {}) {
     }
   }
 
-  // 7. Max 1 interactive exercise per leaf <section>
+  // 7. Max 1 interactive exercise per leaf <section> & speaker notes check on non-title slides
   sections.forEach((sec, idx) => {
     const slideNum = idx + 1;
     let exerciseCount = 0;
+    let hasSpeakerNotes = false;
+
     for (const m of sec.innerHtml.matchAll(OPEN_TAG_RE)) {
+      const tag = m[1].toLowerCase();
       const attrs = parseTagAttrs(m[2]);
       const wName = (attrs['data-widget'] || '').trim();
       const classes = (attrs.class || '').split(/\s+/).filter(Boolean);
@@ -365,24 +434,24 @@ export function validateDeck(html, options = {}) {
       } else if (!wName && LEGACY_EXERCISE_CLASSES.some((c) => classes.includes(c))) {
         exerciseCount++;
       }
+      if (tag === 'aside' && classes.includes('notes')) {
+        hasSpeakerNotes = true;
+      }
     }
     if (exerciseCount > 1) {
       errors.push(
         `Slide #${slideNum} has ${exerciseCount} interactive exercises (max 1 per <section>: conversion-exercise / tt-exercise / td-exercise).`
       );
     }
-  });
-
-  // 8. Every <img> has non-empty alt
-  let imgIndex = 0;
-  for (const m of htmlNoComments.matchAll(/<img\b([^>]*)\/?>/gi)) {
-    imgIndex++;
-    const attrs = parseTagAttrs(m[1]);
-    if (!attrs.alt || !attrs.alt.trim()) {
-      const srcPreview = (attrs.src || '').slice(0, 60);
-      errors.push(`Image #${imgIndex} is missing a non-empty alt attribute (src="${srcPreview}").`);
+    if (idx > 0 && !hasSpeakerNotes) {
+      const msg = `Slide #${slideNum} is missing speaker notes (<aside class="notes">).`;
+      if (strict) {
+        errors.push(msg);
+      } else {
+        warnings.push(msg);
+      }
     }
-  }
+  });
 
   // 9. No hardcoded hex colors inside inline style="..." on <section> content (except inside <svg>)
   const hexColorRe = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
@@ -401,13 +470,18 @@ export function validateDeck(html, options = {}) {
     }
   });
 
-  // 10. Pedagogical structure warnings
+  // 10. Pedagogical structure checks (warnings in default mode, promoted to errors under --strict)
+  const pushPedagogy = (msg) => {
+    if (strict) errors.push(msg);
+    else warnings.push(msg);
+  };
+
   if (sections.length === 0) {
     errors.push('Deck contains 0 <section> slides.');
   } else {
     const firstSlide = sections[0].innerHtml;
     if (!/<h1\b/i.test(firstSlide)) {
-      warnings.push('Pedagogy: first slide is missing an <h1> title heading.');
+      pushPedagogy('Pedagogy: first slide is missing an <h1> title heading.');
     }
 
     const fullSlidesText = sections.map((s) => s.innerHtml).join('\n');
@@ -416,17 +490,17 @@ export function validateDeck(html, options = {}) {
       /class=["'][^"']*random-picker/i.test(fullSlidesText) ||
       /kiểm\s+tra\s+bài\s+cũ|\bKTBC\b/i.test(fullSlidesText);
     if (!hasKtbc) {
-      warnings.push('Pedagogy: no random-picker widget or "Kiểm tra bài cũ" (KTBC) slide detected.');
+      pushPedagogy('Pedagogy: no random-picker widget or "Kiểm tra bài cũ" (KTBC) slide detected.');
     }
 
     const tailHtml = sections.slice(-2).map((s) => s.innerHtml).join('\n');
     const hasSummary = /tổng\s+kết|tóm\s+tắt|ghi\s+nhớ|kết\s+luận|ôn\s+tập/i.test(tailHtml);
     if (!hasSummary) {
-      warnings.push('Pedagogy: no summary slide ("Tổng kết" / "Tóm tắt" / "Ghi nhớ") detected near end of deck.');
+      pushPedagogy('Pedagogy: no summary slide ("Tổng kết" / "Tóm tắt" / "Ghi nhớ") detected near end of deck.');
     }
   }
 
-  // 11. Optional --outline <outline.json> source coverage check
+  // 11. Optional --outline <outline.json> source coverage check (including <!-- replaced-image: ... -->)
   let outlineCoverage = null;
   if (outlinePath) {
     const absOutline = path.resolve(outlinePath);
@@ -438,9 +512,22 @@ export function validateDeck(html, options = {}) {
       const slideRatio = sourceSlideCount > 0 ? +(sections.length / sourceSlideCount).toFixed(2) : 1;
 
       if (sourceSlideCount > 0 && slideRatio < 0.5) {
-        warnings.push(
-          `Outline coverage: deck has ${sections.length} slides vs ${sourceSlideCount} source slides (ratio ${slideRatio} < 0.50).`
-        );
+        const msg = `Outline coverage: deck has ${sections.length} slides vs ${sourceSlideCount} source slides (ratio ${slideRatio} < 0.50).`;
+        if (strict) {
+          errors.push(msg);
+        } else {
+          warnings.push(msg);
+        }
+      }
+
+      // Collect explicit <!-- replaced-image: <filename> (...) --> declarations in the deck
+      const replacedDeclared = new Set();
+      for (const rm of String(html || '').matchAll(/<!--\s*replaced-image\s*:\s*([^\s(,;>]+)(?:[\s\S]*?)-->/gi)) {
+        const ref = rm[1].trim().replace(/\\/g, '/');
+        if (ref) {
+          replacedDeclared.add(ref);
+          replacedDeclared.add(path.basename(ref));
+        }
       }
 
       // Collect all browser-compatible images from outline
@@ -456,16 +543,26 @@ export function validateDeck(html, options = {}) {
       const outlineDir = path.dirname(absOutline);
       const missingImgs = [];
       const coveredImgs = [];
+      const replacedImgs = [];
 
       for (const im of expectedImgs) {
         const fname = im.filename;
-        let covered = html.includes(fname) || html.includes(im.rel_path || fname);
+        const relNorm = (im.rel_path || '').replace(/\\/g, '/');
+
+        let covered = false;
+        if (replacedDeclared.has(fname) || (relNorm && replacedDeclared.has(relNorm))) {
+          covered = true;
+          replacedImgs.push(fname);
+        } else if (htmlNoComments.includes(fname) || (relNorm && htmlNoComments.includes(relNorm))) {
+          covered = true;
+        }
+
         // Also check base64 match if image was inlined by build.mjs
         if (!covered && im.rel_path) {
           const diskImg = path.resolve(outlineDir, im.rel_path);
           if (fs.existsSync(diskImg)) {
             const b64Sample = fs.readFileSync(diskImg).toString('base64').slice(0, 96);
-            if (b64Sample.length >= 32 && html.includes(b64Sample)) {
+            if (b64Sample.length >= 32 && htmlNoComments.includes(b64Sample)) {
               covered = true;
             }
           }
@@ -483,6 +580,7 @@ export function validateDeck(html, options = {}) {
         slideRatio,
         expectedImages: expectedImgs.length,
         coveredImages: coveredImgs.length,
+        replacedImages: replacedImgs,
         missingImages: missingImgs
       };
 

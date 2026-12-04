@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "deck": "/home/antigravity/interactive-slides/evals/decks/bai-2-5-v5.html",
+  "deck": "evals/decks/bai-2-5-v5.html",
   "reveal_ready": true,
   "total_slides": 39,
   "unique_slides_visited": 39,
@@ -9,6 +9,52 @@
   "page_errors": [],
   "external_requests": [],
   "local_404s": [],
+  "layout_28px": {
+    "passed": true,
+    "horizontal_overflows": [],
+    "broken_images": [],
+    "widget_errors": 0,
+    "katex_errors": 0,
+    "logo_h2_overlaps": []
+  },
+  "plugin_checks": {
+    "passed": true,
+    "buttons": {
+      "checked": [
+        {
+          "name": "menu-icon",
+          "selector": ".slide-menu-button i, .slide-menu-button a, .slide-menu-button",
+          "width": 24,
+          "height": 28.7,
+          "visible": true
+        },
+        {
+          "name": "Bật/tắt bút ghi chú trên slide (C)",
+          "selector": "#customcontrols ul > li button",
+          "width": 24,
+          "height": 25.7,
+          "visible": true
+        },
+        {
+          "name": "Bật/tắt bảng đen (B)",
+          "selector": "#customcontrols ul > li button",
+          "width": 24,
+          "height": 25.7,
+          "visible": true
+        }
+      ],
+      "passed": true
+    },
+    "shortcuts_smoke": {
+      "tested": [
+        "B",
+        "C",
+        "M"
+      ],
+      "passed": true,
+      "errors_added": 0
+    }
+  },
   "widget_checks": {
     "quiz": {
       "present": true,
@@ -18,26 +64,33 @@
     "random_picker": {
       "present": true,
       "passed": true,
-      "picked": "1"
+      "picked": "6"
     }
   },
   "font_scale_56px": {
     "passed": true,
+    "achieved_px": 56.0,
+    "used_toolbar_button": true,
     "samples": [
       {
         "slide": [
           0,
           0
         ],
+        "rect_ok": true,
         "horizontal_ok": true,
         "vertical_scroll_ok": true,
         "metrics": {
-          "scrollWidth": 1392,
-          "clientWidth": 1392,
-          "scrollHeight": 782,
-          "clientHeight": 782,
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 852,
+          "clientHeight": 720,
           "overflowY": "auto",
-          "hasOverflowClass": false
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
         }
       },
       {
@@ -45,15 +98,20 @@
           9,
           0
         ],
+        "rect_ok": true,
         "horizontal_ok": true,
         "vertical_scroll_ok": true,
         "metrics": {
-          "scrollWidth": 1392,
-          "clientWidth": 1392,
-          "scrollHeight": 2047,
-          "clientHeight": 2047,
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 2288,
+          "clientHeight": 720,
           "overflowY": "auto",
-          "hasOverflowClass": false
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
         }
       },
       {
@@ -61,15 +119,20 @@
           19,
           0
         ],
+        "rect_ok": true,
         "horizontal_ok": true,
         "vertical_scroll_ok": true,
         "metrics": {
-          "scrollWidth": 1392,
-          "clientWidth": 1392,
-          "scrollHeight": 2091,
-          "clientHeight": 2091,
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 2299,
+          "clientHeight": 720,
           "overflowY": "auto",
-          "hasOverflowClass": false
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
         }
       },
       {
@@ -77,15 +140,20 @@
           29,
           0
         ],
+        "rect_ok": true,
         "horizontal_ok": true,
         "vertical_scroll_ok": true,
         "metrics": {
-          "scrollWidth": 1392,
-          "clientWidth": 1392,
-          "scrollHeight": 1514,
-          "clientHeight": 1514,
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 1542,
+          "clientHeight": 720,
           "overflowY": "auto",
-          "hasOverflowClass": false
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
         }
       },
       {
@@ -93,15 +161,20 @@
           38,
           0
         ],
+        "rect_ok": true,
         "horizontal_ok": true,
         "vertical_scroll_ok": true,
         "metrics": {
-          "scrollWidth": 1392,
-          "clientWidth": 1392,
-          "scrollHeight": 2041,
-          "clientHeight": 2041,
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 2291,
+          "clientHeight": 720,
           "overflowY": "auto",
-          "hasOverflowClass": false
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
         }
       }
     ]

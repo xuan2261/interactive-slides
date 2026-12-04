@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { OPEN_TAG_RE, parseTagAttrs } from './validate.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,8 +35,17 @@ const MIME_MAP = {
   webp: 'image/webp',
   ico: 'image/x-icon',
   bmp: 'image/bmp',
-  avif: 'image/avif'
+  avif: 'image/avif',
+  woff2: 'font/woff2',
+  woff: 'font/woff',
+  ttf: 'font/ttf',
+  otf: 'font/otf',
+  eot: 'application/vnd.ms-fontobject'
 };
+
+/** Quote-aware regexes for specific HTML tags (handles > inside quoted attributes like alt="A -> B") */
+const LINK_TAG_RE = /<link\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi;
+const IMG_TAG_RE = /<img\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi;
 
 /** Escape HTML text for <title> */
 function escapeHtml(str) {
@@ -48,12 +58,12 @@ function escapeHtml(str) {
 
 /** Escape closing script tags safely when inlining JS inside <script>...</script> */
 export function escapeInlineScript(jsCode) {
-  return String(jsCode).replace(/<\/script/gi, '<\\/script');
+  return String(jsCode || '').replace(/<\/script/gi, '<\\/script');
 }
 
 /** Escape closing style tags safely when inlining CSS inside <style>...</style> */
-function escapeInlineStyle(cssCode) {
-  return String(cssCode).replace(/<\/style/gi, '<\\/style');
+export function escapeInlineStyle(cssCode) {
+  return String(cssCode || '').replace(/<\/style/gi, '<\\/style');
 }
 
 /** Strip outer markdown code fence only if the entire file is wrapped and contains @@ markers */
@@ -106,7 +116,7 @@ export function parseMarkers(rawContent) {
   }
 
   if (!sections.TITLE) {
-    const h1Match = sections.SLIDES.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
+    const h1Match = sections.SLIDES.match(/<h1\b(?:"[^"]*"|'[^']*'|[^>"'])*>([\s\S]*?)<\/h1\s*>/i);
     sections.TITLE = h1Match
       ? h1Match[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
       : 'Bài giảng tương tác';
@@ -120,9 +130,18 @@ export function parseMarkers(rawContent) {
   };
 }
 
-/** Detect whether slide HTML uses KaTeX math delimiters or data-katex markers */
+/**
+ * Detect whether slide/body HTML uses KaTeX math delimiters or data-katex markers.
+ * Strips <head>, <link>, <script>, <style>, and comments so data-katex-asset="true" never false-positives.
+ */
 export function hasMathContent(html) {
-  return /(?:\\\(|\\\[|\$\$|data-katex\b)/i.test(String(html || ''));
+  const cleaned = String(html || '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<head\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\s\S]*?<\/head\s*>/gi, '')
+    .replace(/<script\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<style\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\s\S]*?<\/style\s*>/gi, '')
+    .replace(LINK_TAG_RE, '');
+  return /(?:\\\(|\\\[|\$\$|data-katex(?!-asset)\b)/i.test(cleaned);
 }
 
 /** Single-pass placeholder injection preventing cascading replacement & $$ corruption */
@@ -133,17 +152,22 @@ export function applyTemplate(templateHtml, values) {
   );
 }
 
-/** Parse HTML tag attributes into a lowercase key->value map */
-function parseAttrs(attrString) {
-  const attrs = {};
-  const re = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-  let m;
-  while ((m = re.exec(attrString)) !== null) {
-    const name = m[1].toLowerCase();
-    const val = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : (m[4] !== undefined ? m[4] : ''));
-    attrs[name] = val;
-  }
-  return attrs;
+/** Replace a single exact HTML attribute value on an opening tag without touching data-src or quoted values */
+function replaceHtmlAttr(tagHtml, targetAttr, newVal) {
+  const tagHeader = tagHtml.match(/^<[a-zA-Z][a-zA-Z0-9-]*/);
+  if (!tagHeader) return tagHtml;
+  const prefix = tagHeader[0];
+  const rest = tagHtml.slice(prefix.length);
+  const attrRe = /(\s+)([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`/]+))?/g;
+  let replaced = false;
+  const updatedRest = rest.replace(attrRe, (full, ws, name) => {
+    if (!replaced && name.toLowerCase() === targetAttr.toLowerCase()) {
+      replaced = true;
+      return `${ws}${name}="${newVal}"`;
+    }
+    return full;
+  });
+  return prefix + updatedRest;
 }
 
 /** Check if URL is external or already data URI */
@@ -159,47 +183,113 @@ function isExternalOrDataUrl(url) {
   );
 }
 
-/** Strip KaTeX stylesheet & script tags */
+/** Strip KaTeX stylesheet & script tags cleanly (quote-aware, skips HTML comments) */
 export function stripKatexAssets(html) {
-  let out = html.replace(/<link\b[^>]*>/gi, (tag) => {
-    const attrs = parseAttrs(tag.slice(5, -1));
-    if (attrs['data-katex-asset'] !== undefined || (attrs.href && /katex/i.test(attrs.href))) {
-      return '';
+  const tokenRe =
+    /(<!--[\s\S]*?-->)|<link\b((?:"[^"]*"|'[^']*'|[^>"'])*)>|<script\b((?:"[^"]*"|'[^']*'|[^>"'])*)>([\s\S]*?)<\/script\s*>/gi;
+  return String(html || '').replace(tokenRe, (full, comment, linkAttrs, scriptAttrs) => {
+    if (comment) return full;
+    if (linkAttrs !== undefined) {
+      const attrs = parseTagAttrs(linkAttrs);
+      if (attrs['data-katex-asset'] !== undefined || (attrs.href && /katex/i.test(attrs.href))) {
+        return '';
+      }
+      return full;
     }
-    return tag;
-  });
-  out = out.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (full, attrStr) => {
-    const attrs = parseAttrs(attrStr);
-    if (attrs['data-katex-asset'] !== undefined || (attrs.src && /katex/i.test(attrs.src))) {
-      return '';
+    if (scriptAttrs !== undefined) {
+      const attrs = parseTagAttrs(scriptAttrs);
+      if (attrs['data-katex-asset'] !== undefined || (attrs.src && /katex/i.test(attrs.src))) {
+        return '';
+      }
+      return full;
     }
     return full;
   });
-  return out;
 }
 
-/** Resolve a local asset path across candidate base directories */
-function resolveAssetPath(refPath, searchDirs) {
-  const cleanRef = refPath.split(/[?#]/)[0];
-  if (path.isAbsolute(cleanRef) && fs.existsSync(cleanRef) && fs.statSync(cleanRef).isFile()) {
-    return cleanRef;
+function safeRealpath(p) {
+  const resolved = path.resolve(p);
+  try {
+    return fs.existsSync(resolved) ? fs.realpathSync(resolved) : resolved;
+  } catch {
+    return resolved;
   }
+}
+
+function isWithinAllowedRoots(candidatePath, allowedRoots) {
+  const realCand = safeRealpath(candidatePath);
+  for (const root of allowedRoots) {
+    if (!root) continue;
+    const realRoot = safeRealpath(root);
+    const rel = path.relative(realRoot, realCand);
+    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Resolve a local asset path across candidate base directories while enforcing allowed root boundaries.
+ * Rejects path traversal outside allowedRoots unless allowExternalPaths is explicitly true.
+ */
+export function resolveAssetPath(refPath, searchDirs, options = {}) {
+  const {
+    allowedRoots = searchDirs,
+    allowExternalPaths = false
+  } = options;
+
+  const cleanRef = String(refPath || '').split(/[?#]/)[0].trim();
+  if (!cleanRef) return null;
+
+  const normalizedRoots = Array.from(new Set((allowedRoots || []).filter(Boolean).map((d) => path.resolve(d))));
+
+  if (path.isAbsolute(cleanRef)) {
+    if (!allowExternalPaths && !isWithinAllowedRoots(cleanRef, normalizedRoots)) {
+      throw new Error(
+        `Security: path traversal blocked — asset "${refPath}" resolves outside allowed directories (pass --allow-external-paths to override).`
+      );
+    }
+    return fs.existsSync(cleanRef) && fs.statSync(cleanRef).isFile() ? cleanRef : null;
+  }
+
+  let hadInRootCandidate = false;
+  let outsideExistingCandidate = null;
+  let hadOutsideCandidate = false;
+
   for (const dir of searchDirs) {
     if (!dir) continue;
     const candidate = path.resolve(dir, cleanRef);
-    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-      return candidate;
+    const inside = allowExternalPaths || isWithinAllowedRoots(candidate, normalizedRoots);
+    if (inside) {
+      hadInRootCandidate = true;
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    } else {
+      hadOutsideCandidate = true;
+      if (!outsideExistingCandidate && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        outsideExistingCandidate = candidate;
+      }
     }
   }
+
+  if (!allowExternalPaths && (outsideExistingCandidate || (hadOutsideCandidate && !hadInRootCandidate))) {
+    throw new Error(
+      `Security: path traversal blocked — asset "${refPath}" resolves outside allowed directories (pass --allow-external-paths to override).`
+    );
+  }
+
   return null;
 }
 
 /**
- * Replace HTML tags outside existing inline <script> and <style> bodies.
- * Prevents accidental matching inside already-inlined JS strings or CSS.
+ * Replace HTML tags outside HTML comments, <script> blocks, and <style> blocks.
+ * Prevents accidental matching inside comments, already-inlined JS strings, or CSS.
  */
 function transformOutsideScriptStyle(html, transformer) {
-  const blockRe = /(<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>)/gi;
+  const blockRe =
+    /(<!--[\s\S]*?-->|<script\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\s\S]*?<\/script\s*>|<style\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\s\S]*?<\/style\s*>)/gi;
   let result = '';
   let lastIndex = 0;
   let m;
@@ -212,48 +302,87 @@ function transformOutsideScriptStyle(html, transformer) {
   return result;
 }
 
+/** Inline relative CSS url(...) assets relative to the CSS file's directory (skipping data:/http(s): & comments) */
+function inlineCssUrls(cssText, cssDir, ctx) {
+  const { uniqueSearchDirs, allowedRoots, allowExternalPaths, missing, stats } = ctx;
+  const cssTokenRe = /(\/\*[\s\S]*?\*\/)|url\(\s*(?:"([^"]+)"|'([^']+)'|([^)"'\s]+))\s*\)/gi;
+
+  return String(cssText || '').replace(cssTokenRe, (full, comment, q1, q2, q3) => {
+    if (comment) return full;
+    const rawUrl = (q1 ?? q2 ?? q3 ?? '').trim();
+    if (!rawUrl || isExternalOrDataUrl(rawUrl)) return full;
+
+    const cssSearchDirs = Array.from(new Set([cssDir, ...uniqueSearchDirs].filter(Boolean)));
+    const resolved = resolveAssetPath(rawUrl, cssSearchDirs, { allowedRoots, allowExternalPaths });
+    if (!resolved) {
+      missing.push({ type: 'css-asset', ref: rawUrl });
+      return full;
+    }
+    const ext = path.extname(resolved).toLowerCase().replace('.', '');
+    const mime = MIME_MAP[ext] || 'application/octet-stream';
+    const b64 = fs.readFileSync(resolved).toString('base64');
+    stats.cssAssetsInlined = (stats.cssAssetsInlined || 0) + 1;
+    return `url("data:${mime};base64,${b64}")`;
+  });
+}
+
 /**
- * Inline all local CSS (<link rel="stylesheet">), local <img>, and local <script src> into HTML.
+ * Inline all local CSS (<link rel="stylesheet"> + relative url()), local <img>, and local <script src> into HTML.
  * Order: CSS -> Images -> Scripts (so inlined JS strings are never scanned as HTML).
+ * Skips HTML comments and preserves non-src attributes such as data-src.
  * Returns { html, missing, stats }.
  */
 export function inlineHtmlAssets(htmlInput, options = {}) {
   const {
     baseDir = PROJECT_ROOT,
     searchDirs = [],
-    allowMissing = false
+    allowedRoots = null,
+    allowMissing = false,
+    allowExternalPaths = false
   } = options;
 
   const uniqueSearchDirs = Array.from(new Set([baseDir, ...searchDirs, PROJECT_ROOT].filter(Boolean)));
-  const missing = [];
-  const stats = { cssInlined: 0, imgInlined: 0, jsInlined: 0 };
+  const effectiveAllowedRoots = allowedRoots
+    ? Array.from(new Set(allowedRoots.filter(Boolean)))
+    : uniqueSearchDirs;
 
-  // 1. Inline CSS <link ... rel="stylesheet" ... href="..."> (attribute-order-independent)
+  const missing = [];
+  const stats = { cssInlined: 0, cssAssetsInlined: 0, imgInlined: 0, jsInlined: 0 };
+  const resolveOpts = { allowedRoots: effectiveAllowedRoots, allowExternalPaths };
+
+  // 1. Inline CSS <link ... rel="stylesheet" ... href="..."> (quote-aware, comment-safe)
   let html = transformOutsideScriptStyle(htmlInput, (chunk) =>
-    chunk.replace(/<link\b([^>]*?)\/?>/gi, (full, attrStr) => {
-      const attrs = parseAttrs(attrStr);
+    chunk.replace(LINK_TAG_RE, (full, attrStr) => {
+      const attrs = parseTagAttrs(attrStr);
       const rel = (attrs.rel || '').toLowerCase().split(/\s+/);
       if (!rel.includes('stylesheet') || !attrs.href) return full;
       if (isExternalOrDataUrl(attrs.href)) return full;
 
-      const resolved = resolveAssetPath(attrs.href, uniqueSearchDirs);
+      const resolved = resolveAssetPath(attrs.href, uniqueSearchDirs, resolveOpts);
       if (!resolved) {
         missing.push({ type: 'css', ref: attrs.href });
         return allowMissing ? `<!-- missing: ${attrs.href} -->` : full;
       }
-      const css = fs.readFileSync(resolved, 'utf8');
+      const rawCss = fs.readFileSync(resolved, 'utf8');
+      const cssWithAssets = inlineCssUrls(rawCss, path.dirname(resolved), {
+        uniqueSearchDirs,
+        allowedRoots: effectiveAllowedRoots,
+        allowExternalPaths,
+        missing,
+        stats
+      });
       stats.cssInlined++;
-      return `<style>\n${escapeInlineStyle(css)}\n</style>`;
+      return `<style>\n${escapeInlineStyle(cssWithAssets)}\n</style>`;
     })
   );
 
-  // 2. Inline images <img ... src="..."> (attribute-order-independent)
+  // 2. Inline images <img ... src="..."> (quote-aware, comment-safe, preserves data-src)
   html = transformOutsideScriptStyle(html, (chunk) =>
-    chunk.replace(/<img\b([^>]*?)\/?>/gi, (full, attrStr) => {
-      const attrs = parseAttrs(attrStr);
+    chunk.replace(IMG_TAG_RE, (full, attrStr) => {
+      const attrs = parseTagAttrs(attrStr);
       if (!attrs.src || isExternalOrDataUrl(attrs.src)) return full;
 
-      const resolved = resolveAssetPath(attrs.src, uniqueSearchDirs);
+      const resolved = resolveAssetPath(attrs.src, uniqueSearchDirs, resolveOpts);
       if (!resolved) {
         missing.push({ type: 'image', ref: attrs.src });
         return full;
@@ -264,20 +393,19 @@ export function inlineHtmlAssets(htmlInput, options = {}) {
       const dataUri = `data:${mime};base64,${b64}`;
       stats.imgInlined++;
 
-      // Replace only the src attribute value cleanly
-      return full.replace(
-        /(\bsrc\s*=\s*)(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/i,
-        (_, prefix) => `${prefix}"${dataUri}"`
-      );
+      return replaceHtmlAttr(full, 'src', dataUri);
     })
   );
 
-  // 3. Inline JS <script ... src="...">...</script> (attribute-order-independent)
-  html = html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (full, attrStr) => {
-    const attrs = parseAttrs(attrStr);
+  // 3. Inline JS <script ... src="...">...</script> (skips HTML comments, <style>, and inline <script> bodies)
+  const jsPassRe =
+    /(<!--[\s\S]*?-->)|(<style\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\s\S]*?<\/style\s*>)|<script\b((?:"[^"]*"|'[^']*'|[^>"'])*)>([\s\S]*?)<\/script\s*>/gi;
+  html = html.replace(jsPassRe, (full, comment, styleBlock, attrStr) => {
+    if (comment || styleBlock) return full;
+    const attrs = parseTagAttrs(attrStr);
     if (!attrs.src || isExternalOrDataUrl(attrs.src)) return full;
 
-    const resolved = resolveAssetPath(attrs.src, uniqueSearchDirs);
+    const resolved = resolveAssetPath(attrs.src, uniqueSearchDirs, resolveOpts);
     if (!resolved) {
       missing.push({ type: 'js', ref: attrs.src });
       return allowMissing ? `<!-- missing: ${attrs.src} -->` : full;
@@ -286,6 +414,9 @@ export function inlineHtmlAssets(htmlInput, options = {}) {
     stats.jsInlined++;
     return `<script>\n${escapeInlineScript(js)}\n</script>`;
   });
+
+  // Reference OPEN_TAG_RE to document shared quote-aware contract
+  void OPEN_TAG_RE;
 
   return { html, missing, stats };
 }
@@ -301,7 +432,8 @@ export function buildFromContent(options) {
     forceKatex = false,
     autoKatex = true,
     assetsDir = null,
-    allowMissing = false
+    allowMissing = false,
+    allowExternalPaths = false
   } = options;
 
   const rawContent = fs.readFileSync(contentPath, 'utf8');
@@ -319,22 +451,24 @@ export function buildFromContent(options) {
 
   const composed = applyTemplate(templateHtml, {
     TITLE: escapeHtml(parsed.title),
-    THEME_OVERRIDE: parsed.themeOverride,
+    THEME_OVERRIDE: escapeInlineStyle(parsed.themeOverride),
     LOGO_HTML: logoHtml,
     SLIDES: parsed.slides
   });
 
-  const searchDirs = [
-    assetsDir ? path.resolve(assetsDir) : null,
-    path.dirname(path.resolve(contentPath)),
-    path.dirname(path.resolve(templatePath)),
-    PROJECT_ROOT
-  ].filter(Boolean);
+  const contentDir = path.dirname(path.resolve(contentPath));
+  const templateDir = path.dirname(path.resolve(templatePath));
+  const resolvedAssetsDir = assetsDir ? path.resolve(assetsDir) : null;
+
+  const searchDirs = [resolvedAssetsDir, contentDir, templateDir, PROJECT_ROOT].filter(Boolean);
+  const allowedRoots = [resolvedAssetsDir, contentDir, templateDir, PROJECT_ROOT].filter(Boolean);
 
   const result = inlineHtmlAssets(composed, {
-    baseDir: path.dirname(path.resolve(templatePath)),
+    baseDir: templateDir,
     searchDirs,
-    allowMissing
+    allowedRoots,
+    allowMissing,
+    allowExternalPaths
   });
 
   if (result.missing.length > 0 && !allowMissing) {
@@ -362,24 +496,27 @@ export function buildFromSrc(options) {
     noKatex = false,
     autoKatex = false,
     assetsDir = null,
-    allowMissing = false
+    allowMissing = false,
+    allowExternalPaths = false
   } = options;
 
   let html = fs.readFileSync(srcPath, 'utf8');
-  if (noKatex || (autoKatex && !hasMathContent(html))) {
+  const keepKatex = !noKatex && (!autoKatex || hasMathContent(html));
+  if (!keepKatex) {
     html = stripKatexAssets(html);
   }
 
-  const searchDirs = [
-    path.dirname(path.resolve(srcPath)),
-    assetsDir ? path.resolve(assetsDir) : null,
-    PROJECT_ROOT
-  ].filter(Boolean);
+  const srcDir = path.dirname(path.resolve(srcPath));
+  const resolvedAssetsDir = assetsDir ? path.resolve(assetsDir) : null;
+  const searchDirs = [srcDir, resolvedAssetsDir, PROJECT_ROOT].filter(Boolean);
+  const allowedRoots = [resolvedAssetsDir, srcDir, PROJECT_ROOT].filter(Boolean);
 
   const result = inlineHtmlAssets(html, {
-    baseDir: path.dirname(path.resolve(srcPath)),
+    baseDir: srcDir,
     searchDirs,
-    allowMissing
+    allowedRoots,
+    allowMissing,
+    allowExternalPaths
   });
 
   if (result.missing.length > 0 && !allowMissing) {
@@ -396,7 +533,7 @@ export function buildFromSrc(options) {
     fs.writeFileSync(outPath, result.html, 'utf8');
   }
 
-  return result;
+  return { ...result, keepKatex };
 }
 
 /**
@@ -408,7 +545,8 @@ export function buildOfflineTemplate(options) {
     templatePath = DEFAULT_TEMPLATE,
     outPath,
     noLogo = false,
-    allowMissing = false
+    allowMissing = false,
+    allowExternalPaths = false
   } = options;
 
   const templateHtml = fs.readFileSync(templatePath, 'utf8');
@@ -418,11 +556,14 @@ export function buildOfflineTemplate(options) {
 
   // Substitute ONLY {{LOGO_HTML}}, preserving {{TITLE}}, {{THEME_OVERRIDE}}, {{SLIDES}}
   const prepared = templateHtml.replace(/\{\{LOGO_HTML\}\}/g, () => logoHtml);
+  const templateDir = path.dirname(path.resolve(templatePath));
 
   const result = inlineHtmlAssets(prepared, {
-    baseDir: path.dirname(path.resolve(templatePath)),
-    searchDirs: [path.dirname(path.resolve(templatePath)), PROJECT_ROOT],
-    allowMissing
+    baseDir: templateDir,
+    searchDirs: [templateDir, PROJECT_ROOT],
+    allowedRoots: [templateDir, PROJECT_ROOT],
+    allowMissing,
+    allowExternalPaths
   });
 
   if (result.missing.length > 0 && !allowMissing) {
@@ -510,9 +651,56 @@ function createWidgetSandbox() {
   return sandbox;
 }
 
+/** Format a widget's meta.schema (or fallback from configExample) concisely for markdown tables */
+function formatWidgetSchema(meta) {
+  const esc = (s) => String(s || '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
+  const schema = meta && meta.schema;
+
+  if (typeof schema === 'string' && schema.trim()) {
+    return esc(schema);
+  }
+  if (Array.isArray(schema) && schema.length > 0) {
+    return esc(schema.map((item) => (typeof item === 'string' ? item : JSON.stringify(item))).join('; '));
+  }
+  if (schema && typeof schema === 'object') {
+    const props = schema.properties && typeof schema.properties === 'object' ? schema.properties : schema;
+    const reqSet = new Set(Array.isArray(schema.required) ? schema.required : []);
+    const entries = Object.entries(props);
+    if (entries.length === 0) return '— (không cần tham số)';
+    return entries
+      .map(([key, spec]) => {
+        if (typeof spec === 'string') {
+          return `\`${key}\`: ${esc(spec)}`;
+        }
+        if (spec && typeof spec === 'object') {
+          const reqMark = spec.required || reqSet.has(key) ? '*' : '';
+          const typeStr = Array.isArray(spec.enum)
+            ? spec.enum.map((v) => JSON.stringify(v)).join('\\|')
+            : esc(spec.type || 'any');
+          const defStr = spec.default !== undefined ? ` = ${esc(JSON.stringify(spec.default))}` : '';
+          const descStr = spec.description || spec.desc ? ` — ${esc(spec.description || spec.desc)}` : '';
+          return `\`${key}\`${reqMark}: ${typeStr}${defStr}${descStr}`;
+        }
+        return `\`${key}\`: ${esc(spec)}`;
+      })
+      .join('; ');
+  }
+
+  const example = (meta && (meta.configExample || meta.example)) || {};
+  const keys = Object.keys(example);
+  if (keys.length === 0) return '— (không cần tham số)';
+  return keys
+    .map((k) => {
+      const v = example[k];
+      const t = Array.isArray(v) ? 'array' : typeof v;
+      return `\`${k}\`: ${t}`;
+    })
+    .join('; ');
+}
+
 /**
  * Load all registered widgets from runtime/js/core and runtime/js/widgets/dtso
- * and generate references/widget-catalog.md (strictly <= 300 lines).
+ * and generate references/widget-catalog.md (strictly <= 220 lines).
  */
 export function generateCatalog(outPath = DEFAULT_CATALOG_OUT) {
   const sandbox = createWidgetSandbox();
@@ -578,7 +766,7 @@ export function generateCatalog(outPath = DEFAULT_CATALOG_OUT) {
   });
 
   const lines = [
-    '# EduWidgets Catalog (v5 — Auto-Generated)',
+    '# EduWidgets Catalog (v5.1 — Auto-Generated)',
     '',
     '> Nguồn chân lý duy nhất sinh tự động bởi `node scripts/build.mjs --generate-catalog`. Không sửa tay.',
     '',
@@ -605,6 +793,20 @@ export function generateCatalog(outPath = DEFAULT_CATALOG_OUT) {
     }
   }
 
+  lines.push(
+    '',
+    '## Schema thuộc tính (`data-config`)',
+    '',
+    '| ID (`data-widget`) | Thuộc tính (`meta.schema`) |',
+    '|---|---|'
+  );
+
+  for (const grp of orderedGroupKeys) {
+    for (const { name, meta } of groups.get(grp)) {
+      lines.push(`| \`${name}\` | ${formatWidgetSchema(meta)} |`);
+    }
+  }
+
   lines.push('', '## Ví dụ cấu hình JSON (`data-config`)', '');
 
   for (const grp of orderedGroupKeys) {
@@ -617,11 +819,11 @@ export function generateCatalog(outPath = DEFAULT_CATALOG_OUT) {
     lines.push('');
   }
 
-  // Enforce <= 300 lines cleanly
+  // Enforce <= 220 lines cleanly
   let markdown = lines.join('\n').trimEnd() + '\n';
-  const lineCount = markdown.split('\n').length;
-  if (lineCount > 300) {
-    markdown = markdown.split('\n').slice(0, 298).join('\n') + '\n';
+  const rawLines = markdown.split('\n');
+  if (rawLines.length > 220) {
+    markdown = rawLines.slice(0, 219).join('\n') + '\n';
   }
 
   if (outPath) {
@@ -641,7 +843,16 @@ function parseArgs(argv) {
       const key = token.slice(2);
       const next = argv[i + 1];
       if (
-        ['no-logo', 'no-katex', 'auto-katex', 'force-katex', 'allow-missing', 'generate-catalog', 'help'].includes(key)
+        [
+          'no-logo',
+          'no-katex',
+          'auto-katex',
+          'force-katex',
+          'allow-missing',
+          'allow-external-paths',
+          'generate-catalog',
+          'help'
+        ].includes(key)
       ) {
         args[key] = true;
       } else if (next !== undefined && !next.startsWith('--')) {
@@ -659,9 +870,9 @@ function parseArgs(argv) {
 
 function printUsage() {
   console.log(`Usage:
-  node scripts/build.mjs --content <file.txt|md> --out <out.html> [--no-logo] [--no-katex|--auto-katex|--force-katex] [--assets-dir <dir>] [--allow-missing]
-  node scripts/build.mjs --src <slide.html> --out <out.html> [--no-katex|--auto-katex] [--assets-dir <dir>] [--allow-missing]
-  node scripts/build.mjs --template-out <TEMPLATE-offline.html> [--no-logo] [--allow-missing]
+  node scripts/build.mjs --content <file.txt|md> --out <out.html> [--no-logo] [--no-katex|--auto-katex|--force-katex] [--assets-dir <dir>] [--allow-missing] [--allow-external-paths]
+  node scripts/build.mjs --src <slide.html> --out <out.html> [--no-katex|--auto-katex] [--assets-dir <dir>] [--allow-missing] [--allow-external-paths]
+  node scripts/build.mjs --template-out <TEMPLATE-offline.html> [--no-logo] [--allow-missing] [--allow-external-paths]
   node scripts/build.mjs --generate-catalog [--out <references/widget-catalog.md>]`);
 }
 
@@ -691,7 +902,8 @@ async function runCli() {
         templatePath: args.template ? path.resolve(args.template) : DEFAULT_TEMPLATE,
         outPath,
         noLogo: Boolean(args['no-logo']),
-        allowMissing: Boolean(args['allow-missing'])
+        allowMissing: Boolean(args['allow-missing']),
+        allowExternalPaths: Boolean(args['allow-external-paths'])
       });
       const sizeKB = (Buffer.byteLength(res.html, 'utf8') / 1024).toFixed(1);
       console.log(
@@ -712,7 +924,8 @@ async function runCli() {
         forceKatex: Boolean(args['force-katex']),
         autoKatex: args['force-katex'] ? false : true,
         assetsDir: args['assets-dir'] || null,
-        allowMissing: Boolean(args['allow-missing'])
+        allowMissing: Boolean(args['allow-missing']),
+        allowExternalPaths: Boolean(args['allow-external-paths'])
       });
       const sizeKB = (Buffer.byteLength(res.html, 'utf8') / 1024).toFixed(1);
       console.log(
@@ -730,11 +943,12 @@ async function runCli() {
         noKatex: Boolean(args['no-katex']),
         autoKatex: Boolean(args['auto-katex']),
         assetsDir: args['assets-dir'] || null,
-        allowMissing: Boolean(args['allow-missing'])
+        allowMissing: Boolean(args['allow-missing']),
+        allowExternalPaths: Boolean(args['allow-external-paths'])
       });
       const sizeKB = (Buffer.byteLength(res.html, 'utf8') / 1024).toFixed(1);
       console.log(
-        `Built deck from src: ${outPath} (${sizeKB} KB | CSS:${res.stats.cssInlined} JS:${res.stats.jsInlined} IMG:${res.stats.imgInlined})`
+        `Built deck from src: ${outPath} (${sizeKB} KB | KaTeX:${res.keepKatex ? 'on' : 'off'} | CSS:${res.stats.cssInlined} JS:${res.stats.jsInlined} IMG:${res.stats.imgInlined})`
       );
       return;
     }

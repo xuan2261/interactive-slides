@@ -192,7 +192,11 @@
         group: 'dtso',
         title: 'Chuyển đổi mã (BCD / XS3 / Gray) + LED 7 đoạn',
         description: 'Hiển thị đồng thời mã nhị phân, BCD 8421, Excess-3, Gray và LED 7 đoạn nhiều chữ số.',
-        configExample: { max: 99, initial: 25 }
+        configExample: { max: 99, initial: 25 },
+        schema: {
+          max: { type: 'integer', minimum: 9, default: 99, description: 'Giá trị thập phân tối đa (quyết định số LED 7 đoạn)' },
+          initial: { type: 'integer', minimum: 0, default: 0, description: 'Giá trị thập phân khởi tạo ban đầu' }
+        }
       }
     });
   }

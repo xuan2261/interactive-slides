@@ -1,18 +1,18 @@
-# Authoring Contract & Slide Patterns (v5)
+# Authoring Contract & Slide Patterns (v5.1)
 
-> Tự động đóng gói từ nguồn chuẩn Interactive Slides v5 (`scripts/export_bundles.mjs`). Không chỉnh sửa tay.
+> Tự động đóng gói từ nguồn chuẩn Interactive Slides v5.1. Không chỉnh sửa tay.
 ---
 
-# Hợp đồng soạn thảo nội dung (Authoring Contract v5)
+# Hợp đồng soạn thảo nội dung (Authoring Contract v5.1)
 
-Tài liệu này quy định cấu trúc tệp nội dung đầu vào cho `scripts/build.mjs`, cú pháp widget hợp nhất, công thức toán, hình ảnh, CSS token và yêu cầu trợ năng.
+Tài liệu này quy định cấu trúc tệp nội dung đầu vào cho trình ghép slide (`merge.html` / `TEMPLATE-offline.html`), cú pháp widget hợp nhất, hợp đồng tự kiểm chứng toán học, công thức toán, hình ảnh, CSS token và yêu cầu trợ năng.
 
-## 1. Cấu trúc marker cho `scripts/build.mjs --content`
+## 1. Cấu trúc marker 3 phần chuẩn
 
 Bộ build đọc một tệp nội dung gồm tối đa 3 marker và ghép vào khung `templates/deck.html`:
 
 - `@@TITLE@@` (bắt buộc): tiêu đề bài giảng đưa vào thẻ `<title>`.
-- `@@THEME_OVERRIDE@@` (tùy chọn): đoạn CSS chỉ ghi đè biến màu thương hiệu (ví dụ `--accent`, `--institutional-bg`), giữ nguyên các cặp màu nền/chữ đã kiểm WCAG.
+- `@@THEME_OVERRIDE@@` (tùy chọn): đoạn CSS chỉ ghi đè biến màu thực sự tồn tại trong `runtime/css/theme.css` (ví dụ `--accent`, `--bg-primary`), giữ nguyên độ tương phản WCAG giữa nền và chữ.
 - `@@SLIDES@@` (bắt buộc): danh sách các thẻ `<section>...</section>` của bài giảng.
 
 Không khai báo `@@QUIZ_ENGINE@@` và không chèn `<script src>`/`<link href>` trỏ ra ngoài vì `templates/deck.html` đã nhúng sẵn toàn bộ runtime offline (Reveal.js 5.2, Chalkboard, CustomControls, Menu, Notes, KaTeX, Font Awesome nội tuyến, Toolbar, QuizEngine, RandomPicker và 17 widget Điện tử số).
@@ -41,12 +41,14 @@ Mọi widget tương tác và câu hỏi quiz đều dùng duy nhất một mẫ
 - Nếu chuỗi có HTML (ví dụ thẻ dấu đảo), thoát nháy kép bằng `\"`, chẳng hạn `"<span class=\"over\">A</span>"`.
 - Nếu `data-config` sai JSON hoặc tên widget chưa đăng ký, `EduWidgets` sẽ cô lập lỗi và hiển thị hộp `.widget-error` tại chỗ thay vì làm treo toàn bộ bài giảng.
 
-### Danh sách 19 widget đã đăng ký
+### Danh sách 19 widget đã đăng ký & tùy chọn trọng yếu
 
 - **Nhóm Core (2):** `quiz`, `random-picker`.
 - **Nhóm Điện tử số — DTSo (17):** `gate-simulator`, `truth-table`, `timing-diagram`, `circuit-builder`, `combined-circuit`, `kmap`, `number-converter`, `code-converter`, `boolean-demo`, `boolean-steps`, `ic-pinout`, `gate-conversion`, `conversion-exercise`, `tt-exercise`, `td-exercise`, `ff-simulator`, `counter-simulator`.
+- **`truth-table.hidden`** (`boolean`, mặc định `true`): ẩn bảng trạng thái ban đầu sau nút **Hiện/Ẩn bảng trạng thái** theo chuẩn sư phạm giảng đường; đặt `"hidden": false` khi cần mở sẵn ngay khi chiếu.
+- **`kmap.indexing`** (`"gray"` | `"binary"`, mặc định `"gray"`): chọn thứ tự nhãn hàng/cột bìa Karnaugh — `"gray"` (`00, 01, 11, 10`) là chuẩn rút gọn liền kề; `"binary"` (`00, 01, 10, 11`) dùng để giảng viên đối chiếu lý do lập bảng nhị phân thuần không tạo được tính liền kề.
 
-Xem đầy đủ schema JSON và ví dụ cấu hình của 17 widget Điện tử số tại `references/widget-catalog.md` (tự sinh trực tiếp từ registry bằng `node scripts/build.mjs --generate-catalog`).
+Xem đầy đủ schema JSON và ví dụ cấu hình của 19 widget tại `references/widget-catalog.md` (tự sinh từ registry bằng `merge.html`).
 
 ## 3. Hợp đồng JSON của `quiz` và `random-picker`
 
@@ -54,22 +56,24 @@ Xem đầy đủ schema JSON và ví dụ cấu hình của 17 widget Điện t�
 
 | Trường | Kiểu | Áp dụng | Ý nghĩa |
 |---|---|---|---|
-| `type` | `"mcq" \| "tf" \| "fill"` | Tất cả | Loại câu hỏi (mặc định `"mcq"`) |
+| `type` | `"mcq" \| "tf" \| "fill"` | Tất cả | Loại câu hỏi — mặc định `"mcq"` nếu bỏ qua, nhưng khuyến nghị ghi tường minh `"type": "mcq"\|"tf"\|"fill"` |
 | `question` | `string` | Tất cả | Nội dung câu hỏi (hỗ trợ `.over` và KaTeX) |
 | `options` | `string[]` | `mcq`, `tf` | Danh sách lựa chọn (`tf` mặc định `["Đúng", "Sai"]`) |
 | `correct` | `number \| boolean \| string` | Tất cả | Chỉ số `0`-based cho `mcq`/`tf` (hoặc `true`/`false`), chuỗi đáp án chuẩn cho `fill` |
 | `answers` | `string[]` | `fill` | Danh sách các biến thể đáp án đúng (không phân biệt hoa/thường và khoảng trắng thừa) |
 | `placeholder` | `string` | `fill` | Gợi ý trong ô nhập (mặc định `"Nhập đáp án..."`) |
 | `explanation` | `string` | Tất cả | Giải thích ngắn hiển thị sau khi trả lời |
+| `verify` | `object` (tùy chọn) | Tất cả | Metadata để `merge.html` tự kiểm chứng đáp án (`kind`: `gate`, `radix`, `expr`, `kmap`, `ff`) |
 
 ```html
-<!-- Trắc nghiệm 4 lựa chọn (mcq) -->
+<!-- Trắc nghiệm 4 lựa chọn (mcq) kèm verify:gate -->
 <div data-widget="quiz" data-config='{
   "type": "mcq",
-  "question": "Cổng NAND cho ngõ ra Y = 0 khi nào?",
-  "options": ["A=0, B=0", "A=0, B=1", "A=1, B=0", "A=1, B=1"],
-  "correct": 3,
-  "explanation": "NAND là đảo của AND nên chỉ bằng 0 khi mọi đầu vào bằng 1."
+  "question": "Cổng NAND cho ngõ ra Y bằng bao nhiêu khi A = 1, B = 1?",
+  "options": ["Y = 0", "Y = 1", "Không xác định", "Trở kháng cao"],
+  "correct": 0,
+  "explanation": "NAND là đảo của AND nên khi A=1, B=1 thì Y = 0.",
+  "verify": {"kind": "gate", "gate": "NAND", "inputs": [1, 1]}
 }'></div>
 
 <!-- Đúng / Sai (tf) -->
@@ -80,14 +84,35 @@ Xem đầy đủ schema JSON và ví dụ cấu hình của 17 widget Điện t�
   "explanation": "Ở chốt RS-NAND, trạng thái giữ nguyên là (1,1) và trạng thái cấm là (0,0)."
 }'></div>
 
-<!-- Điền đáp án (fill) -->
+<!-- Điền đáp án (fill) kèm verify:radix -->
 <div data-widget="quiz" data-config='{
   "type": "fill",
   "question": "Chuyển số nhị phân 10110 sang mã Gray:",
   "answers": ["11101", "11101(Gray)"],
   "placeholder": "Nhập chuỗi 5 bit...",
-  "explanation": "Giữ MSB = 1, sau đó XOR từng cặp bit kề: 1, 1⊕0=1, 0⊕1=1, 1⊕1=0, 1⊕0=1."
+  "explanation": "Giữ MSB = 1, sau đó XOR từng cặp bit kề: 1, 1⊕0=1, 0⊕1=1, 1⊕1=0, 1⊕0=1.",
+  "verify": {"kind": "radix", "from": "bin", "to": "gray", "value": "10110"}
 }'></div>
+```
+
+### Quy ước kiểm chứng tự động (`quiz.verify` & `data-verify-expr`)
+
+- **`quiz.verify` (5 loại `kind` cho `merge.html`):**
+  - `gate`: `{"kind": "gate", "gate": "NAND", "inputs": [1, 1]}`
+  - `radix`: `{"kind": "radix", "from": "bin", "to": "hex", "value": "101101"}` (`bin|oct|dec|hex|gray|bcd|xs3`)
+  - `expr`: `{"kind": "expr", "expr": "A * !B + C", "inputs": {"A": 1, "B": 0, "C": 0}}`
+  - `kmap`: `{"kind": "kmap", "vars": 3, "minterms": [1, 3, 5, 7], "dontCares": [], "varNames": ["A", "B", "C"]}` (hỗ trợ cả `maxterms`)
+  - `ff`: `{"kind": "ff", "ff": "RS-NAND", "inputs": {"S": 0, "R": 1}, "q": 0}` (hỗ trợ đủ 5 loại: `RS-NOR`/`RS`, `RS-NAND`, `D`, `JK`, `T`)
+- **`data-verify-expr` trên bảng chân lý tĩnh:** gắn trực tiếp vào `<table class="truth-table" data-verify-expr="!(A * B)">` (hoặc trên `<section>`) để `merge.html` đối chiếu từng hàng nhị phân của bảng với biểu thức chuẩn:
+
+```html
+<table class="truth-table" data-verify-expr="!(A * B)">
+  <tr><th>A</th><th>B</th><th>Y</th></tr>
+  <tr><td>0</td><td>0</td><td>1</td></tr>
+  <tr><td>0</td><td>1</td><td>1</td></tr>
+  <tr><td>1</td><td>0</td><td>1</td></tr>
+  <tr><td>1</td><td>1</td><td>0</td></tr>
+</table>
 ```
 
 ### Widget `random-picker`
@@ -104,11 +129,22 @@ Sĩ số mặc định là `23` (giảng viên sửa trực tiếp trên ô nh�
 - Bên trong chuỗi JSON `data-config`, nhân đôi dấu gạch chéo ngược (`\\(`, `\\bar{A}`) để JSON hợp lệ sau khi parse.
 - Với biểu thức Boolean ngắn trong HTML thuần, dùng `<span class="over">A</span>` (lớp `.over` có `line-height: 1.35` giúp gạch phủ định không đè lên dòng trên).
 
-## 5. Nhúng hình ảnh & Logo học viện
+## 5. Nhúng hình ảnh, `.diagram-img`, `replaced-image` & Logo học viện
 
-- Đặt ảnh trích xuất từ `scripts/extract_source.py` bằng đường dẫn cục bộ tương đối (ví dụ `work/images/cau1.png`); `scripts/build.mjs` tự đọc và chuyển sang `data:image/...;base64,...` khi đóng gói.
+- Khi bài gốc `.pptx` có hình ảnh, giữ nguyên tên tệp ảnh (ví dụ `image1.png`) trong `<img src="image1.png" alt="...">` để Code Interpreter hoặc `merge.html` tự nhúng base64 khi xuất.
 - Không tự gõ tay chuỗi base64 trong tệp nội dung vì dễ cắt cụt hoặc sai mã hóa; không dùng URL `http://`/`https://` vì máy chiếu không có Internet.
-- Với ảnh sơ đồ nét đen nền trong suốt, thêm `background:#fff;padding:8px;border-radius:var(--radius);` để đọc rõ ở cả chế độ Tối và Sáng.
+- Với ảnh sơ đồ nét đen nền trong suốt, dùng lớp có sẵn **`.diagram-img`** trong `runtime/css/theme.css` (không viết mã màu hex trong inline `style="..."` để đạt Quy tắc #9 của `merge.html`):
+
+```html
+<img class="diagram-img" src="work/images/cau1.png" alt="Sơ đồ mạch hạn biên trên dùng diode và nguồn E">
+```
+
+- **Thay thế ảnh nguồn bằng widget (`<!-- replaced-image: ... -->`):** khi một hình tĩnh trong PPTX (đã liệt kê trong `outline.json`) được thay bằng widget tương tác (ví dụ `gate-simulator`, `truth-table`, `kmap`, `ff-simulator`), ghi chú thích HTML ngay trong `<section>` tương ứng để `merge.html` --outline outline.json --strict` ghi nhận đủ 100% ảnh nguồn:
+
+```html
+<!-- replaced-image: slide08_img01.png (thay bảng chân lý tĩnh bằng widget truth-table + gate-simulator NAND) -->
+```
+
 - Logo HVHQ (`.hvhq-logo`, cố định góc trên trái, cao 52px) đã có sẵn trong `templates/deck.html`; không lặp lại logo trong từng `<section>`.
 
 ## 6. Bảng CSS Token (không hardcode mã màu hex)
@@ -124,7 +160,7 @@ Dùng biến CSS từ `runtime/css/theme.css` để giao diện tự thích ứn
 | `--quiz-correct`, `--quiz-wrong` | Phản hồi đúng/sai trong quiz và bài tập |
 | `--border-color`, `--radius` | Viền thẻ/bảng và bo góc đồng nhất (`6px`) |
 
-Lớp bố cục sẵn có: `.slide-center`, `.justify-list`, `.columns`, `.column`, `.column-30`/`.column-40`/`.column-50`/`.column-60`/`.column-70`, `.subtitle`, `.hint`, `.alert`, `.fg-accent`, `.fg-accent2`, `.fg-red`, `.fg-green`, `.fg-muted`.
+Lớp bố cục & hình ảnh sẵn có: `.slide-center`, `.justify-list`, `.diagram-img`, `.columns`, `.column`, `.column-30`/`.column-40`/`.column-50`/`.column-60`/`.column-70`, `.subtitle`, `.hint`, `.alert`, `.fg-accent`, `.fg-accent2`, `.fg-red`, `.fg-green`, `.fg-muted`.
 
 ## 7. Ghi chú giảng viên & Trợ năng (Accessibility)
 
@@ -135,9 +171,9 @@ Lớp bố cục sẵn có: `.slide-center`, `.justify-list`, `.columns`, `.colu
 
 ---
 
-# Mẫu Slide Chuẩn (12 Slide Patterns v5)
+# Mẫu Slide Chuẩn (12 Slide Patterns v5.1)
 
-12 mẫu `<section>` sao chép trực tiếp vào khối `@@SLIDES@@`. Mọi widget tuân thủ cú pháp `data-widget` + `data-config` (`references/authoring-contract.md`) và bảng thuộc tính chi tiết tại `references/widget-catalog.md`.
+12 mẫu `<section>` sao chép trực tiếp vào khối `@@SLIDES@@`. Mọi widget tuân thủ cú pháp `data-widget` + `data-config` (`references/authoring-contract.md`), dùng biến CSS/`class="diagram-img"` (không hardcode mã màu hex trong inline `style="..."`) và tra cứu đầy đủ tại `references/widget-catalog.md`.
 
 ## 1. Bìa bài giảng (HVHQ Title Slide)
 
@@ -168,8 +204,8 @@ Lớp bố cục sẵn có: `.slide-center`, `.justify-list`, `.columns`, `.colu
 <section>
   <h2>KIỂM TRA BÀI CŨ — CÂU 1</h2>
   <div style="text-align:center;margin-bottom:0.4em;">
-    <img src="work/images/cau1.png" alt="Sơ đồ mạch hạn biên trên R-D"
-         style="max-height:190px;background:#fff;padding:8px;border-radius:var(--radius);">
+    <img class="diagram-img" src="work/images/cau1.png" alt="Sơ đồ mạch hạn biên trên R-D"
+         style="max-height:190px;">
   </div>
   <div data-widget="quiz" data-config='{
     "type": "mcq",
@@ -257,8 +293,8 @@ Lớp bố cục sẵn có: `.slide-center`, `.justify-list`, `.columns`, `.colu
   <h2>Cấu trúc mạch dồn kênh (MUX 4→1)</h2>
   <div class="columns" style="align-items:center;">
     <div class="column-50" style="text-align:center;">
-      <img src="work/images/mux41.png" alt="Sơ đồ khối bộ dồn kênh 4 sang 1"
-           style="max-height:360px;background:#fff;padding:8px;border-radius:var(--radius);">
+      <img class="diagram-img" src="work/images/mux41.png" alt="Sơ đồ khối bộ dồn kênh 4 sang 1"
+           style="max-height:360px;">
       <p class="hint">Hình: Ký hiệu và đường chọn S1, S0 của MUX 4→1</p>
     </div>
     <div class="column-50">
@@ -291,11 +327,11 @@ Lớp bố cục sẵn có: `.slide-center`, `.justify-list`, `.columns`, `.colu
 ## 10. Slide Bìa Karnaugh / Mạch tổ hợp / Hệ tuần tự
 
 ```html
-<!-- Mẫu A: Bìa Karnaugh tương tác -->
+<!-- Mẫu A: Bìa Karnaugh tương tác (indexing mặc định "gray", có thể đặt "binary" khi giảng dẫn nhập) -->
 <section>
   <h2>Rút gọn hàm 3 biến bằng bìa Karnaugh</h2>
-  <div data-widget="kmap" data-config='{"vars": 3, "minterms": [1, 3, 5, 7]}'></div>
-  <aside class="notes">Nhấn mạnh quy tắc khoanh nhóm 2^k ô lớn nhất có thể.</aside>
+  <div data-widget="kmap" data-config='{"vars": 3, "minterms": [1, 3, 5, 7], "indexing": "gray"}'></div>
+  <aside class="notes">Nhấn mạnh quy tắc khoanh nhóm 2^k ô lớn nhất có thể theo mã Gray.</aside>
 </section>
 
 <!-- Mẫu B: Mô phỏng Flip-Flop hoặc Bộ đếm -->
@@ -308,8 +344,10 @@ Lớp bố cục sẵn có: `.slide-center`, `.justify-list`, `.columns`, `.colu
 
 ## 11. Slide bài tập đơn (tối đa 1 bài tập/slide)
 
+Đặt duy nhất **1 widget bài tập** (`conversion-exercise`, `tt-exercise` hoặc `td-exercise`) trên mỗi `<section>` để tránh tụt màn hình khi tăng cỡ chữ lên 56px:
+
 ```html
-<!-- Ưu tiên dạng kéo-thả có sẵn chip đáp án -->
+<!-- Dạng kéo-thả có sẵn chip đáp án (chuyển đổi hệ đếm / mã Gray) -->
 <section>
   <h2>Bài tập: Chuyển Binary → Gray (Kéo – thả)</h2>
   <p class="hint">Kéo các bit 0/1 vào đúng vị trí mã Gray rồi bấm Kiểm tra</p>
@@ -317,12 +355,20 @@ Lớp bố cục sẵn có: `.slide-center`, `.justify-list`, `.columns`, `.colu
   <aside class="notes">Mỗi slide chỉ đặt 1 bài tập để không bị tụt màn hình khi tăng cỡ chữ.</aside>
 </section>
 
-<!-- Giữ nguyên dạng điền trực tiếp khi cần luyện tính toán -->
+<!-- Dạng điền trực tiếp khi cần luyện tính toán -->
 <section>
   <h2>Bài tập: Chuyển Nhị phân → Hex (Điền đáp án)</h2>
   <p class="hint">Nhóm 4 bit từ phải sang trái và điền chữ số thập lục phân</p>
   <div data-widget="conversion-exercise" data-config='{"type": "bin2hex", "value": "101111001010", "mode": "input"}'></div>
   <aside class="notes">Yêu cầu học viên đọc nhóm 4 bit trước khi điền kết quả.</aside>
+</section>
+
+<!-- Dạng hoàn thiện giản đồ xung (td-exercise) — tương tự dùng tt-exercise cho bảng trạng thái -->
+<section>
+  <h2>Bài tập: Hoàn thiện giản đồ xung cổng NAND</h2>
+  <p class="hint">Kéo thả (hoặc bấm chọn) mức 0/1 vào 4 mốc thời gian ngõ ra Y rồi bấm Kiểm tra</p>
+  <div data-widget="td-exercise" data-config='{"gate": "NAND"}'></div>
+  <aside class="notes">Cho học viên đối chiếu từng cặp xung A, B theo từng chu kỳ trước khi bấm Kiểm tra.</aside>
 </section>
 ```
 

@@ -26,8 +26,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 from typing import Any
+
+MAX_ZIP_ENTRIES = 5000
+MAX_ZIP_UNCOMPRESSED_BYTES = 200 * 1024 * 1024  # 200 MB
+MAX_GROUP_DEPTH = 16
+REL_EMBED_ATTR = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed"
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -85,7 +91,7 @@ def try_convert_vector_to_png(blob: bytes, ext: str) -> bytes | None:
             except Exception:
                 pass
 
-    magick = shutil.which("magick") or shutil.which("convert")
+    magick = shutil.which("magick") or (shutil.which("convert") if sys.platform != "win32" else None)
     if magick:
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / f"input.{ext}"
@@ -168,7 +174,26 @@ def optimize_and_save_image(
 
     try:
         with Image.open(io.BytesIO(blob)) as im:
-            # Take first frame if animated GIF/WebP
+            # Preserve multi-frame animated GIFs directly instead of freezing frame 0
+            is_gif = orig_ext == "gif" or (im.format or "").upper() == "GIF"
+            if is_gif and getattr(im, "is_animated", False) and getattr(im, "n_frames", 1) > 1:
+                orig_w, orig_h = im.size
+                n_frames = int(getattr(im, "n_frames", 1))
+                out_path = images_dir / f"{stem}.gif"
+                out_path.write_bytes(blob)
+                return {
+                    "filename": out_path.name,
+                    "rel_path": f"images/{out_path.name}",
+                    "content_type": "image/gif",
+                    "width": orig_w,
+                    "height": orig_h,
+                    "size_bytes": len(blob),
+                    "browser_compatible": True,
+                    "animated": True,
+                    "frames": n_frames,
+                }
+
+            # Take first frame if animated WebP/other format
             if getattr(im, "is_animated", False):
                 im.seek(0)
             im.load()
@@ -218,6 +243,8 @@ def optimize_and_save_image(
                 "size_bytes": out_path.stat().st_size,
                 "browser_compatible": True,
             }
+    except Image.DecompressionBombError:
+        raise
     except Exception as exc:
         # Fallback: save raw bytes without crashing extraction
         fallback_ext = orig_ext if orig_ext != "bin" else "bin"
@@ -256,9 +283,8 @@ def _extract_ole_preview_type(shape: Any, slide_part: Any) -> str | None:
     """Inspect embedded OLE object (e.g. MathType equation) preview content type."""
     try:
         blips = shape._element.xpath('.//*[local-name()="blip"]')
-        rel_attr = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed"
         for blip in blips:
-            rid = blip.get(rel_attr)
+            rid = blip.get(REL_EMBED_ATTR)
             if rid and rid in slide_part.rels:
                 return slide_part.related_part(rid).content_type
     except Exception:
@@ -266,8 +292,61 @@ def _extract_ole_preview_type(shape: Any, slide_part: Any) -> str | None:
     return None
 
 
+def _check_pptx_zip_safety(input_path: Path) -> None:
+    """Reject ZIP bombs (>5000 entries or >200 MB uncompressed) before opening PPTX."""
+    with zipfile.ZipFile(str(input_path), "r") as zf:
+        infos = zf.infolist()
+        if len(infos) > MAX_ZIP_ENTRIES:
+            raise ValueError(
+                f"PPTX archive exceeds safety limit: {len(infos)} entries > {MAX_ZIP_ENTRIES}"
+            )
+        total_uncompressed = sum(max(0, int(info.file_size)) for info in infos)
+        if total_uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
+            raise ValueError(
+                f"PPTX archive exceeds safety limit: {total_uncompressed} bytes > {MAX_ZIP_UNCOMPRESSED_BYTES}"
+            )
+
+
+def _extract_blips_from_nodes(
+    blips: list[Any],
+    slide_part: Any,
+    shape_key: Any,
+    seen_shape_blips: set[tuple[Any, str]],
+    seen_slide_rids: set[str],
+    skip_rids: set[str] | None = None,
+) -> list[tuple[str, bytes, str]]:
+    """Resolve embedded <a:blip r:embed="..."> image blobs with per-slide deduplication."""
+    results: list[tuple[str, bytes, str]] = []
+    for blip in blips:
+        try:
+            rid = blip.get(REL_EMBED_ATTR)
+            if not rid or rid not in slide_part.rels:
+                continue
+            if skip_rids is not None and rid in skip_rids:
+                continue
+            dedup_key = (shape_key, rid)
+            if dedup_key in seen_shape_blips:
+                continue
+            rel = slide_part.rels[rid]
+            if getattr(rel, "is_external", False):
+                continue
+            part = slide_part.related_part(rid)
+            blob = getattr(part, "blob", None)
+            ct = (getattr(part, "content_type", None) or "").lower().strip()
+            if not blob:
+                continue
+            if not (ct.startswith("image/") or ct in CONTENT_TYPE_EXT):
+                continue
+            seen_shape_blips.add(dedup_key)
+            seen_slide_rids.add(rid)
+            results.append((rid, blob, ct or "application/octet-stream"))
+        except Exception:
+            continue
+    return results
+
+
 def extract_pptx(input_path: Path, out_dir: Path, max_width: int = 1600, fmt: str = "auto") -> dict[str, Any]:
-    """Extract all content, tables, notes, and images (including inside GROUPs) from PPTX."""
+    """Extract all content, tables, notes, and images (including GROUPs & <a:blipFill>) from PPTX."""
     try:
         from pptx import Presentation  # type: ignore
         from pptx.enum.shapes import MSO_SHAPE_TYPE  # type: ignore
@@ -275,6 +354,8 @@ def extract_pptx(input_path: Path, out_dir: Path, max_width: int = 1600, fmt: st
         raise RuntimeError(
             "python-pptx is required to extract .pptx files. Install with: pip install python-pptx Pillow"
         ) from exc
+
+    _check_pptx_zip_safety(input_path)
 
     prs = Presentation(str(input_path))
     images_dir = out_dir / "images"
@@ -299,22 +380,65 @@ def extract_pptx(input_path: Path, out_dir: Path, max_width: int = 1600, fmt: st
         tables: list[dict[str, Any]] = []
         images: list[dict[str, Any]] = []
         ole_objects: list[dict[str, Any]] = []
+        seen_shape_blips: set[tuple[Any, str]] = set()
+        seen_slide_rids: set[str] = set()
+        ole_rids: set[str] = set()
         img_counter = 0
 
-        def walk_shapes(shapes: Any, in_group: bool = False) -> None:
-            nonlocal img_counter, total_images, total_browser_images, total_tables, total_ole
+        def record_image(blob: bytes, content_type: str, shape_name: str, in_group: bool, source: str = "picture") -> None:
+            nonlocal img_counter, total_images, total_browser_images
+            img_counter += 1
+            saved = optimize_and_save_image(
+                blob=blob,
+                content_type=content_type,
+                images_dir=images_dir,
+                slide_idx=slide_idx,
+                img_idx=img_counter,
+                max_width=max_width,
+                fmt=fmt,
+            )
+            saved["shape_name"] = shape_name
+            saved["in_group"] = in_group
+            if source != "picture":
+                saved["extraction_source"] = source
+            images.append(saved)
+            total_images += 1
+            if saved.get("browser_compatible"):
+                total_browser_images += 1
+
+        def walk_shapes(shapes: Any, in_group: bool = False, depth: int = 0) -> None:
+            nonlocal total_tables, total_ole
 
             for shape in shapes:
                 stype = shape.shape_type
+                shape_key = getattr(shape, "shape_id", id(shape))
 
-                # 1. Recurse into GROUP shapes (0 missed nested shapes/images!)
+                # 1. Recurse into GROUP shapes (capped at MAX_GROUP_DEPTH <= 16)
                 if stype == MSO_SHAPE_TYPE.GROUP:
-                    walk_shapes(shape.shapes, in_group=True)
+                    # Extract any blipFill directly on the group properties itself
+                    try:
+                        grp_blips = shape._element.xpath('./*[local-name()="grpSpPr"]//*[local-name()="blip"]')
+                    except Exception:
+                        grp_blips = []
+                    for _rid, blob, ct in _extract_blips_from_nodes(
+                        grp_blips, slide.part, shape_key, seen_shape_blips, seen_slide_rids
+                    ):
+                        record_image(blob, ct, shape.name, in_group, source="blipFill")
+                    if depth < MAX_GROUP_DEPTH:
+                        walk_shapes(shape.shapes, in_group=True, depth=depth + 1)
                     continue
 
                 # 2. Embedded OLE objects (e.g., MathType equations)
                 if stype == MSO_SHAPE_TYPE.EMBEDDED_OLE_OBJECT:
                     preview_ct = _extract_ole_preview_type(shape, slide.part)
+                    try:
+                        for b in shape._element.xpath('.//*[local-name()="blip"]'):
+                            rid = b.get(REL_EMBED_ATTR)
+                            if rid:
+                                ole_rids.add(rid)
+                                seen_shape_blips.add((shape_key, rid))
+                    except Exception:
+                        pass
                     ole_objects.append({
                         "shape_name": shape.name,
                         "in_group": in_group,
@@ -323,26 +447,35 @@ def extract_pptx(input_path: Path, out_dir: Path, max_width: int = 1600, fmt: st
                     total_ole += 1
                     continue
 
-                # 3. Images (Picture shapes & Picture Placeholders)
+                # 3. Images: Picture shapes, Picture Placeholders, AND <a:blipFill> on ANY shape
+                is_pure_picture = stype == MSO_SHAPE_TYPE.PICTURE
+                extracted_via_picture = False
                 img_data = _extract_shape_image(shape)
                 if img_data is not None:
                     blob, content_type = img_data
-                    img_counter += 1
-                    saved = optimize_and_save_image(
-                        blob=blob,
-                        content_type=content_type,
-                        images_dir=images_dir,
-                        slide_idx=slide_idx,
-                        img_idx=img_counter,
-                        max_width=max_width,
-                        fmt=fmt,
-                    )
-                    saved["shape_name"] = shape.name
-                    saved["in_group"] = in_group
-                    images.append(saved)
-                    total_images += 1
-                    if saved.get("browser_compatible"):
-                        total_browser_images += 1
+                    try:
+                        pic_blips = shape._element.xpath('.//*[local-name()="blip"]')
+                        for b in pic_blips:
+                            rid = b.get(REL_EMBED_ATTR)
+                            if rid:
+                                seen_shape_blips.add((shape_key, rid))
+                                seen_slide_rids.add(rid)
+                    except Exception:
+                        pass
+                    record_image(blob, content_type, shape.name, in_group, source="picture")
+                    extracted_via_picture = True
+
+                # Walk <a:blip> inside shape XML (recovers <a:blipFill> on AutoShapes/placeholders/etc.)
+                try:
+                    shape_blips = shape._element.xpath('.//*[local-name()="blip"]')
+                except Exception:
+                    shape_blips = []
+                for _rid, blob, ct in _extract_blips_from_nodes(
+                    shape_blips, slide.part, shape_key, seen_shape_blips, seen_slide_rids
+                ):
+                    record_image(blob, ct, shape.name, in_group, source="blipFill")
+
+                if is_pure_picture and extracted_via_picture:
                     continue
 
                 # 4. Tables as 2D arrays
@@ -383,7 +516,27 @@ def extract_pptx(input_path: Path, out_dir: Path, max_width: int = 1600, fmt: st
                             "bullets": bullets,
                         })
 
-        walk_shapes(slide.shapes, in_group=False)
+        walk_shapes(slide.shapes, in_group=False, depth=0)
+
+        # Also recover slide background / non-shape blipFills missed by slide.shapes
+        try:
+            bg_blips = slide._element.xpath('.//*[local-name()="bg"]//*[local-name()="blip"]')
+        except Exception:
+            bg_blips = []
+        for _rid, blob, ct in _extract_blips_from_nodes(
+            bg_blips, slide.part, "slide-bg", seen_shape_blips, seen_slide_rids, skip_rids=ole_rids
+        ):
+            record_image(blob, ct, "slide-background", False, source="slide-bg")
+
+        try:
+            all_slide_blips = slide._element.xpath('.//*[local-name()="blip"]')
+        except Exception:
+            all_slide_blips = []
+        skip_already = seen_slide_rids | ole_rids
+        for _rid, blob, ct in _extract_blips_from_nodes(
+            all_slide_blips, slide.part, "slide-xml", seen_shape_blips, seen_slide_rids, skip_rids=skip_already
+        ):
+            record_image(blob, ct, "slide-blip", False, source="blipFill")
 
         # Fallback title from first text block if slide.shapes.title was empty
         if not slide_title:
@@ -521,37 +674,49 @@ def extract_pdf(input_path: Path, out_dir: Path, max_width: int = 1600, fmt: str
         check=True,
         capture_output=True,
         text=True,
+        timeout=30,
     )
     pages = proc.stdout.split("\f")
     if pages and not pages[-1].strip():
         pages = pages[:-1]
 
+    images_by_page: dict[int, list[dict[str, Any]]] = {}
     extracted_images_all: list[dict[str, Any]] = []
     if pdfimages_bin:
         with tempfile.TemporaryDirectory() as tmp:
             prefix = Path(tmp) / "img"
             subprocess.run(
-                [pdfimages_bin, "-png", str(input_path), str(prefix)],
+                [pdfimages_bin, "-p", "-png", str(input_path), str(prefix)],
                 check=False,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
+                timeout=30,
             )
-            for idx, img_file in enumerate(sorted(Path(tmp).glob("img-*")), 1):
+            per_page_counter: dict[int, int] = {}
+            for img_file in sorted(Path(tmp).glob("img-*")):
+                # pdfimages -p emits img-PPP-NNN.png (1-based page number PPP)
+                pm = re.match(r"^img-(\d+)-(\d+)\.", img_file.name)
+                page_num = max(1, int(pm.group(1))) if pm else 1
+                per_page_counter[page_num] = per_page_counter.get(page_num, 0) + 1
+                img_idx = per_page_counter[page_num]
                 saved = optimize_and_save_image(
                     blob=img_file.read_bytes(),
                     content_type="image/png",
                     images_dir=images_dir,
-                    slide_idx=1,
-                    img_idx=idx,
+                    slide_idx=page_num,
+                    img_idx=img_idx,
                     max_width=max_width,
                     fmt=fmt,
                 )
                 saved["shape_name"] = img_file.name
                 saved["in_group"] = False
+                images_by_page.setdefault(page_num, []).append(saved)
                 extracted_images_all.append(saved)
 
+    num_pages = max(len(pages), max(images_by_page.keys(), default=0))
     slides_out = []
-    for page_idx, page_text in enumerate(pages, 1):
+    for page_idx in range(1, num_pages + 1):
+        page_text = pages[page_idx - 1] if page_idx - 1 < len(pages) else ""
         lines = [ln.strip() for ln in page_text.splitlines() if ln.strip()]
         title = lines[0] if lines else f"Trang {page_idx}"
         bullets = [{"text": ln, "level": 0, "bold": i == 0, "italic": False} for i, ln in enumerate(lines)]
@@ -560,7 +725,7 @@ def extract_pdf(input_path: Path, out_dir: Path, max_width: int = 1600, fmt: str
             "title": title,
             "text_blocks": [{"shape_name": f"page-{page_idx}", "is_title": False, "bullets": bullets}] if bullets else [],
             "tables": [],
-            "images": extracted_images_all if page_idx == 1 else [],
+            "images": images_by_page.get(page_idx, []),
             "ole_objects": [],
             "notes": "",
         })
@@ -687,9 +852,41 @@ def extract_markdown(input_path: Path, out_dir: Path, max_width: int = 1600, fmt
                 continue
 
             # Image references
+            base_dir = input_path.parent.resolve()
             for m in img_re.finditer(line):
-                alt_text, src = m.group(1).strip(), m.group(2).strip()
-                local_img = (input_path.parent / src).resolve()
+                alt_text = m.group(1).strip()
+                raw_src = m.group(2)
+                src = raw_src.strip().split()[0].strip("<>").replace("\\", "/") if raw_src.strip() else ""
+                if not src:
+                    continue
+                if re.match(r"^(?:https?:|data:|//)", src, re.IGNORECASE):
+                    images.append({
+                        "filename": Path(src).name,
+                        "rel_path": src,
+                        "alt": alt_text,
+                        "shape_name": src,
+                        "in_group": False,
+                        "browser_compatible": False,
+                        "warning": "External or data URI image skipped by offline extractor.",
+                    })
+                    total_images += 1
+                    continue
+
+                local_img = (base_dir / src).resolve()
+                if not local_img.is_relative_to(base_dir):
+                    images.append({
+                        "filename": Path(src).name,
+                        "rel_path": src,
+                        "alt": alt_text,
+                        "shape_name": src,
+                        "in_group": False,
+                        "browser_compatible": False,
+                        "blocked": True,
+                        "warning": f"Blocked path traversal outside markdown directory: {src}",
+                    })
+                    total_images += 1
+                    continue
+
                 if local_img.exists() and local_img.is_file():
                     img_counter += 1
                     ext = local_img.suffix.lower().lstrip(".")
@@ -717,7 +914,7 @@ def extract_markdown(input_path: Path, out_dir: Path, max_width: int = 1600, fmt
                         "alt": alt_text,
                         "shape_name": src,
                         "in_group": False,
-                        "browser_compatible": True,
+                        "browser_compatible": False,
                         "warning": "Referenced image file not found on disk next to markdown file.",
                     })
                     total_images += 1

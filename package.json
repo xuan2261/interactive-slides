@@ -1,6 +1,6 @@
 {
   "name": "interactive-slides",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "private": true,
   "type": "module",
   "description": "Offline-first interactive Reveal.js v5 slide authoring, validation, logic verification, QA, and GPTs/Gems export toolkit.",
@@ -13,6 +13,6 @@
     "check-logic": "node scripts/check_logic.mjs",
     "export": "node scripts/export_bundles.mjs",
     "catalog": "node scripts/build.mjs --generate-catalog",
-    "test": "node --test scripts/tests/*.mjs && python3 -m unittest discover -s scripts/tests"
+    "test": "node --test scripts/tests/test_*.mjs && node scripts/run_py.mjs -m unittest discover -s scripts/tests"
   }
 }

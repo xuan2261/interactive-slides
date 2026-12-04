@@ -1,4 +1,4 @@
-# EduWidgets Catalog (v5 — Auto-Generated)
+# EduWidgets Catalog (v5.1 — Auto-Generated)
 
 > Nguồn chân lý duy nhất sinh tự động bởi `node scripts/build.mjs --generate-catalog`. Không sửa tay.
 
@@ -17,7 +17,7 @@
 |---|---|---|---|
 | `quiz` | `core` | Quiz Engine (MCQ / Đúng-Sai / Điền khuyết) | Câu hỏi tương tác có kiểm tra ngay, giải thích chi tiết và nút làm lại. |
 | `random-picker` | `core` | Quay số chọn học viên | Chọn ngẫu nhiên học viên kiểm tra bài cũ, không lặp lại số đã quay (mặc định sĩ số 23, chỉnh sửa được). |
-| `boolean-demo` | `dtso` | Thẻ định luật Đại số Boolean | Hiển thị các định luật đại số Boolean (Giao hoán, Kết hợp, Phân bố, Hấp thụ, Nuốt, De Morgan), click để lật vế phải. |
+| `boolean-demo` | `dtso` | Thẻ định luật Đại số Boolean | Hiển thị các định luật đại số Boolean (Giao hoán, Kết hợp, Phân bố, Hấp thụ, Nuốt, Giản ước, De Morgan), click để lật vế phải. |
 | `boolean-steps` | `dtso` | Rút gọn biểu thức Boolean từng bước | Trình bày các bước biến đổi đại số kèm nhãn định luật áp dụng (có sẵn ví dụ 1–3 hoặc tự truyền steps). |
 | `circuit-builder` | `dtso` | Trình dựng mạch từ biểu thức Boolean | Tự động phân tích biểu thức Boolean thành sơ đồ cổng logic SVG tương tác, hỗ trợ dấu đảo nhóm !(A*B). |
 | `code-converter` | `dtso` | Chuyển đổi mã (BCD / XS3 / Gray) + LED 7 đoạn | Hiển thị đồng thời mã nhị phân, BCD 8421, Excess-3, Gray và LED 7 đoạn nhiều chữ số. |
@@ -34,6 +34,30 @@
 | `timing-diagram` | `dtso` | Giản đồ xung cổng logic | Hiển thị giản đồ thời gian chạy từng bước (mặc định 900ms/bước), bắt đầu ở trạng thái Đặt lại. |
 | `truth-table` | `dtso` | Bảng trạng thái cổng logic | Bảng chân trị đồng bộ với gate-simulator, mặc định ẩn sau nút bật/tắt để hỗ trợ giảng dạy. |
 | `tt-exercise` | `dtso` | Bài tập bảng trạng thái cổng logic | Kéo thả thẻ 0/1 hoàn thành cột ngõ ra Y của bảng chân trị cổng logic. |
+
+## Schema thuộc tính (`data-config`)
+
+| ID (`data-widget`) | Thuộc tính (`meta.schema`) |
+|---|---|
+| `quiz` | `type`: "mcq"\|"tf"\|"fill" = "mcq" — Loại câu hỏi: trắc nghiệm (mcq), đúng/sai (tf), hoặc điền khuyết (fill).; `question`*: string — Nội dung câu hỏi (hỗ trợ HTML an toàn như <span class="over">, <sub>, <sup> và công thức KaTeX).; `options`: array — Danh sách phương án cho mcq/tf (tf mặc định ["Đúng", "Sai"]).; `correct`*: number\|boolean\|string — Chỉ số đáp án đúng (0-based cho mcq/tf), boolean cho tf (true=0, false=1), hoặc đáp án chuỗi cho fill.; `answers`: array — Danh sách các chuỗi đáp án được chấp nhận cho loại fill (không phân biệt hoa/thường và khoảng trắng thừa).; `placeholder`: string = "Nhập đáp án..." — Văn bản gợi ý trong ô nhập liệu cho loại fill.; `explanation`: string = "" — Giải thích chi tiết hiển thị sau khi trả lời hoặc khi giáo viên nhấn phím R.; `verify`: object — Metadata tuỳ chọn cho check_logic.mjs tự kiểm chứng đáp án (kind: "gate"\|"radix"\|"expr"\|"kmap"). |
+| `random-picker` | `max`: number = 23 — Sĩ số tối đa của lớp (quay số ngẫu nhiên không lặp từ 1 đến max). |
+| `boolean-demo` | `law`: "all"\|"commutative"\|"associative"\|"distributive"\|"absorption"\|"domination"\|"simplification"\|"demorgan" = "all" — Nhóm định luật Boolean cần hiển thị (hoặc "all" để hiện tất cả) |
+| `boolean-steps` | `example`: "1"\|"2"\|"3" = "1" — Mã ví dụ rút gọn có sẵn (1, 2 hoặc 3); `title`: string — Tiêu đề biểu thức tùy chỉnh (hỗ trợ <span class="over">); `steps`: array — Danh sách bước rút gọn tùy chỉnh { expr, law } |
+| `circuit-builder` | `expr`: string = "AB" — Biểu thức Boolean (hỗ trợ !, ~, ', *, +, ^, (), hằng 0/1); `inputs`: array — Danh sách tên biến đầu vào tùy chọn (tự trích xuất thêm từ AST) |
+| `code-converter` | `max`: integer = 99 — Giá trị thập phân tối đa (quyết định số LED 7 đoạn); `initial`: integer = 0 — Giá trị thập phân khởi tạo ban đầu |
+| `combined-circuit` | — (không cần tham số) |
+| `conversion-exercise` | `type`: "bin2oct"\|"bin2hex"\|"oct2bin"\|"hex2bin"\|"bin2gray"\|"gray2bin" = "bin2oct" — Chiều chuyển đổi hệ đếm / mã Gray; `value`*: string — Giá trị nguồn hợp lệ theo hệ đếm (khoảng trắng và dấu _ được tự động loại bỏ); `mode`: "input"\|"drag" = "input" — Chế độ tự điền (input) hoặc kéo-thả thẻ (drag) |
+| `counter-simulator` | `bits`: 2\|3\|4 = 3 — Số bit của bộ đếm (tự suy ra từ modulus nếu bỏ qua); `modulus`: integer — Hệ số đếm Mod-N; `direction`: "up"\|"down" = "up" — Chiều đếm (tự suy ra down nếu start > end); `start`: integer — Giá trị bắt đầu chu trình; `end`: integer — Giá trị kết thúc chu trình; `initial`: integer — Giá trị khởi tạo ban đầu; `title`: string — Tiêu đề hiển thị tùy chỉnh; `speedMs`: number = 650 — Chu kỳ tự chạy (ms) |
+| `ff-simulator` | `type`: "RS-NOR"\|"RS-NAND"\|"D"\|"JK"\|"T" = "JK" — Loại Flip-Flop; `initialQ`: 0\|1 = 0 — Trạng thái ban đầu Q (0 hoặc 1); `title`: string — Tiêu đề hiển thị tùy chỉnh |
+| `gate-conversion` | `from`: "NAND"\|"NOR" = "NAND" — Cổng vạn năng dùng để xây dựng NOT, AND, OR |
+| `gate-simulator` | `gate`: "NOT"\|"AND"\|"NAND"\|"OR"\|"NOR"\|"XOR"\|"XNOR" = "AND" — Loại cổng logic; `inputs`: integer — Số ngõ vào (1 với NOT; 2–4 với cổng khác) |
+| `ic-pinout` | `ic`: "7400"\|"7402"\|"7404"\|"7408"\|"7432"\|"7486" = "7400" — Mã IC số họ 74xx cần hiển thị sơ đồ chân |
+| `kmap` | `vars`: 2\|3\|4 = 4 — Số biến (2, 3 hoặc 4); `mode`: "sop"\|"pos" = "sop" — Chế độ rút gọn SOP (tuyển) hoặc POS (hội); `minterms`: array\|string — Danh sách chỉ số minterm (giá trị 1); `maxterms`: array\|string — Danh sách chỉ số maxterm (giá trị 0); `dontCares`: array\|string — Danh sách chỉ số tùy định don't-care (ô x); `varNames`: array — Tên các biến hiển thị (mặc định A, B, C, D); `indexing`: "gray"\|"binary" = "gray" — Thứ tự chỉ số hàng/cột: gray (00,01,11,10) hoặc binary (00,01,10,11); `autoSolve`: boolean = false — Tự động giải ngay cả khi chưa truyền minterms/maxterms; `expected`: string — Biểu thức Boolean kỳ vọng để công cụ kiểm định đối chiếu |
+| `number-converter` | `max`: integer = 255 — Giá trị thập phân tối đa cho phép nhập; `initial`: integer = 0 — Giá trị thập phân khởi tạo ban đầu |
+| `td-exercise` | `gate`: "NOT"\|"AND"\|"NAND"\|"OR"\|"NOR"\|"XOR"\|"XNOR" = "AND" — Loại cổng logic cần vẽ dạng sóng ngõ ra |
+| `timing-diagram` | `gate`: "NOT"\|"AND"\|"NAND"\|"OR"\|"NOR"\|"XOR"\|"XNOR" = "AND" — Loại cổng logic; `speedMs`: number = 900 — Thời gian mỗi bước (ms); `patternA`: array — Chuỗi bit ngõ vào A; `patternB`: array — Chuỗi bit ngõ vào B (bỏ qua với cổng NOT) |
+| `truth-table` | `gate`: "NOT"\|"AND"\|"NAND"\|"OR"\|"NOR"\|"XOR"\|"XNOR" = "AND" — Loại cổng logic; `inputs`: integer — Số ngõ vào (1 với NOT; 2–4 với cổng khác); `hidden`: boolean = true — Ẩn bảng ban đầu sau nút bật/tắt (đặt false để hiện sẵn) |
+| `tt-exercise` | `gate`: "NOT"\|"AND"\|"NAND"\|"OR"\|"NOR"\|"XOR"\|"XNOR" = "AND" — Loại cổng logic cần điền bảng chân trị |
 
 ## Ví dụ cấu hình JSON (`data-config`)
 

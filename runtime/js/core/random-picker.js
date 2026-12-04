@@ -104,11 +104,28 @@
 
       timer = setInterval(function () {
         step++;
+        var curMax = getMax();
         if (step < steps) {
-          display.textContent = String(Math.floor(Math.random() * max) + 1);
+          display.textContent = String(Math.floor(Math.random() * curMax) + 1);
         } else {
           clearInterval(timer);
           timer = null;
+          if (finalNum > curMax || pickedSet.has(finalNum)) {
+            var curAvailable = [];
+            for (var k = 1; k <= curMax; k++) {
+              if (!pickedSet.has(k)) curAvailable.push(k);
+            }
+            if (curAvailable.length === 0) {
+              display.textContent = '✓ Hết!';
+              display.classList.remove('rp-spinning');
+              display.classList.add('rp-done');
+              histEl.textContent = 'Đã quay hết ' + curMax + ' học viên — bấm Đặt lại để quay vòng mới.';
+              spinning = false;
+              spinBtn.disabled = false;
+              return;
+            }
+            finalNum = curAvailable[Math.floor(Math.random() * curAvailable.length)];
+          }
           display.textContent = String(finalNum);
           display.classList.remove('rp-spinning');
           display.classList.add('rp-done');
@@ -138,8 +155,20 @@
     input.addEventListener('change', function () {
       maxVal = getMax();
       input.value = String(maxVal);
-      // Prune numbers outside new range
+      // Cancel any active spin so an out-of-range result is never committed
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (spinning) {
+        spinning = false;
+        spinBtn.disabled = false;
+        display.classList.remove('rp-spinning', 'rp-done');
+        display.textContent = '?';
+      }
+      // Prune numbers outside new range from both pickedSet and historyDisplay
       pickedSet.forEach(function (v) { if (v > maxVal) pickedSet.delete(v); });
+      historyDisplay = historyDisplay.filter(function (n) { return n <= maxVal; });
       updateHistory();
     });
   }
@@ -155,6 +184,15 @@
         group: 'core',
         title: 'Quay số chọn học viên',
         description: 'Chọn ngẫu nhiên học viên kiểm tra bài cũ, không lặp lại số đã quay (mặc định sĩ số 23, chỉnh sửa được).',
+        schema: {
+          max: {
+            type: 'number',
+            default: 23,
+            min: 1,
+            max: 999,
+            description: 'Sĩ số tối đa của lớp (quay số ngẫu nhiên không lặp từ 1 đến max).'
+          }
+        },
         configExample: { max: 23 }
       }
     });

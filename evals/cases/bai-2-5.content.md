@@ -25,12 +25,9 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
   max-width: 100%;
   height: auto;
 }
-.reveal .diagram-img {
-  background: #ffffff;
-  padding: 8px;
-  border-radius: var(--radius);
+.reveal img.diagram-img {
   border: 1px solid var(--border-color);
-  display: inline-block;
+  box-sizing: border-box;
 }
 .reveal .card {
   background: var(--bg-card);
@@ -96,7 +93,8 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
   overflow-x: auto;
   overflow-y: hidden;
   max-width: 100%;
-  margin: 0.25em 0;
+  margin: 0.2em 0;
+  padding: 0.22em 0;
 }
 .reveal .seq-sim,
 .reveal .km-wrapper {
@@ -155,7 +153,7 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
 <section>
   <h2>KIỂM TRA BÀI CŨ — CÂU 2</h2>
   <div style="text-align:center;margin-bottom:0.35em;">
-    <img class="diagram-img" src="/tmp/eval-2-5/images/slide-03-img-01.png" alt="Giản đồ dạng sóng ngõ vào X1, X2 và ngõ ra Y của phần tử logic" style="max-height:140px;">
+    <img class="diagram-img" src="assets/bai-2-5/slide-03-img-01.png" alt="Giản đồ dạng sóng ngõ vào X1, X2 và ngõ ra Y của phần tử logic" style="max-height:140px;">
   </div>
   <div data-widget="quiz" data-config='{
     "type": "mcq",
@@ -197,7 +195,7 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
 <section>
   <h2>KIỂM TRA BÀI CŨ — CÂU 4</h2>
   <div style="text-align:center;margin-bottom:0.35em;">
-    <img class="diagram-img" src="/tmp/eval-2-5/images/slide-05-img-01.png" alt="Mạch tổ hợp gồm hai cổng NOR mắc nối tiếp, cổng thứ hai nối chung hai đầu vào" style="max-height:130px;">
+    <img class="diagram-img" src="assets/bai-2-5/slide-05-img-01.png" alt="Mạch tổ hợp gồm hai cổng NOR mắc nối tiếp, cổng thứ hai nối chung hai đầu vào" style="max-height:130px;">
   </div>
   <div data-widget="quiz" data-config='{
     "type": "mcq",
@@ -318,15 +316,24 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
       </div>
       <ul style="font-size:0.86em;">
         <li class="fragment fade-up"><strong>Theo cách làm việc:</strong> Bộ đếm <em>đồng bộ</em> (CLK chung) &amp; <em>không đồng bộ</em> (nối tiếp).</li>
-        <li class="fragment fade-up"><strong>Theo hệ số đếm \(K_đ\):</strong> Đủ (\(K_đ = 2^n\): 2, 4, 8, 16…) &amp; thiếu (\(K_đ \neq 2^n\): 5, 6, 10…).</li>
+        <li class="fragment fade-up"><strong>Theo hệ số đếm \(K_đ\):</strong> Đủ (\(K_đ = 2^n\): 2, 4, 8, 16…) &amp; thiếu (\(K_đ\) ≠ \(2^n\): 5, 6, 10…).</li>
         <li class="fragment fade-up"><strong>Theo hướng đếm:</strong> Đếm <em>thuận</em> (tiến), đếm <em>nghịch</em> (lùi) và <em>thuận – nghịch</em>.</li>
       </ul>
     </div>
     <div class="column-50 fragment fade-up" style="text-align:center;">
-      <img class="diagram-img" src="/tmp/eval-2-5/images/slide-20-img-01.png" alt="Sơ đồ vòng trạng thái bộ đếm thập phân BCD từ 0000 đến 1001 lặp lại tuần hoàn" style="max-height:270px;">
-      <p class="hint">Minh họa chu trình tuần hoàn của bộ đếm thập phân BCD (\(K_đ = 10\), 4 bit \(Q_4Q_3Q_2Q_1\)).</p>
+      <img class="diagram-img" src="assets/bai-2-5/slide-20-img-01.gif" alt="Sơ đồ động vòng trạng thái bộ đếm thập phân BCD từ 0000 đến 1001 lặp lại tuần hoàn" style="max-height:270px;">
+      <p class="hint">Minh họa động chu trình tuần hoàn của bộ đếm thập phân BCD (\(K_đ = 10\), 4 bit \(Q_4Q_3Q_2Q_1\)).</p>
     </div>
   </div>
+  <!-- replaced-image: slide-21-img-01.png (thay bằng KaTeX X_đ/1 và widget counter-simulator) -->
+  <!-- replaced-image: slide-21-img-02.png (thay bằng KaTeX X_đ/0 nhánh 1 và widget counter-simulator) -->
+  <!-- replaced-image: slide-21-img-03.png (thay bằng KaTeX X_đ/0 nhánh 2 và widget counter-simulator) -->
+  <!-- replaced-image: slide-21-img-04.png (thay bằng KaTeX X_đ/0 nhánh 3 và widget counter-simulator) -->
+  <!-- replaced-image: slide-22-img-01.png (thay bằng KaTeX xung đếm X_đ trên slide 22 gốc) -->
+  <!-- replaced-image: slide-22-img-02.png (ảnh trùng lặp slide-21-img-01.png nhãn X_đ/1) -->
+  <!-- replaced-image: slide-22-img-03.png (ảnh trùng lặp slide-21-img-02.png nhãn X_đ/0 nhánh 1) -->
+  <!-- replaced-image: slide-22-img-04.png (ảnh trùng lặp slide-21-img-03.png nhãn X_đ/0 nhánh 2) -->
+  <!-- replaced-image: slide-22-img-05.png (ảnh trùng lặp slide-21-img-04.png nhãn X_đ/0 nhánh 3) -->
   <aside class="notes">Lưu ý học viên phân biệt thuật ngữ: "Bộ đếm" (Counter) khác với "Hệ đếm" (Number System như hệ 2, 8, 10, 16). Nhấn mạnh công thức liên hệ giữa số Flip-Flop n và hệ số đếm: 2^(n-1) &lt; K_đ &le; 2^n.</aside>
 </section>
 
@@ -343,15 +350,15 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
       </ul>
     </div>
     <div class="column-40 fragment fade-up" style="text-align:center;">
-      <img class="diagram-img" src="/tmp/eval-2-5/images/slide-11-img-05.png" alt="Ký hiệu khối phần tử Flip-Flop tổng quát với các chân Pr, CL, CK, Q và Q đảo" style="max-height:190px;">
+      <img class="diagram-img" src="assets/bai-2-5/slide-11-img-05.png" alt="Ký hiệu khối phần tử Flip-Flop tổng quát với các chân Pr, CL, CK, Q và Q đảo" style="max-height:190px;">
       <p class="hint">Ký hiệu khối FF tổng quát (CK sườn dương, CL tích cực mức thấp).</p>
     </div>
   </div>
   <div class="trigger-grid fragment fade-up">
-    <div class="trigger-item"><img class="diagram-img" src="/tmp/eval-2-5/images/slide-11-img-01.png" alt="Ký hiệu xung nhịp tích cực sườn dương" style="max-height:32px;"></div>
-    <div class="trigger-item"><img class="diagram-img" src="/tmp/eval-2-5/images/slide-11-img-02.png" alt="Ký hiệu xung nhịp tích cực sườn âm" style="max-height:32px;"></div>
-    <div class="trigger-item"><img class="diagram-img" src="/tmp/eval-2-5/images/slide-11-img-03.png" alt="Ký hiệu chân tích cực mức cao" style="max-height:32px;"></div>
-    <div class="trigger-item"><img class="diagram-img" src="/tmp/eval-2-5/images/slide-11-img-04.png" alt="Ký hiệu chân tích cực mức thấp" style="max-height:32px;"></div>
+    <div class="trigger-item"><img class="diagram-img" src="assets/bai-2-5/slide-11-img-01.png" alt="Ký hiệu xung nhịp tích cực sườn dương" style="max-height:32px;margin:0 auto;"></div>
+    <div class="trigger-item"><img class="diagram-img" src="assets/bai-2-5/slide-11-img-02.png" alt="Ký hiệu xung nhịp tích cực sườn âm" style="max-height:32px;margin:0 auto;"></div>
+    <div class="trigger-item"><img class="diagram-img" src="assets/bai-2-5/slide-11-img-03.png" alt="Ký hiệu chân tích cực mức cao" style="max-height:32px;margin:0 auto;"></div>
+    <div class="trigger-item"><img class="diagram-img" src="assets/bai-2-5/slide-11-img-04.png" alt="Ký hiệu chân tích cực mức thấp" style="max-height:32px;margin:0 auto;"></div>
   </div>
   <aside class="notes">Phân biệt rõ ký hiệu có tam giác (nhạy sườn — Flip-Flop) với không có tam giác (nhạy mức — Latch), và chấm tròn đảo (tích cực mức thấp / sườn âm). Tránh viết sai chính tả "Togger" → viết chuẩn "Toggle".</aside>
 </section>
@@ -376,7 +383,7 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
         </table>
       </div>
       <div style="text-align:center;margin-top:0.2em;">
-        <img class="diagram-img" src="/tmp/eval-2-5/images/slide-13-img-01.png" alt="Đồ thị trạng thái hai nút Q=0 và Q=1 của Flip-Flop RS" style="max-height:78px;">
+        <img class="diagram-img" src="assets/bai-2-5/slide-13-img-01.png" alt="Đồ thị trạng thái hai nút Q=0 và Q=1 của Flip-Flop RS" style="max-height:78px;">
       </div>
     </div>
     <div class="column-60">
@@ -484,7 +491,7 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
         $$Q_{n+1} = T \oplus Q_n = T\bar{Q}_n + \bar{T}Q_n$$
       </div>
       <div style="display:flex;gap:0.5em;align-items:center;margin:0.25em 0;">
-        <img class="diagram-img" src="/tmp/eval-2-5/images/slide-16-img-01.png" alt="Ký hiệu sơ đồ chân Flip-Flop T với chân T, CLK, S, R, Q và Q đảo" style="max-height:110px;">
+        <img class="diagram-img" src="assets/bai-2-5/slide-16-img-01.png" alt="Ký hiệu sơ đồ chân Flip-Flop T với chân T, CLK, S, R, Q và Q đảo" style="max-height:110px;margin:0;">
         <div style="font-size:0.76em;">
           <p><strong>T = 0:</strong> \(Q_{n+1} = Q_n\) (Giữ)</p>
           <p><strong>T = 1:</strong> \(Q_{n+1} = \bar{Q}_n\) (Đảo)</p>
@@ -608,18 +615,18 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
 
 <!-- Slide 21: Minh họa mạch Proteus 3 bit không đồng bộ & đồng bộ (PPTX S24) -->
 <section>
-  <h2>So sánh sơ đồ mạch bộ đếm 3 bit (Mod-8) trên Proteus</h2>
+  <h2>So sánh mạch bộ đếm 3 bit (Mod-8) trên Proteus</h2>
   <div class="columns" style="align-items:flex-start;">
     <div class="column-50" style="text-align:center;">
-      <img class="diagram-img" src="/tmp/eval-2-5/images/slide-24-img-01.png" alt="Sơ đồ mô phỏng Proteus bộ đếm 3 bit không đồng bộ dùng 3 JK-FF" style="max-height:270px;">
-      <p class="fragment fade-up" style="font-size:0.8em;"><strong>Không đồng bộ (3 JK-FF, 8 trạng thái):</strong> CLK chỉ vào FF<sub>1</sub>; ngõ ra Q của tầng trước cấp xung cho CLK tầng sau.</p>
+      <img class="diagram-img" src="assets/bai-2-5/slide-24-img-01.gif" alt="Mô phỏng động Proteus bộ đếm 3 bit không đồng bộ dùng 3 JK-FF với đầu ra lấy từ chân Q đảo" style="max-height:255px;">
+      <p class="fragment fade-up" style="font-size:0.78em;"><strong>Không đồng bộ (3 JK-FF, 8 trạng thái):</strong> CLK chỉ vào FF<sub>1</sub>; chân \(Q\) tầng trước cấp cho CLK sườn âm tầng sau. <span class="fg-muted"><em>Lưu ý:</em> mạch Proteus này lấy đầu ra hiển thị từ chân \(\bar{Q}\) nên khung hình 0 hiển thị <strong>7</strong> (<code>111</code>) rồi đếm <code>7→0</code> (phần bù của chuỗi đếm tiến <code>0→7</code> ở \(Q\)).</span></p>
     </div>
     <div class="column-50" style="text-align:center;">
-      <img class="diagram-img" src="/tmp/eval-2-5/images/slide-24-img-02.png" alt="Sơ đồ mô phỏng Proteus bộ đếm 3 bit đồng bộ dùng 3 JK-FF và cổng AND" style="max-height:270px;">
-      <p class="fragment fade-up" style="font-size:0.8em;"><strong>Đồng bộ (3 JK-FF, 8 trạng thái):</strong> Xung <code>Ck</code> nối chung cả 3 FF; \(J_1=K_1=1\), \(J_2=K_2=Q_1\), \(J_3=K_3=Q_1 \cdot Q_2\).</p>
+      <img class="diagram-img" src="assets/bai-2-5/slide-24-img-02.gif" alt="Mô phỏng động Proteus bộ đếm 3 bit đồng bộ dùng 3 JK-FF và cổng AND đếm tiến 0 đến 7" style="max-height:255px;">
+      <p class="fragment fade-up" style="font-size:0.78em;"><strong>Đồng bộ (3 JK-FF, 8 trạng thái):</strong> Xung <code>Ck</code> nối chung cả 3 FF; \(J_1=K_1=1\), \(J_2=K_2=Q_1\), \(J_3=K_3=Q_1 \cdot Q_2\); đầu ra lấy trực tiếp từ \(Q\) nên đếm tiến <code>0→7</code>.</p>
     </div>
   </div>
-  <aside class="notes">Hình mô phỏng Proteus trích từ Slide 24 giáo án gốc. Chỉ rõ trên hình cả hai sơ đồ đều dùng 3 JK-FF để đếm đủ 8 trạng thái (0..7), và cổng AND ở mạch đồng bộ quyết định thời điểm FF thứ 3 đảo trạng thái.</aside>
+  <aside class="notes">Hai ảnh động Proteus trích trực tiếp từ Slide 24 giáo án gốc. Nhắc học viên chú ý mạch không đồng bộ bên trái đấu đầu ra hiển thị vào chân Q̄ (chân 2, 6, 2) nên khung hình ban đầu hiện số 7 (111) khi Q = 000 và đếm lùi 7→0 (thực chất là đảo bit của Q đếm tiến 0→7), tránh nhầm với mạch đồng bộ bên phải lấy ra tại Q (0→7).</aside>
 </section>
 
 <!-- Slide 22: 2.3.2b Quy trình thiết kế bộ đếm đồng bộ 4 bước -->
@@ -664,10 +671,14 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
       </div>
     </div>
     <div class="column-50" style="text-align:center;">
-      <img class="diagram-img" src="/tmp/eval-2-5/images/slide-30-img-01.png" alt="Sơ đồ mạch bộ đếm thuận đồng bộ Mod-4 dùng 2 JK-FF và 1 cổng AND cho ngõ ra Y" style="max-height:255px;">
+      <img class="diagram-img" src="assets/bai-2-5/slide-30-img-01.png" alt="Sơ đồ mạch bộ đếm thuận đồng bộ Mod-4 dùng 2 JK-FF và 1 cổng AND cho ngõ ra Y" style="max-height:255px;">
       <p class="hint">Sơ đồ mạch Ví dụ 1 (Nhóm 5 — Slide 30): CLK chung, JKFF<sub>0</sub> nối mức 1, JKFF<sub>1</sub> nối Q<sub>0</sub>.</p>
     </div>
   </div>
+  <!-- replaced-image: slide-26-img-01.png (thay bằng KaTeX nhãn X_đ/1 trên graph Mod-4 PPTX S26) -->
+  <!-- replaced-image: slide-26-img-02.png (thay bằng KaTeX nhãn X_đ/0 nhánh 1 trên graph Mod-4 PPTX S26) -->
+  <!-- replaced-image: slide-26-img-03.png (thay bằng KaTeX nhãn X_đ/0 nhánh 2 trên graph Mod-4 PPTX S26) -->
+  <!-- replaced-image: slide-26-img-04.png (thay bằng KaTeX nhãn X_đ/0 nhánh 3 trên graph Mod-4 PPTX S26) -->
   <aside class="notes">Hướng dẫn học viên đối chiếu từng dòng trong bảng chuyển đổi với bảng kích thích JK-FF: ví dụ 01→10 thì Q1 đổi 0→1 nên J1=1, K1=x; Q0 đổi 1→0 nên J0=x, K0=1.</aside>
 </section>
 
@@ -694,7 +705,7 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
   <h2>Ví dụ 2 (Cách 1): Bộ đếm thuận 0 → 5 (\(K_đ = 6\)) tự phục hồi</h2>
   <div class="columns" style="align-items:center;">
     <div class="column-50" style="text-align:center;">
-      <img class="diagram-img" src="/tmp/eval-2-5/images/slide-33-img-01.png" alt="Graph trạng thái bộ đếm thuận 0 đến 5 với trạng thái thừa 110 và 111 quay về 000" style="max-height:135px;">
+      <img class="diagram-img" src="assets/bai-2-5/slide-33-img-01.png" alt="Graph trạng thái bộ đếm thuận 0 đến 5 với trạng thái thừa 110 và 111 quay về 000" style="max-height:135px;">
       <p class="hint">Graph trạng thái: ép trạng thái thừa <code>110</code>, <code>111</code> về <code>000</code>.</p>
       <div class="eq-box" style="font-size:0.8em;text-align:left;">
         <p>\(J_2 = Q_1 Q_0 \;,\quad K_2 = Q_1 + Q_0\)</p>
@@ -703,10 +714,13 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
       </div>
     </div>
     <div class="column-50" style="text-align:center;">
-      <img class="diagram-img" src="/tmp/eval-2-5/images/slide-34-img-01.png" alt="Bảng chuyển đổi trạng thái và đầu vào kích JK cho bộ đếm 0 đến 5 Cách 1" style="max-height:285px;">
+      <img class="diagram-img" src="assets/bai-2-5/slide-34-img-01.png" alt="Bảng chuyển đổi trạng thái và đầu vào kích JK cho bộ đếm 0 đến 5 Cách 1" style="max-height:285px;">
       <p class="hint">Bảng trạng thái Ví dụ 2 — Cách 1 (Slide 34 giáo án gốc).</p>
     </div>
   </div>
+  <!-- replaced-image: slide-34-img-02.png (thay bằng KaTeX công thức J2, K2 của Ví dụ 2 Cách 1) -->
+  <!-- replaced-image: slide-34-img-03.png (thay bằng KaTeX công thức J1, K1 của Ví dụ 2 Cách 1) -->
+  <!-- replaced-image: slide-34-img-04.png (thay bằng KaTeX công thức J0, K0 của Ví dụ 2 Cách 1) -->
   <aside class="notes">Phân tích Cách 1 (Slide 33–34): sử dụng hết cả 8 dòng của bảng trạng thái, chủ động điều hướng 110→000 và 111→000 nên mạch đảm bảo tự phục hồi ngay sau 1 xung CLK nếu nhiễu đẩy vào trạng thái thừa.</aside>
 </section>
 
@@ -715,14 +729,14 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
   <h2>Ví dụ 2 (Cách 2): Bộ đếm thuận 0 → 5 dùng tín hiệu RESET</h2>
   <div class="columns" style="align-items:center;">
     <div class="column-50" style="text-align:center;">
-      <img class="diagram-img" src="/tmp/eval-2-5/images/slide-35-img-01.png" alt="Graph trạng thái bộ đếm 0 đến 5 Cách 2 dùng chân Reset xóa về 000 tại trạng thái 110" style="max-height:145px;">
+      <img class="diagram-img" src="assets/bai-2-5/slide-35-img-01.png" alt="Graph trạng thái bộ đếm 0 đến 5 Cách 2 dùng chân Reset xóa về 000 tại trạng thái 110" style="max-height:145px;">
       <div class="card-accent" style="font-size:0.8em;text-align:left;margin-top:0.3em;">
         <p><strong>Nguyên lý Cách 2:</strong> Xây dựng như bộ đếm đủ Mod-8, nhưng phát hiện trạng thái 6 (<code>110</code>) để kích chân xóa bất đồng bộ \(\overline{\text{RESET}} = \overline{Q_2 \cdot Q_1} = 0\) đưa ngay mạch về <code>000</code>.</p>
         <p class="fg-muted"><em>Lưu ý thực tế:</em> Mạch gọn hơn nhưng xuất hiện trạng thái quá độ ngắn (glitch) tại <code>110</code> trong vài nano-giây trước khi bị xóa.</p>
       </div>
     </div>
     <div class="column-50" style="text-align:center;">
-      <img class="diagram-img" src="/tmp/eval-2-5/images/slide-36-img-01.png" alt="Bảng trạng thái bộ đếm 0 đến 5 Cách 2 có thêm cột tín hiệu RESET" style="max-height:275px;">
+      <img class="diagram-img" src="assets/bai-2-5/slide-36-img-01.png" alt="Bảng trạng thái bộ đếm 0 đến 5 Cách 2 có thêm cột tín hiệu RESET" style="max-height:275px;">
       <p class="hint">Bảng trạng thái Ví dụ 2 — Cách 2 có cột RESET (Slide 36).</p>
     </div>
   </div>
@@ -930,16 +944,21 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
   <h2>Khảo sát IC đếm đồng bộ 74LS193 (Slide 43–44)</h2>
   <div class="columns" style="align-items:center;">
     <div class="column-50" style="text-align:center;">
-      <img class="diagram-img" src="/tmp/eval-2-5/images/slide-43-img-01.png" alt="Sơ đồ chân vỏ DIP-16 của vi mạch 74LS193" style="max-height:145px;margin-bottom:0.3em;">
-      <img class="diagram-img" src="/tmp/eval-2-5/images/slide-43-img-03.png" alt="Sơ đồ khối logic bên trong vi mạch đếm 4 bit 74LS193" style="max-height:175px;">
-      <p class="hint">Sơ đồ chân DIP-16 và cấu trúc 4 Flip-Flop bên trong 74LS193.</p>
+      <div style="display:flex;gap:0.45em;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:0.3em;">
+        <img class="diagram-img" src="assets/bai-2-5/slide-43-img-01.png" alt="Sơ đồ chân vỏ DIP-16 của vi mạch 74LS193" style="max-height:135px;margin:0;">
+        <img class="diagram-img" src="assets/bai-2-5/slide-43-img-02.webp" alt="Ảnh thực tế vỏ DIP-16 vi mạch đếm SN74LS193N" style="max-height:135px;margin:0;">
+      </div>
+      <img class="diagram-img" src="assets/bai-2-5/slide-43-img-03.png" alt="Sơ đồ khối logic bên trong vi mạch đếm 4 bit 74LS193" style="max-height:175px;">
+      <p class="hint">Sơ đồ chân, ảnh thực tế DIP-16 và cấu trúc 4 Flip-Flop bên trong 74LS193.</p>
     </div>
     <div class="column-50" style="text-align:center;">
-      <img class="diagram-img" src="/tmp/eval-2-5/images/slide-44-img-02.png" alt="Mạch khảo sát IC 74193 trên Proteus với công tắc chọn xung UP/DN và 4 LED hiển thị Q0 đến Q3" style="max-height:265px;">
-      <p class="hint">Mạch khảo sát 74193 trên Proteus: công tắc <code>SW1</code> chuyển xung nhịp giữa chân <code>UP</code> (5) và <code>DN</code> (4); <code>MR = 0</code>, \(\overline{\text{PL}} = 1\).</p>
+      <img class="diagram-img" src="assets/bai-2-5/slide-44-img-02.gif" alt="Mô phỏng động mạch khảo sát IC 74193 trên Proteus với công tắc chọn xung UP/DN và 4 LED hiển thị Q0 đến Q3" style="max-height:265px;">
+      <p class="hint">Mô phỏng động 74193 trên Proteus: công tắc <code>SW1</code> chuyển xung nhịp giữa chân <code>UP</code> (5) và <code>DN</code> (4); <code>MR = 0</code>, \(\overline{\text{PL}} = 1\).</p>
     </div>
   </div>
-  <aside class="notes">Giới thiệu chi tiết mạch lắp thực hành 74LS193 trên Proteus (trích Slide 43–44 giáo án gốc): giải thích vai trò chân TCU (Carry) và TCD (Borrow) dùng để mắc nối tầng nhiều IC tạo bộ đếm 8 bit, 12 bit.</aside>
+  <!-- replaced-image: slide-44-img-01.webp (ảnh trùng lặp slide-43-img-02.webp — ảnh thực tế vỏ DIP-16 SN74LS193N) -->
+  <!-- replaced-image: slide-44-img-03.png (ảnh trùng lặp slide-43-img-01.png — sơ đồ chân DIP-16 IC 74LS193) -->
+  <aside class="notes">Giới thiệu chi tiết ảnh thực tế vỏ DIP-16, sơ đồ khối bên trong và mô phỏng động mạch lắp thực hành 74LS193 trên Proteus (trích Slide 43–44 giáo án gốc): giải thích vai trò chân TCU (Carry) và TCD (Borrow) dùng để mắc nối tầng nhiều IC tạo bộ đếm 8 bit, 12 bit.</aside>
 </section>
 
 <!-- Slide 35: Quiz củng cố 4 (TF - 74LS191) -->
@@ -1042,7 +1061,7 @@ Bài 2.5: Hệ tuần tự — Flip-Flop và Bộ đếm
         <ol style="font-size:0.84em;">
           <li class="fragment fade-up">Hoàn thành theo nhóm hệ thống bài tập <strong>BT1–BT8</strong> về bộ đếm đồng bộ và mô phỏng kiểm chứng trên <strong>Proteus / CircuitJS</strong>.</li>
           <li class="fragment fade-up"><strong>Câu hỏi nghiên cứu 1:</strong> Trình bày khái niệm và đặc điểm của <em>bộ đếm không đồng bộ</em>?</li>
-          <li class="fragment fade-up"><strong>Câu hỏi nghiên cứu 2:</strong> Trình bày phương pháp thiết kế <em>bộ đếm không đồng bộ</em> (\(K_đ = 2^n\) và \(K_đ \neq 2^n\))?</li>
+          <li class="fragment fade-up"><strong>Câu hỏi nghiên cứu 2:</strong> Trình bày phương pháp thiết kế <em>bộ đếm không đồng bộ</em> (\(K_đ = 2^n\) và \(K_đ\) ≠ \(2^n\))?</li>
         </ol>
         <p class="hint" style="margin-top:0.4em;">Tài liệu: Giáo trình Kỹ thuật Xung số – Vi xử lý (Học viện Hải quân); Datasheet Texas Instruments họ 74LS90/161/191/192/193.</p>
       </div>

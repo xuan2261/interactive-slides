@@ -1,0 +1,153 @@
+THIRD-PARTY SOFTWARE LICENSES AND ATTRIBUTIONS
+==============================================
+
+This directory (`runtime/vendor/`) bundles the following third-party open-source
+libraries and font assets for 100% offline, single-file slide distribution.
+
+NOTE ON UI ICONS:
+The original Font Awesome WOFF2 binary font was replaced in v5.1.0 by custom
+inline SVG vector UI icons (`runtime/vendor/fontawesome/fa-solid-inline.css`),
+released under the MIT License as part of interactive-slides.
+
+-------------------------------------------------------------------------------
+1. Reveal.js 5.2.0 (runtime/vendor/reveal/)
+-------------------------------------------------------------------------------
+Project:   https://revealjs.com / https://github.com/hakimel/reveal.js
+Copyright: Copyright (C) 2011-2024 Hakim El Hattab, https://hakim.se, and reveal.js contributors
+License:   MIT License (see full text below)
+Note:      v5.1.0 applies a minimal security hardening patch to the postMessage
+           method blacklist (blocking previewIframe, previewImage, previewVideo
+           per hakimel/reveal.js#3887) and strips the offline sourceMappingURL.
+
+-------------------------------------------------------------------------------
+2. KaTeX 0.16.22 & KaTeX Computer Modern Fonts (runtime/vendor/katex/)
+-------------------------------------------------------------------------------
+Project:   https://katex.org / https://github.com/KaTeX/KaTeX
+Copyright: Copyright (c) 2013-2025 Khan Academy and other contributors
+Code:      MIT License (see full text below)
+Fonts:     KaTeX Computer Modern fonts (embedded WOFF2 in katex-inline.css)
+           derived from AMS / Computer Modern / Bakoma / Latin Modern fonts,
+           licensed under the SIL Open Font License, Version 1.1 (see full text below).
+
+-------------------------------------------------------------------------------
+3. Reveal.js-Plugins: Chalkboard 2.3.3 & CustomControls 2.0.1
+   (runtime/vendor/chalkboard/, runtime/vendor/customcontrols/)
+-------------------------------------------------------------------------------
+Project:   https://github.com/rajgoel/reveal.js-plugins
+Copyright: Copyright (c) Asvin Goel (goel@telematique.eu)
+           Chalkboard effect credits: Mohamed Moustafa, Kurt Rinnert, Hakim El Hattab
+License:   MIT License (see full text below)
+
+-------------------------------------------------------------------------------
+4. Reveal.js-Menu 2.1.0 & bundled core-js 3.6.5 (runtime/vendor/menu/)
+-------------------------------------------------------------------------------
+Project:   https://github.com/denehyg/reveal.js-menu
+Copyright: Copyright (c) Greg Denehy
+Bundled:   core-js 3.6.5 — Copyright (c) 2014-2020 Denis Pushkarev (zloirock.ru)
+           https://github.com/zloirock/core-js
+License:   MIT License (see full text below)
+
+===============================================================================
+FULL TEXT: THE MIT LICENSE (MIT)
+===============================================================================
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
+FULL TEXT: SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+===============================================================================
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the Copyright
+Holder. This restriction only applies to the primary font name as
+presented to the user.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to endorse or promote products derived from
+the Font Software without specific prior written permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES
+OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.

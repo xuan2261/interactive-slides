@@ -61,14 +61,16 @@ function loadUmdModule(filePath, sharedRoot) {
   return mod.exports && Object.keys(mod.exports).length > 0 ? mod.exports : null;
 }
 
-/** Load LogicCore & QuineMcCluskey from runtime/js/widgets/dtso/ gracefully */
+/** Load LogicCore, QuineMcCluskey & FFLogic from runtime/js/widgets/dtso/ gracefully */
 function loadLogicEngines() {
   const logicPath = path.join(PROJECT_ROOT, 'runtime', 'js', 'widgets', 'dtso', 'logic-core.js');
   const qmPath = path.join(PROJECT_ROOT, 'runtime', 'js', 'widgets', 'dtso', 'quine-mccluskey.js');
+  const ffPath = path.join(PROJECT_ROOT, 'runtime', 'js', 'widgets', 'dtso', 'ff-simulator.js');
 
   const sharedRoot = { EduWidgets: {} };
   let LogicCore = null;
   let QuineMcCluskey = null;
+  let FFLogic = null;
 
   try {
     LogicCore = loadUmdModule(logicPath, sharedRoot) || sharedRoot.EduWidgets.LogicCore || null;
@@ -80,13 +82,219 @@ function loadLogicEngines() {
   } catch (err) {
     console.warn(`[check_logic] WARN: could not load quine-mccluskey.js (${err.message})`);
   }
+  try {
+    FFLogic = loadUmdModule(ffPath, sharedRoot) || sharedRoot.EduWidgets.FFLogic || null;
+  } catch (err) {
+    console.warn(`[check_logic] WARN: could not load ff-simulator.js (${err.message})`);
+  }
 
-  return { LogicCore, QuineMcCluskey };
+  return { LogicCore, QuineMcCluskey, FFLogic };
 }
 
-const { LogicCore, QuineMcCluskey } = loadLogicEngines();
+const { LogicCore, QuineMcCluskey, FFLogic } = loadLogicEngines();
 
-/** Normalize HTML Boolean markup (e.g. <span class="over">A</span>, Unicode subscripts) into LogicCore syntax */
+/**
+ * Compile extended Boolean operators (infix A NAND B, A NOR B, A XNOR B, multi-arg NAND(A,B,C),
+ * NOR(A,B,C), XNOR(A,B,C), and parenthesized !(...) operands) into core LogicCore syntax:
+ *   A NAND B  -> !((A)*(B))
+ *   A NOR B   -> !((A)+(B))
+ *   A XNOR B  -> !((A)^(B))
+ */
+export function compileExtendedBooleanOps(expr) {
+  const src = String(expr || '');
+  const tokens = [];
+  let i = 0;
+
+  while (i < src.length) {
+    const ch = src[i];
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+
+    // Match whole-word Boolean operator keywords before single-letter variable tokenization
+    if (/[A-Za-z]/.test(ch) && (i === 0 || !/[A-Za-z0-9_]/.test(src[i - 1]))) {
+      const kwMatch = src.slice(i).match(/^(XNOR|NAND|NOR|XOR|AND|NOT|OR)(?![A-Za-z0-9_])/i);
+      if (kwMatch) {
+        tokens.push({ type: kwMatch[1].toUpperCase() });
+        i += kwMatch[1].length;
+        continue;
+      }
+    }
+
+    if (ch === '(') {
+      tokens.push({ type: 'LPAREN' });
+      i++;
+    } else if (ch === ')') {
+      tokens.push({ type: 'RPAREN' });
+      i++;
+    } else if (ch === ',') {
+      tokens.push({ type: 'COMMA' });
+      i++;
+    } else if (ch === '+' || ch === '|' || ch === '\u2228') {
+      tokens.push({ type: 'OR' });
+      i++;
+    } else if (ch === '^' || ch === '\u2295') {
+      tokens.push({ type: 'XOR' });
+      i++;
+    } else if (ch === '*' || ch === '\u00B7' || ch === '&' || ch === '\u2227' || ch === '.') {
+      tokens.push({ type: 'AND' });
+      i++;
+    } else if (ch === '!' || ch === '~' || ch === '\u00AC') {
+      tokens.push({ type: 'NOT' });
+      i++;
+    } else if (ch === "'" || ch === '\u0304' || ch === '\u0305') {
+      tokens.push({ type: 'POST_NOT' });
+      i++;
+    } else if (ch === '0' || ch === '1') {
+      tokens.push({ type: 'CONST', value: ch });
+      i++;
+    } else if (/[A-Za-z]/.test(ch)) {
+      let name = ch.toUpperCase();
+      while (i + 1 < src.length && /[0-9\u2080-\u2089]/.test(src[i + 1])) {
+        name += src[++i];
+      }
+      tokens.push({ type: 'VAR', name });
+      i++;
+    } else {
+      i++;
+    }
+  }
+
+  if (tokens.length === 0) return '';
+  const pos = { i: 0 };
+
+  function parseOrNor() {
+    let left = parseXorXnor();
+    while (pos.i < tokens.length && (tokens[pos.i].type === 'OR' || tokens[pos.i].type === 'NOR')) {
+      const op = tokens[pos.i++].type;
+      const right = parseXorXnor();
+      left = op === 'NOR' ? `!((${left})+(${right}))` : `((${left})+(${right}))`;
+    }
+    return left;
+  }
+
+  function parseXorXnor() {
+    let left = parseAndNand();
+    while (pos.i < tokens.length && (tokens[pos.i].type === 'XOR' || tokens[pos.i].type === 'XNOR')) {
+      const op = tokens[pos.i++].type;
+      const right = parseAndNand();
+      left = op === 'XNOR' ? `!((${left})^(${right}))` : `((${left})^(${right}))`;
+    }
+    return left;
+  }
+
+  function startsAtom(t) {
+    if (!t) return false;
+    return (
+      t.type === 'VAR' ||
+      t.type === 'CONST' ||
+      t.type === 'NOT' ||
+      t.type === 'LPAREN' ||
+      (['NAND', 'NOR', 'XNOR', 'XOR', 'AND', 'OR'].includes(t.type) &&
+        tokens[pos.i + 1] &&
+        tokens[pos.i + 1].type === 'LPAREN')
+    );
+  }
+
+  function parseAndNand() {
+    let left = parseUnary();
+    while (pos.i < tokens.length) {
+      const t = tokens[pos.i];
+      if (t.type === 'AND' || t.type === 'NAND') {
+        pos.i++;
+        const right = parseUnary();
+        left = t.type === 'NAND' ? `!((${left})*(${right}))` : `((${left})*(${right}))`;
+      } else if (startsAtom(t)) {
+        const right = parseUnary();
+        left = `((${left})*(${right}))`;
+      } else {
+        break;
+      }
+    }
+    return left;
+  }
+
+  function parseUnary() {
+    if (pos.i < tokens.length && tokens[pos.i].type === 'NOT') {
+      pos.i++;
+      return `!(${parseUnary()})`;
+    }
+    return parsePostfix();
+  }
+
+  function parsePostfix() {
+    let node = parseAtom();
+    while (pos.i < tokens.length && tokens[pos.i].type === 'POST_NOT') {
+      pos.i++;
+      node = `!(${node})`;
+    }
+    return node;
+  }
+
+  function parseCallArgs() {
+    const args = [];
+    if (pos.i < tokens.length && tokens[pos.i].type === 'LPAREN') {
+      pos.i++;
+      if (pos.i < tokens.length && tokens[pos.i].type !== 'RPAREN') {
+        args.push(parseOrNor());
+        while (pos.i < tokens.length && tokens[pos.i].type === 'COMMA') {
+          pos.i++;
+          args.push(parseOrNor());
+        }
+      }
+      if (pos.i < tokens.length && tokens[pos.i].type === 'RPAREN') {
+        pos.i++;
+      }
+    }
+    return args;
+  }
+
+  function parseAtom() {
+    if (pos.i >= tokens.length) return '0';
+    const t = tokens[pos.i];
+
+    // Functional multi-arg gate calls: NAND(A, B, C), NOR(A, B), XNOR(A, B), etc.
+    if (
+      ['NAND', 'NOR', 'XNOR', 'XOR', 'AND', 'OR'].includes(t.type) &&
+      tokens[pos.i + 1] &&
+      tokens[pos.i + 1].type === 'LPAREN'
+    ) {
+      pos.i++;
+      const args = parseCallArgs();
+      if (args.length === 0) return '0';
+      if (t.type === 'NAND') return `!(${args.map((a) => `(${a})`).join('*')})`;
+      if (t.type === 'NOR') return `!(${args.map((a) => `(${a})`).join('+')})`;
+      if (t.type === 'XNOR') return `!(${args.map((a) => `(${a})`).join('^')})`;
+      if (t.type === 'XOR') return `(${args.map((a) => `(${a})`).join('^')})`;
+      if (t.type === 'AND') return `(${args.map((a) => `(${a})`).join('*')})`;
+      if (t.type === 'OR') return `(${args.map((a) => `(${a})`).join('+')})`;
+    }
+
+    if (t.type === 'VAR') {
+      pos.i++;
+      return t.name;
+    }
+    if (t.type === 'CONST') {
+      pos.i++;
+      return t.value;
+    }
+    if (t.type === 'LPAREN') {
+      pos.i++;
+      const inner = parseOrNor();
+      if (pos.i < tokens.length && tokens[pos.i].type === 'RPAREN') {
+        pos.i++;
+      }
+      return `(${inner})`;
+    }
+    pos.i++;
+    return '0';
+  }
+
+  return parseOrNor();
+}
+
+/** Normalize HTML Boolean markup (e.g. <span class="over">A</span>, NAND/NOR/XNOR) into LogicCore syntax */
 export function normalizeBooleanHtmlToExpr(htmlStr) {
   let s = String(htmlStr || '');
   // Convert nested/simple <span class="over">...</span> to !(...)
@@ -102,21 +310,26 @@ export function normalizeBooleanHtmlToExpr(htmlStr) {
   s = s.replace(/\\neg|\\lnot/g, '!');
   // Strip remaining HTML tags
   s = decodeHtmlEntities(s.replace(/<[^>]+>/g, ' '));
-  // Normalize Unicode math operators & words
+  // Normalize Unicode math operators
   s = s
-    .replace(/\bNAND\b/gi, ' NAND ')
-    .replace(/\bNOR\b/gi, ' NOR ')
-    .replace(/\bXNOR\b/gi, ' XNOR ')
-    .replace(/\bXOR\b/gi, ' ^ ')
-    .replace(/\bAND\b/gi, ' * ')
-    .replace(/\bOR\b/gi, ' + ')
-    .replace(/\bNOT\b/gi, ' ! ')
     .replace(/[·•×⋅]/g, '*')
     .replace(/⊕/g, '^')
     .replace(/[¬]/g, '!')
     .replace(/\s+/g, ' ')
     .trim();
-  return s;
+
+  // Compile NAND / NOR / XNOR (infix or multi-arg) or functional AND/OR/XOR calls before LogicCore
+  if (/\b(?:NAND|NOR|XNOR)\b/i.test(s) || /\b(?:AND|OR|XOR)\s*\(/i.test(s)) {
+    return compileExtendedBooleanOps(s);
+  }
+
+  return s
+    .replace(/\bXOR\b/gi, ' ^ ')
+    .replace(/\bAND\b/gi, ' * ')
+    .replace(/\bOR\b/gi, ' + ')
+    .replace(/\bNOT\b/gi, ' ! ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** Normalize radix label to canonical code: bin|oct|dec|hex|gray|bcd|xs3 */
@@ -285,11 +498,13 @@ export function convertRadix(value, fromRadix, toRadix) {
 /** Normalize an answer string for numeric/radix comparison (strips subscripts, base labels, HTML) */
 function extractComparableTokens(answerHtml, radix) {
   let plain = decodeHtmlEntities(String(answerHtml || '').replace(/<[^>]+>/g, ''));
-  // Convert Unicode subscript digits to ASCII markers or strip trailing base subscripts
+  // Convert Unicode subscript digits to ASCII markers
   plain = plain.replace(/[\u2080-\u2089]+/g, (sub) => {
     const ascii = sub.replace(/[\u2080-\u2089]/g, (c) => String(c.charCodeAt(0) - 0x2080));
     return `_${ascii}`;
   });
+  // Convert KaTeX braced base subscripts _{2|8|10|16} to _2 / _8 / _10 / _16
+  plain = plain.replace(/_\s*\{\s*(2|8|10|16)\s*\}/g, '_$1');
   plain = plain.replace(/\\(\(|\))|\$/g, '');
   // Strip base wrappers like (10110)_2, 10110_2, 10110(2), 10110 (hệ 10), 0x1A, 0b101
   const stripped = plain
@@ -297,41 +512,68 @@ function extractComparableTokens(answerHtml, radix) {
     .replace(/\b(?:hệ|base)\s*(?:2|8|10|16)\b/gi, '')
     .replace(/\(\s*(?:nhị phân|bát phân|thập phân|thập lục phân|gray|bcd|xs3)\s*\)/gi, '')
     .replace(/[_]\s*(?:2|8|10|16)\b/g, '')
-    .replace(/0[xX]([0-9a-fA-F]+)/g, '$1')
-    .replace(/0[bB]([01]+)/g, '$1')
-    .replace(/0[oO]([0-7]+)/g, '$1')
+    .replace(/\b0[xX]([0-9a-fA-F]+)\b/g, '$1')
+    .replace(/\b0[bB]([01]+)\b/g, '$1')
+    .replace(/\b0[oO]([0-7]+)\b/g, '$1')
+    .replace(/\s+/g, ' ')
     .trim();
 
+  const spaced = stripped.toUpperCase();
+  const isPureValue = /^[0-9A-F.\s_]+$/i.test(stripped);
   const compact = stripped.replace(/\s+/g, '').toUpperCase();
   const compactNoLeadZero =
     radix === 'bin' || radix === 'oct' || radix === 'dec' || radix === 'hex'
       ? compact.replace(/^0+(?=[0-9A-F])/, '')
       : compact;
 
-  return { raw: plain.trim().toUpperCase(), compact, compactNoLeadZero };
+  return { raw: plain.trim().toUpperCase(), spaced, isPureValue, compact, compactNoLeadZero };
 }
 
 function answersMatchRadix(optionText, expected, toRadix) {
   const expCompact = String(expected).replace(/\s+/g, '').toUpperCase();
-  const expNoZero =
-    toRadix === 'bin' || toRadix === 'oct' || toRadix === 'dec' || toRadix === 'hex'
-      ? expCompact.replace(/^0+(?=[0-9A-F])/, '')
-      : expCompact;
+  const stripLeadZero = toRadix === 'bin' || toRadix === 'oct' || toRadix === 'dec' || toRadix === 'hex';
+  const expNoZero = stripLeadZero ? expCompact.replace(/^0+(?=[0-9A-F])/, '') : expCompact;
 
   const cand = extractComparableTokens(optionText, toRadix);
-  if (cand.compact === expCompact || cand.compactNoLeadZero === expNoZero) return true;
 
-  // Also check if exact token appears isolated inside a sentence like "Kết quả là 10110"
-  const escaped = expNoZero.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const tokenRe = new RegExp(`(^|[^0-9A-F])0*${escaped}([^0-9A-F]|$)`, 'i');
-  if (tokenRe.test(cand.compact)) return true;
+  // 1. Direct exact comparison ONLY when the candidate contains pure value digits/separators (no prose words)
+  if (cand.isPureValue && (cand.compact === expCompact || cand.compactNoLeadZero === expNoZero)) {
+    return true;
+  }
 
-  // For fractional numbers compare numerically within 1e-4
+  // 2. Match isolated tokens BEFORE stripping spaces (prevents "Số hexa 1A" -> "SỐHEXA1A" false positives!)
+  const wordTokens = cand.spaced.split(/[^0-9A-ZÀ-Ỹ.]+/i).filter(Boolean);
+  for (const tok of wordTokens) {
+    const tokNoZero = stripLeadZero ? tok.replace(/^0+(?=[0-9A-F])/, '') : tok;
+    if (tok === expCompact || tokNoZero === expNoZero) {
+      return true;
+    }
+  }
+
+  // 3. Support space-grouped binary/BCD/XS3/Gray nibbles inside prose (e.g. "Kết quả là 0010 0101")
+  if (['bin', 'bcd', 'xs3', 'gray'].includes(toRadix)) {
+    const bitRuns = cand.spaced.match(/(?:^|[^0-9A-ZÀ-Ỹ])([01]+(?:\s+[01]+)+)(?=$|[^0-9A-ZÀ-Ỹ])/gi) || [];
+    for (const run of bitRuns) {
+      const joined = run.replace(/[^01]/g, '');
+      const joinedNoZero = toRadix === 'bin' ? joined.replace(/^0+(?=[01])/, '') : joined;
+      if (joined === expCompact || joinedNoZero === expNoZero) {
+        return true;
+      }
+    }
+  }
+
+  // 4. For fractional numbers compare numerically within 1e-3 (check pure value or isolated numeric tokens)
   const baseMap = { bin: 2, oct: 8, dec: 10, hex: 16 };
   if (baseMap[toRadix] && expCompact.includes('.')) {
     const pExp = parseBaseNumber(expCompact, baseMap[toRadix]);
-    const pCand = parseBaseNumber(cand.compact, baseMap[toRadix]);
-    if (pExp && pCand && Math.abs(pExp.numVal - pCand.numVal) < 1e-3) return true;
+    if (pExp) {
+      const candidates = cand.isPureValue ? [cand.compact] : wordTokens;
+      for (const tok of candidates) {
+        if (!tok.includes('.')) continue;
+        const pCand = parseBaseNumber(tok, baseMap[toRadix]);
+        if (pCand && Math.abs(pExp.numVal - pCand.numVal) < 1e-3) return true;
+      }
+    }
   }
 
   return false;
@@ -363,45 +605,81 @@ function areExpressionsEquivalentOnKmap(exprStr, vars, varNames, onesSet, dcsSet
   return { ok: true };
 }
 
-/** Compute next state Q(t+1) for standard Flip-Flops (SR/RS, JK, D, T) */
-function computeFlipFlopNextState(ffType, inputs, qCurr) {
-  const ff = String(ffType || '').toUpperCase().trim();
+const KNOWN_FF_TYPES = new Set(['RS-NOR', 'RS-NAND', 'SR-NOR', 'SR-NAND', 'RS', 'SR', 'D', 'JK', 'T']);
+
+/** Compute next state Q(t+1) for all 5 Flip-Flop types (RS-NOR, RS-NAND, D, JK, T) using FFLogic.step */
+export function computeFlipFlopNextState(ffType, inputs, qCurr) {
+  const ffNorm = String(ffType || '').toUpperCase().trim().replace(/_/g, '-');
+  if (!KNOWN_FF_TYPES.has(ffNorm)) return null;
+
   const q = Number(qCurr) ? 1 : 0;
-  const inp = {};
-  for (const [k, v] of Object.entries(inputs || {})) {
-    inp[k.toUpperCase()] = Number(v) ? 1 : 0;
+  const mapped = {};
+  for (const [rawKey, v] of Object.entries(inputs || {})) {
+    const bit = Number(v) ? 1 : 0;
+    const k = String(rawKey).trim();
+    const kl = k.toLowerCase();
+    mapped[k] = bit;
+    if (kl === 's') mapped.S = bit;
+    else if (kl === 'r') mapped.R = bit;
+    else if (kl === 'sn' || kl === 'sbar' || kl === 's_bar' || kl === 's̄' || kl === '!s') mapped.Sn = bit;
+    else if (kl === 'rn' || kl === 'rbar' || kl === 'r_bar' || kl === 'r̄' || kl === '!r') mapped.Rn = bit;
+    else if (kl === 'd') mapped.D = bit;
+    else if (kl === 'j') mapped.J = bit;
+    else if (kl === 'k') mapped.K = bit;
+    else if (kl === 't') mapped.T = bit;
   }
 
-  if (ff === 'D') return inp.D;
-  if (ff === 'T') return inp.T ? (q ^ 1) : q;
-  if (ff === 'JK') {
-    const j = inp.J ?? 0;
-    const k = inp.K ?? 0;
+  if (FFLogic && typeof FFLogic.step === 'function') {
+    const res = FFLogic.step(ffNorm, { Q: q }, mapped);
+    if (!res) return null;
+    return res.invalid ? 'INVALID' : res.Q;
+  }
+
+  // Fallback if FFLogic module could not be loaded
+  if (ffNorm === 'D') return mapped.D ?? 0;
+  if (ffNorm === 'T') return mapped.T ? (q ^ 1) : q;
+  if (ffNorm === 'JK') {
+    const j = mapped.J ?? 0;
+    const k = mapped.K ?? 0;
     if (j === 0 && k === 0) return q;
     if (j === 0 && k === 1) return 0;
     if (j === 1 && k === 0) return 1;
     return q ^ 1;
   }
-  if (ff === 'SR' || ff === 'RS') {
-    const s = inp.S ?? 0;
-    const r = inp.R ?? 0;
-    if (s === 0 && r === 0) return q;
-    if (s === 0 && r === 1) return 0;
-    if (s === 1 && r === 0) return 1;
-    return 'INVALID';
+  if (ffNorm === 'RS-NAND' || ffNorm === 'SR-NAND') {
+    const sn = mapped.Sn !== undefined ? mapped.Sn : (mapped.S ?? 1);
+    const rn = mapped.Rn !== undefined ? mapped.Rn : (mapped.R ?? 1);
+    if (sn === 0 && rn === 0) return 'INVALID';
+    if (sn === 0 && rn === 1) return 1;
+    if (sn === 1 && rn === 0) return 0;
+    return q;
   }
-  return null;
+  const s = mapped.S ?? 0;
+  const r = mapped.R ?? 0;
+  if (s === 0 && r === 0) return q;
+  if (s === 0 && r === 1) return 0;
+  if (s === 1 && r === 0) return 1;
+  return 'INVALID';
 }
 
 /** Auto-detect unambiguous radix conversion questions in quiz text */
-function detectRadixQuiz(questionHtml) {
+export function detectRadixQuiz(questionHtml) {
   let q = decodeHtmlEntities(String(questionHtml || '').replace(/<[^>]+>/g, ''));
   // Convert Unicode subscripts ₂ ₈ ₁₀ ₁₆ to _2 _8 _10 _16
   q = q.replace(/[\u2080-\u2089]+/g, (sub) => {
     const ascii = sub.replace(/[\u2080-\u2089]/g, (c) => String(c.charCodeAt(0) - 0x2080));
     return `_${ascii}`;
   });
+  // Convert KaTeX braced base subscripts _{2|8|10|16} to _2 / _8 / _10 / _16
+  q = q.replace(/_\s*\{\s*(2|8|10|16)\s*\}/g, '_$1');
   q = q.replace(/\\(\(|\))|\$/g, '').replace(/\s+/g, ' ').trim();
+
+  // Skip arithmetic questions containing +, −, ×, ÷ (or spaced '-') between two numbers
+  const arithmeticBetweenNumbersRe =
+    /(?:[0-9A-Fa-f]+(?:_(?:2|8|10|16))?|\))\s*(?:[+\u2212\u00D7\u00F7]|\\times|\\div|\s+-\s+)\s*\(?[0-9A-Fa-f]/;
+  if (arithmeticBetweenNumbersRe.test(q)) {
+    return null;
+  }
 
   // Pattern 1: "(10110)_2" or "10110_2" ... "= ?_10" / "sang hệ 10" / "sang thập phân"
   const explicitBaseVal = q.match(/(?:\(([0-9A-Fa-f.]+)\)|([0-9A-Fa-f.]+))\s*_\s*(2|8|10|16)\b/);
@@ -505,16 +783,23 @@ function verifyKmap(cfg, label, errors, checks) {
   }
 
   const totalCells = 1 << vars;
+  const hasMaxterms =
+    (cfg.maxterms !== undefined && cfg.maxterms !== null && cfg.maxterms !== '') ||
+    (cfg.zeros !== undefined && cfg.zeros !== null && cfg.zeros !== '');
   const mode = String(cfg.mode || (zeros.length > 0 && ones.length === 0 ? 'pos' : 'sop')).toLowerCase();
 
+  // Match karnaugh-map.js identically: if maxterms/zeros are supplied (even with mode="sop"),
+  // initialize all non-zero, non-DC cells as 1s!
   let effectiveOnes = ones;
   let effectiveZeros = zeros;
-  if (mode === 'pos' && ones.length === 0) {
+  if ((hasMaxterms && ones.length === 0) || (mode === 'pos' && ones.length === 0 && zeros.length > 0)) {
     effectiveOnes = [];
     for (let i = 0; i < totalCells; i++) {
       if (!zerosSet.has(i) && !dcsSet.has(i)) effectiveOnes.push(i);
     }
+    effectiveZeros = zeros.filter((z) => !dcsSet.has(z));
   } else if (zeros.length === 0) {
+    effectiveOnes = ones.filter((o) => !dcsSet.has(o));
     effectiveZeros = [];
     for (let i = 0; i < totalCells; i++) {
       if (!onesSet.has(i) && !dcsSet.has(i)) effectiveZeros.push(i);
@@ -544,6 +829,7 @@ function verifyKmap(cfg, label, errors, checks) {
     label,
     vars,
     mode,
+    effectiveOnes,
     canonicalSOP: sopExpr,
     canonicalPOS: posExpr
   });
@@ -686,6 +972,45 @@ function verifyConversionExercise(cfg, label, errors, checks) {
   }
 }
 
+/**
+ * Extract the claimed single output bit ('0' or '1') from an answer string.
+ * Prioritizes explicit output clauses (Y=, F=, Q=, Q(t+1)=, ngõ ra, →) or exact single-bit answers,
+ * avoiding false matches against input digits like "A=0" in "Khi A=0, B=1 thì Y = 1".
+ */
+export function extractClaimedOutputBit(rawText) {
+  let clean = decodeHtmlEntities(String(rawText || '').replace(/<[^>]+>/g, ''))
+    .replace(/\\(\(|\))|\$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return null;
+
+  // 1. Exact single-bit answer
+  if (/^[01]$/.test(clean)) return clean;
+
+  // 2. Explicit output assignment: Y=..., F=..., Q=..., Q(t+1)=..., Q_{n+1}=..., ngõ ra ..., → ...
+  const explicitRe =
+    /(?:(?:ngõ\s*ra|đầu\s*ra|kết\s*quả|output)\s*(?:[YFQ](?:\([^)]*\)|_\{[^}]*\}|_[a-z0-9+]+|n\+1)?\s*)?(?:=|là|bằng|:)?\s*|(?:^|[\s,;.(])(?:Y|F|Q(?:\([^)]*\)|_\{[^}]*\}|_[a-z0-9+]+|n\+1)?)\s*=\s*|(?:→|=>|->)\s*(?:(?:[YFQ](?:\([^)]*\)|_\{[^}]*\}|_[a-z0-9+]+|n\+1)?)\s*=\s*)?)([01])(?![0-9])/gi;
+  let lastExplicit = null;
+  let m;
+  while ((m = explicitRe.exec(clean)) !== null) {
+    lastExplicit = m[1];
+  }
+  if (lastExplicit !== null) return lastExplicit;
+
+  // 3. Fallback when NO input-variable assignments (A=0, B=1, S=0, ...) are present:
+  //    accept ONLY if all standalone bits in the answer agree on a single value (e.g. "Mức cao (1)")
+  const hasInputAssign = /(?:^|[\s,;.(])[A-EG-PR-XZ]\s*=\s*[01](?![0-9])/i.test(clean);
+  if (hasInputAssign) return null;
+
+  const bits = new Set();
+  for (const bm of clean.matchAll(/(?:^|[^0-9A-Za-zÀ-ỹ])([01])(?![0-9A-Za-zÀ-ỹ])/g)) {
+    bits.add(bm[1]);
+  }
+  if (bits.size === 1) return Array.from(bits)[0];
+
+  return null;
+}
+
 /** Verify a quiz's answer against explicit `verify` metadata or auto-detected radix conversion */
 function verifyQuizLogic(cfg, label, errors, checks) {
   if (!cfg || typeof cfg !== 'object') return;
@@ -713,8 +1038,9 @@ function verifyQuizLogic(cfg, label, errors, checks) {
     if (kind === 'gate' && LogicCore) {
       const expected = String(LogicCore.computeGate(v.gate, v.inputs));
       const cleanAns = decodeHtmlEntities(ansStr.replace(/<[^>]+>/g, '')).trim();
-      if (!new RegExp(`(^|[^0-9])${expected}([^0-9]|$)`).test(cleanAns)) {
-        errors.push(`${label} [verify:gate]: ${v.gate}(${JSON.stringify(v.inputs)}) = ${expected}, but marked answer is "${cleanAns}".`);
+      const claimed = extractClaimedOutputBit(cleanAns);
+      if (claimed !== expected) {
+        errors.push(`${label} [verify:gate]: ${v.gate}(${JSON.stringify(v.inputs)}) = ${expected}, but marked answer is "${cleanAns}" (claimed=${claimed ?? 'none'}).`);
       }
       checks.push({ kind: 'quiz:gate', label, expected });
       return;
@@ -737,8 +1063,9 @@ function verifyQuizLogic(cfg, label, errors, checks) {
       const ast = LogicCore.parseBooleanExpr(normalizeBooleanHtmlToExpr(v.expr));
       const expected = String(LogicCore.evalBooleanAst(ast, v.inputs || {}));
       const cleanAns = decodeHtmlEntities(ansStr.replace(/<[^>]+>/g, '')).trim();
-      if (!new RegExp(`(^|[^0-9])${expected}([^0-9]|$)`).test(cleanAns)) {
-        errors.push(`${label} [verify:expr]: ${v.expr} at ${JSON.stringify(v.inputs)} = ${expected}, but marked answer is "${cleanAns}".`);
+      const claimed = extractClaimedOutputBit(cleanAns);
+      if (claimed !== expected) {
+        errors.push(`${label} [verify:expr]: ${v.expr} at ${JSON.stringify(v.inputs)} = ${expected}, but marked answer is "${cleanAns}" (claimed=${claimed ?? 'none'}).`);
       }
       checks.push({ kind: 'quiz:expr', label, expr: v.expr, expected });
       return;
@@ -771,14 +1098,16 @@ function verifyQuizLogic(cfg, label, errors, checks) {
 
     if (kind === 'ff') {
       const expected = computeFlipFlopNextState(v.ff, v.inputs, v.q);
-      const cleanAns = decodeHtmlEntities(ansStr.replace(/<[^>]+>/g, '')).trim().toLowerCase();
+      const cleanAns = decodeHtmlEntities(ansStr.replace(/<[^>]+>/g, '')).trim();
+      const cleanLower = cleanAns.toLowerCase();
       if (expected === 'INVALID') {
-        if (!/cấm|không xác định|invalid|forbidden|tránh/.test(cleanAns)) {
+        if (!/cấm|không xác định|invalid|forbidden|tránh/.test(cleanLower)) {
           errors.push(`${label} [verify:ff]: ${v.ff}(${JSON.stringify(v.inputs)}, Q=${v.q}) is INVALID/Cấm, but marked answer is "${ansStr}".`);
         }
       } else if (expected !== null) {
-        if (!new RegExp(`(^|[^0-9])${expected}([^0-9]|$)`).test(cleanAns)) {
-          errors.push(`${label} [verify:ff]: ${v.ff}(${JSON.stringify(v.inputs)}, Q=${v.q}) -> Q(t+1) = ${expected}, but marked answer is "${ansStr}".`);
+        const claimed = extractClaimedOutputBit(cleanAns);
+        if (claimed !== String(expected)) {
+          errors.push(`${label} [verify:ff]: ${v.ff}(${JSON.stringify(v.inputs)}, Q=${v.q}) -> Q(t+1) = ${expected}, but marked answer is "${ansStr}" (claimed=${claimed ?? 'none'}).`);
         }
       }
       checks.push({ kind: 'quiz:ff', label, ff: v.ff, expected });
@@ -911,7 +1240,8 @@ export function checkDeckLogic(html) {
     ok: errors.length === 0,
     enginesLoaded: {
       LogicCore: Boolean(LogicCore),
-      QuineMcCluskey: Boolean(QuineMcCluskey)
+      QuineMcCluskey: Boolean(QuineMcCluskey),
+      FFLogic: Boolean(FFLogic)
     },
     checksCount: checks.length,
     checks,

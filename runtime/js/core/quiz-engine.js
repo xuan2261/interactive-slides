@@ -13,25 +13,71 @@
     return String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' ');
   }
 
+  function sanitize(html) {
+    if (root.EduWidgets && typeof root.EduWidgets.sanitizeRichHTML === 'function') {
+      return root.EduWidgets.sanitizeRichHTML(html);
+    }
+    return String(html == null ? '' : html)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   function parseLegacyQuiz(el) {
-    var options = [];
-    try { options = JSON.parse(el.dataset.options || '[]'); } catch (e) { options = []; }
-    return {
-      type: el.dataset.type || 'mcq',
+    var type = String(el.dataset.type || 'mcq').toLowerCase();
+    var options;
+    if (el.dataset.options != null && el.dataset.options !== '') {
+      try {
+        var parsed = JSON.parse(el.dataset.options);
+        if (Array.isArray(parsed)) options = parsed;
+      } catch (e) {
+        options = [];
+      }
+    }
+
+    var correct;
+    if (type === 'fill') {
+      correct = el.dataset.answer != null ? el.dataset.answer : (el.dataset.correct || '');
+    } else if (type === 'tf') {
+      var rawCorrect = String(el.dataset.correct != null ? el.dataset.correct : '0').trim().toLowerCase();
+      if (rawCorrect === 'true' || rawCorrect === 'đúng' || rawCorrect === 'dung') {
+        correct = 0;
+      } else if (rawCorrect === 'false' || rawCorrect === 'sai') {
+        correct = 1;
+      } else {
+        var tfIdx = parseInt(rawCorrect, 10);
+        correct = Number.isFinite(tfIdx) ? tfIdx : 0;
+      }
+    } else {
+      var idx = parseInt(el.dataset.correct || '0', 10);
+      correct = Number.isFinite(idx) ? idx : 0;
+    }
+
+    var cfg = {
+      type: type,
       question: el.dataset.question || '',
-      options: options,
-      correct: el.dataset.type === 'fill' ? (el.dataset.answer || el.dataset.correct || '') : parseInt(el.dataset.correct || '0', 10),
+      correct: correct,
       explanation: el.dataset.explanation || '',
       mode: el.dataset.mode || 'click'
     };
+    if (options !== undefined) {
+      cfg.options = options;
+    }
+    return cfg;
   }
 
   function mountQuiz(el, rawCfg) {
     var type = (rawCfg.type || 'mcq').toLowerCase();
+    var defaultOptions = type === 'tf' ? ['Đúng', 'Sai'] : [];
+    var resolvedOptions = Array.isArray(rawCfg.options) && (rawCfg.options.length > 0 || type !== 'tf')
+      ? rawCfg.options
+      : defaultOptions;
     var cfg = {
       type: type,
       question: rawCfg.question || '',
-      options: Array.isArray(rawCfg.options) ? rawCfg.options : (type === 'tf' ? ['Đúng', 'Sai'] : []),
+      options: resolvedOptions,
       correct: rawCfg.correct,
       answers: Array.isArray(rawCfg.answers) ? rawCfg.answers : null,
       placeholder: rawCfg.placeholder || 'Nhập đáp án...',
@@ -39,8 +85,20 @@
       mode: rawCfg.mode || 'click'
     };
 
-    if (type === 'tf' && typeof cfg.correct === 'boolean') {
-      cfg.correct = cfg.correct ? 0 : 1;
+    if (type === 'tf') {
+      if (typeof cfg.correct === 'boolean') {
+        cfg.correct = cfg.correct ? 0 : 1;
+      } else if (typeof cfg.correct === 'string') {
+        var lc = cfg.correct.trim().toLowerCase();
+        if (lc === 'true' || lc === 'đúng' || lc === 'dung') {
+          cfg.correct = 0;
+        } else if (lc === 'false' || lc === 'sai') {
+          cfg.correct = 1;
+        } else {
+          var parsedTf = parseInt(lc, 10);
+          cfg.correct = Number.isFinite(parsedTf) ? parsedTf : 0;
+        }
+      }
     }
 
     el.classList.add('quiz');
@@ -52,7 +110,7 @@
 
       var qDiv = document.createElement('div');
       qDiv.className = 'quiz-question';
-      qDiv.innerHTML = cfg.question;
+      qDiv.innerHTML = sanitize(cfg.question);
       el.appendChild(qDiv);
 
       if (type === 'fill') {
@@ -63,7 +121,7 @@
 
       var exp = document.createElement('div');
       exp.className = 'quiz-explanation';
-      exp.innerHTML = cfg.explanation;
+      exp.innerHTML = sanitize(cfg.explanation);
       el.appendChild(exp);
 
       if (typeof root.renderMathInElement === 'function') {
@@ -108,7 +166,7 @@
       lbl.textContent = (LABELS[idx] || String(idx + 1)) + '.';
 
       var content = document.createElement('span');
-      content.innerHTML = text;
+      content.innerHTML = sanitize(text);
 
       li.appendChild(lbl);
       li.appendChild(content);
@@ -225,6 +283,48 @@
         group: 'core',
         title: 'Quiz Engine (MCQ / Đúng-Sai / Điền khuyết)',
         description: 'Câu hỏi tương tác có kiểm tra ngay, giải thích chi tiết và nút làm lại.',
+        schema: {
+          type: {
+            type: 'string',
+            enum: ['mcq', 'tf', 'fill'],
+            default: 'mcq',
+            description: 'Loại câu hỏi: trắc nghiệm (mcq), đúng/sai (tf), hoặc điền khuyết (fill).'
+          },
+          question: {
+            type: 'string',
+            required: true,
+            description: 'Nội dung câu hỏi (hỗ trợ HTML an toàn như <span class="over">, <sub>, <sup> và công thức KaTeX).'
+          },
+          options: {
+            type: 'array',
+            items: 'string',
+            description: 'Danh sách phương án cho mcq/tf (tf mặc định ["Đúng", "Sai"]).'
+          },
+          correct: {
+            type: 'number|boolean|string',
+            required: true,
+            description: 'Chỉ số đáp án đúng (0-based cho mcq/tf), boolean cho tf (true=0, false=1), hoặc đáp án chuỗi cho fill.'
+          },
+          answers: {
+            type: 'array',
+            items: 'string',
+            description: 'Danh sách các chuỗi đáp án được chấp nhận cho loại fill (không phân biệt hoa/thường và khoảng trắng thừa).'
+          },
+          placeholder: {
+            type: 'string',
+            default: 'Nhập đáp án...',
+            description: 'Văn bản gợi ý trong ô nhập liệu cho loại fill.'
+          },
+          explanation: {
+            type: 'string',
+            default: '',
+            description: 'Giải thích chi tiết hiển thị sau khi trả lời hoặc khi giáo viên nhấn phím R.'
+          },
+          verify: {
+            type: 'object',
+            description: 'Metadata tuỳ chọn cho check_logic.mjs tự kiểm chứng đáp án (kind: "gate"|"radix"|"expr"|"kmap").'
+          }
+        },
         configExample: {
           type: 'mcq',
           question: 'Cổng NAND cho ngõ ra Y = 0 khi nào?',

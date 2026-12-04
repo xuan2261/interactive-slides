@@ -27,7 +27,7 @@
     },
     'RS-NAND': {
       title: 'Flip-Flop RS (NAND — tích cực mức thấp)',
-      eqHtml: 'Q<sub>n+1</sub> = <span class="over">S</span> + R·Q<sub>n</sub> (<span class="over">S</span>=<span class="over">R</span>=0: Cấm)',
+      eqHtml: 'Q<sub>n+1</sub> = S + <span class="over">R</span>·Q<sub>n</sub> (với S=<span class="over">S̄</span>, R=<span class="over">R̄</span>; S̄=R̄=0: Cấm)',
       inputs: [
         { key: 'Sn', label: 'S̄', defaultVal: 1 },
         { key: 'Rn', label: 'R̄', defaultVal: 1 }
@@ -57,6 +57,10 @@
     }
   };
 
+  function toBit(v) {
+    return (v === 1 || v === '1' || v === true) ? 1 : 0;
+  }
+
   function normalizeType(type) {
     var t = String(type || 'JK').toUpperCase().trim().replace(/_/g, '-');
     if (t === 'SR-NOR' || t === 'RS' || t === 'SR') return 'RS-NOR';
@@ -74,14 +78,13 @@
    */
   function step(type, state, inputs) {
     var kind = normalizeType(type);
-    var q = (typeof state === 'object' && state !== null)
-      ? (state.Q ? 1 : 0)
-      : (state ? 1 : 0);
+    var qRaw = (typeof state === 'object' && state !== null) ? state.Q : state;
+    var q = Number(qRaw) ? 1 : 0;
     var inp = inputs || {};
 
     if (kind === 'RS-NOR') {
-      var S = inp.S ? 1 : 0;
-      var R = inp.R ? 1 : 0;
+      var S = toBit(inp.S);
+      var R = toBit(inp.R);
       if (S === 1 && R === 1) {
         return { Q: 0, Qn: 0, action: 'Cấm (S=R=1)', code: 'forbidden', invalid: true };
       }
@@ -95,10 +98,10 @@
     }
 
     if (kind === 'RS-NAND') {
-      var snRaw = inp.Sn !== undefined ? inp.Sn : (inp.Sbar !== undefined ? inp.Sbar : inp.S);
-      var rnRaw = inp.Rn !== undefined ? inp.Rn : (inp.Rbar !== undefined ? inp.Rbar : inp.R);
-      var Sn = snRaw ? 1 : 0;
-      var Rn = rnRaw ? 1 : 0;
+      var snRaw = inp.Sn !== undefined ? inp.Sn : (inp.Sbar !== undefined ? inp.Sbar : (inp.S !== undefined ? inp.S : 1));
+      var rnRaw = inp.Rn !== undefined ? inp.Rn : (inp.Rbar !== undefined ? inp.Rbar : (inp.R !== undefined ? inp.R : 1));
+      var Sn = toBit(snRaw);
+      var Rn = toBit(rnRaw);
       if (Sn === 0 && Rn === 0) {
         return { Q: 1, Qn: 1, action: 'Cấm (S̄=R̄=0)', code: 'forbidden', invalid: true };
       }
@@ -112,7 +115,7 @@
     }
 
     if (kind === 'D') {
-      var D = inp.D ? 1 : 0;
+      var D = toBit(inp.D);
       if (D === 1) {
         return { Q: 1, Qn: 0, action: 'Đặt theo D = 1', code: 'set', invalid: false };
       }
@@ -120,8 +123,8 @@
     }
 
     if (kind === 'JK') {
-      var J = inp.J ? 1 : 0;
-      var K = inp.K ? 1 : 0;
+      var J = toBit(inp.J);
+      var K = toBit(inp.K);
       if (J === 0 && K === 0) {
         return { Q: q, Qn: 1 - q, action: 'Giữ (Hold)', code: 'hold', invalid: false };
       }
@@ -136,7 +139,7 @@
     }
 
     if (kind === 'T') {
-      var T = inp.T ? 1 : 0;
+      var T = toBit(inp.T);
       if (T === 0) {
         return { Q: q, Qn: 1 - q, action: 'Giữ (Hold)', code: 'hold', invalid: false };
       }
@@ -345,7 +348,7 @@
     var cfg = rawCfg || {};
     var type = normalizeType(cfg.type);
     var meta = FF_META[type];
-    var initQ = cfg.initialQ ? 1 : 0;
+    var initQ = Number(cfg.initialQ) ? 1 : 0;
 
     container.classList.add('ff-simulator');
     container.innerHTML = '';
@@ -509,7 +512,12 @@
           group: 'dtso',
           title: 'Mô phỏng Flip-Flop (RS-NOR, RS-NAND, D, JK, T)',
           description: 'Mô phỏng tương tác 5 loại Flip-Flop chuẩn với nút cấp xung CLK, trạng thái Q/Q̄ và giản đồ sóng đa kênh.',
-          configExample: { type: 'JK' }
+          configExample: { type: 'JK' },
+          schema: {
+            type: { type: 'string', enum: ['RS-NOR', 'RS-NAND', 'D', 'JK', 'T'], default: 'JK', description: 'Loại Flip-Flop' },
+            initialQ: { type: 'integer', enum: [0, 1], default: 0, description: 'Trạng thái ban đầu Q (0 hoặc 1)' },
+            title: { type: 'string', description: 'Tiêu đề hiển thị tùy chỉnh' }
+          }
         }
       });
     }

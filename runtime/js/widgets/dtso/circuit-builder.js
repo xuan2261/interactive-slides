@@ -310,7 +310,11 @@
         group: 'dtso',
         title: 'Trình dựng mạch từ biểu thức Boolean',
         description: 'Tự động phân tích biểu thức Boolean thành sơ đồ cổng logic SVG tương tác, hỗ trợ dấu đảo nhóm !(A*B).',
-        configExample: { expr: '!(A*B)', inputs: ['A', 'B'] }
+        configExample: { expr: '!(A*B)', inputs: ['A', 'B'] },
+        schema: {
+          expr: { type: 'string', default: 'AB', description: 'Biểu thức Boolean (hỗ trợ !, ~, \', *, +, ^, (), hằng 0/1)' },
+          inputs: { type: 'array', items: 'string', description: 'Danh sách tên biến đầu vào tùy chọn (tự trích xuất thêm từ AST)' }
+        }
       }
     });
   }

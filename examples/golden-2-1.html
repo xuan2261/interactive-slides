@@ -1,5 +1,5 @@
 <!--
-  Golden v5 Authoring Reference — Bài 2.1: Đại số Logic & Các phần tử cơ bản
+  Golden v5.1 Authoring Reference — Bài 2.1: Đại số Logic & Các phần tử cơ bản
   Canonical markers (@@TITLE@@, @@THEME_OVERRIDE@@, @@SLIDES@@) + unified
   data-widget / data-config JSON contract (zero inline base64 bloat).
   Build offline deck:
@@ -8,13 +8,6 @@
 @@TITLE@@
 Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 @@THEME_OVERRIDE@@
-.diagram-img {
-  background: #ffffff;
-  padding: 8px;
-  border-radius: var(--radius);
-  max-width: 100%;
-  height: auto;
-}
 .card-box {
   background: var(--bg-card);
   padding: 0.6em 0.9em;
@@ -45,12 +38,6 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
   font-family: 'Consolas', 'Fira Code', monospace;
   overflow-wrap: anywhere;
 }
-.reveal .slides section {
-  box-sizing: border-box;
-}
-.reveal h2 {
-  margin-left: 56px;
-}
 .card-box .katex-display {
   font-size: 0.86em;
   overflow-x: auto;
@@ -62,6 +49,14 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 .reveal .column-50 {
   min-width: 0;
   flex: 1 1 320px;
+}
+.reveal .column-40 {
+  min-width: 0;
+  flex: 1 1 300px;
+}
+.reveal .column-60 {
+  min-width: 0;
+  flex: 1.45 1 380px;
 }
 .ic-grid {
   display: grid;
@@ -75,6 +70,7 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 <!-- ========== 1. BÌA & KHỞI ĐỘNG ========== -->
 
 <section class="slide-center">
+  <!-- replaced-image: slide-01-img-01.webp (thay ảnh nền bìa cũ bằng bố cục trang bìa chuẩn HVHQ và logo .hvhq-logo) -->
   <h3 class="fg-muted" style="font-weight:400;">Học viện Hải quân — Khoa Kỹ thuật Cơ sở</h3>
   <h4 class="fg-muted" style="font-weight:400;">Bộ môn Kỹ thuật Xung số – Vi xử lý</h4>
   <h1 style="margin-top:0.45em;">BÀI 2.1: ĐẠI SỐ LOGIC &amp; CÁC PHẦN TỬ CƠ BẢN</h1>
@@ -93,20 +89,25 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 
 <section>
   <h2>KIỂM TRA BÀI CŨ — CÂU 1</h2>
-  <div style="text-align:center;margin-bottom:0.35em;">
-    <img class="diagram-img"
-         src="../../Skill_Slide/CDSo_Slides/assets/images/HinhTracNghiemCau1_Bai21.png"
-         alt="Sơ đồ mạch hạn biên song song gồm điện trở R nối tiếp đường tín hiệu và nhánh diode D mắc nối tiếp nguồn E song song với tải"
-         style="max-height:185px;">
+  <!-- replaced-image: slide-02-img-01.png (thay bằng bản đầy đủ nhãn R, D, vi, vo, E tại assets/bai-2-1/HinhTracNghiemCau1_Bai21.png) -->
+  <div class="columns" style="max-width:1080px;margin:0 auto;align-items:center;">
+    <div class="column-40" style="text-align:center;">
+      <img class="diagram-img"
+           src="../evals/cases/assets/bai-2-1/HinhTracNghiemCau1_Bai21.png"
+           alt="Sơ đồ mạch hạn biên song song gồm điện trở R nối tiếp đường tín hiệu và nhánh diode D mắc nối tiếp nguồn E song song với tải"
+           style="max-height:260px;">
+    </div>
+    <div class="column-60">
+      <div data-widget="quiz" data-config='{
+        "type": "mcq",
+        "question": "Mạch hạn biên trên hình thuộc loại nào?",
+        "options": ["Hạn biên trên", "Hạn biên dưới", "Hạn biên hai phía", "Mạch khuếch đại"],
+        "correct": 0,
+        "explanation": "Hạn biên song song: nhánh D–E mắc song song với tải, khi \\(v_i > E\\) thì diode D thông nên \\(v_o \\approx E\\)."
+      }'></div>
+    </div>
   </div>
-  <div data-widget="quiz" data-config='{
-    "type": "mcq",
-    "question": "Mạch hạn biên trên hình thuộc loại nào?",
-    "options": ["Hạn biên trên", "Hạn biên dưới", "Hạn biên hai phía", "Mạch khuếch đại"],
-    "correct": 0,
-    "explanation": "Hạn biên song song: nhánh D–E mắc song song với tải, khi v_i &gt; E thì D thông nên v_o ≈ E"
-  }'></div>
-  <aside class="notes">Gọi học viên vừa quay số nhận dạng mạch và giải thích trạng thái dẫn/ngắt của diode D khi v_i &gt; E và v_i &lt; E. Nhấn mạnh đây là mạch hạn biên song song cắt phần đỉnh dương tại ngưỡng E.</aside>
+  <aside class="notes">Gọi học viên vừa quay số nhận dạng mạch và giải thích trạng thái dẫn/ngắt của diode D khi vᵢ > E và vᵢ < E. Nhấn mạnh đây là mạch hạn biên song song cắt phần đỉnh dương tại ngưỡng E.</aside>
 </section>
 
 <section>
@@ -119,6 +120,40 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
     "explanation": "Mạch dao động đa hài gồm 2 loại chính: đa hài tự kích (tự dao động không có trạng thái ổn định) và đa hài ngoại kích / dao động đợi (có 1 trạng thái ổn định, tạo 1 xung khi có xung kích)."
   }'></div>
   <aside class="notes">Gọi học viên thứ hai trả lời câu hỏi lý thuyết về phân loại mạch dao động đa hài và yêu cầu nêu nhanh đặc điểm trạng thái ổn định của từng loại.</aside>
+</section>
+
+<section>
+  <h2>KIỂM TRA BÀI CŨ — CÂU 3</h2>
+  <div data-widget="quiz" data-config='{
+    "type": "mcq",
+    "question": "Mạch đa hài ngoại kích (dao động đợi) hoạt động như thế nào khi nhận một xung kích?",
+    "options": [
+      "Tự dao động liên tục tạo chuỗi xung vuông không ngừng",
+      "Tạo ra một xung đầu ra có độ rộng xác định rồi tự trở về trạng thái ổn định",
+      "Giữ nguyên trạng thái hiện tại mãi mãi không thay đổi",
+      "Khuếch đại tuyến tính biên độ tín hiệu đầu vào"
+    ],
+    "correct": 1,
+    "explanation": "Đa hài ngoại kích (đơn ổn) chỉ có 1 trạng thái ổn định; khi nhận xung kích sẽ chuyển sang trạng thái tạm thời trong khoảng thời gian xác định bởi mạch RC rồi tự quay về trạng thái ban đầu."
+  }'></div>
+  <aside class="notes">Câu hỏi không cần hình giúp kiểm tra nhanh khả năng phân biệt cơ chế hoạt động giữa đa hài tự kích và đa hài ngoại kích (dao động đợi).</aside>
+</section>
+
+<section>
+  <h2>KIỂM TRA BÀI CŨ — CÂU 4</h2>
+  <div data-widget="quiz" data-config='{
+    "type": "mcq",
+    "question": "Tín hiệu số (digital) khác tín hiệu tương tự (analog) ở đặc điểm cơ bản nào?",
+    "options": [
+      "Biến thiên liên tục theo cả biên độ và thời gian",
+      "Chỉ nhận các giá trị rời rạc (thường là 2 mức logic 0 và 1)",
+      "Luôn có biên độ điện áp lớn hơn nhiều lần tín hiệu tương tự",
+      "Không bao giờ thay đổi mức điện áp trong quá trình truyền dẫn"
+    ],
+    "correct": 1,
+    "explanation": "Tín hiệu số chỉ nhận tập giá trị rời rạc (trong mạch số nhị phân là hai mức logic 0 và 1), giúp chống nhiễu tốt và thuận lợi cho xử lý bằng đại số logic."
+  }'></div>
+  <aside class="notes">Câu hỏi ngắn kết nối trực tiếp từ Chương 1 Kỹ thuật xung sang Chương 2 Kỹ thuật số, dẫn dắt vào hệ nhị phân và đại số logic.</aside>
 </section>
 
 <!-- ========== 3. MỤC ĐÍCH — YÊU CẦU — NỘI DUNG ========== -->
@@ -379,7 +414,28 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 </section>
 
 <section>
+  <h2>Sơ đồ cổng XOR chuyển đổi Binary ↔ Gray (Bổ trợ)</h2>
+  <p class="hint">Sơ đồ khối phép cộng modulo 2 (⊕) nối tiếp giữa các bit kề — minh họa nguyên lý chuyển đổi hai chiều</p>
+  <div class="columns" style="max-width:1060px;margin:0 auto;align-items:flex-start;">
+    <div class="column-50" style="text-align:center;">
+      <img class="diagram-img"
+           src="../evals/cases/assets/bai-2-1/slide-40-img-01.webp"
+           alt="Sơ đồ nguyên lý chuyển số nhị phân 0111 sang mã Gray 0100 bằng chuỗi phép cộng modulo 2"
+           style="max-height:360px;">
+    </div>
+    <div class="column-50" style="text-align:center;">
+      <img class="diagram-img"
+           src="../evals/cases/assets/bai-2-1/slide-41-img-01.webp"
+           alt="Sơ đồ nguyên lý chuyển mã Gray 1000 sang số nhị phân 1111 bằng chuỗi phép cộng modulo 2 hồi tiếp"
+           style="max-height:360px;">
+    </div>
+  </div>
+  <aside class="notes">So sánh trực quan hai sơ đồ mạch XOR: chiều Binary→Gray các cổng cộng modulo 2 nhận trực tiếp cặp bit kề của số nhị phân (xử lý song song được), còn chiều Gray→Binary có đường hồi tiếp nối tiếp từ bit MSB sang LSB.</aside>
+</section>
+
+<section>
   <h2>Bảng mã số tương tác (BCD, XS3, Gray &amp; LED 7 đoạn)</h2>
+  <!-- replaced-image: slide-15-img-01.png (thay bảng mã BCD 8421 tĩnh bằng widget code-converter tương tác kèm 2 LED 7 đoạn) -->
   <p class="hint">Nhập số thập phân (0–99) để quan sát đồng thời 4 dạng mã và hiển thị 2 LED 7 đoạn</p>
   <div data-widget="code-converter" data-config='{"max": 99, "initial": 25}'></div>
   <aside class="notes">Nhập lần lượt 0, 8, 25, 47, 99 để học viên quan sát LED 7 đoạn 2 chữ số và kiểm chứng ngay quy luật Gray chỉ thay đổi 1 bit khi tăng giảm 1 đơn vị.</aside>
@@ -425,15 +481,15 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
         <tr><th>Tính chất</th><th>Dạng AND</th><th>Dạng OR</th></tr>
       </thead>
       <tbody>
-        <tr><td>Đồng nhất</td><td class="mono">X · 1 = X</td><td class="mono">X + 0 = X</td></tr>
-        <tr><td>Phần tử null</td><td class="mono">X · 0 = 0</td><td class="mono">X + 1 = 1</td></tr>
+        <tr><td>Luật đồng nhất</td><td class="mono">X · 1 = X</td><td class="mono">X + 0 = X</td></tr>
+        <tr><td>Luật cưỡng bức (Null)</td><td class="mono">X · 0 = 0</td><td class="mono">X + 1 = 1</td></tr>
         <tr><td>Phần tử bù</td><td class="mono">X · <span class="over">X</span> = 0</td><td class="mono">X + <span class="over">X</span> = 1</td></tr>
         <tr><td>Lũy đẳng</td><td class="mono">X · X = X</td><td class="mono">X + X = X</td></tr>
         <tr><td>Phủ định kép</td><td colspan="2" class="mono" style="text-align:center;"><span class="over"><span class="over">X</span></span> = X</td></tr>
       </tbody>
     </table>
   </div>
-  <aside class="notes">Nhấn mạnh tính đối ngẫu giữa cột AND và cột OR (đổi dấu · thành +, đổi 0 thành 1) giúp học viên ghi nhớ rất nhanh cả 5 tính chất cơ bản.</aside>
+  <aside class="notes">Nhấn mạnh tính đối ngẫu giữa cột AND và cột OR (đổi dấu · thành +, đổi 0 thành 1) và phân biệt rõ luật Đồng nhất (X·1=X, X+0=X) với luật Cưỡng bức / Null (X·0=0, X+1=1).</aside>
 </section>
 
 <section>
@@ -445,9 +501,11 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 
 <section>
   <h2>Ví dụ rút gọn biểu thức Đại số Boole</h2>
+  <!-- replaced-image: slide-22-img-01.png (thay nét gạch ngang phủ định thứ 1 bằng widget boolean-steps) -->
+  <!-- replaced-image: slide-22-img-02.png (thay nét gạch ngang phủ định thứ 2 bằng widget boolean-steps) -->
   <p class="hint">Bấm nút "Bước tiếp →" để theo dõi từng phép biến đổi đại số và tên định luật áp dụng</p>
   <div data-widget="boolean-steps" data-config='{"example": 1}'></div>
-  <aside class="notes">Chạy từng bước rút gọn biểu thức AB C̄ + ABC + ABCD = AB. Lưu ý giải thích rõ bước đặt nhân tử chung AB và bước dùng tính chất phần tử null (1 + CD = 1).</aside>
+  <aside class="notes">Chạy từng bước rút gọn biểu thức AB C̄ + ABC + ABCD = AB. Lưu ý giải thích rõ bước đặt nhân tử chung AB và bước dùng luật cưỡng bức / Null (1 + CD = 1).</aside>
 </section>
 
 <section>
@@ -498,6 +556,7 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 
 <section>
   <h2>b. Phần tử AND (Và) — IC 7408</h2>
+  <!-- replaced-image: slide-25-img-01.png (thay hình tĩnh cổng AND bằng widget gate-simulator, truth-table và timing-diagram) -->
   <p>Hàm logic: <strong class="mono">Y = A · B</strong> &nbsp;|&nbsp; <span class="hint">Y = 1 khi và chỉ khi mọi đầu vào đều bằng 1</span></p>
   <div class="widget-row">
     <div data-widget="gate-simulator" data-config='{"gate": "AND", "inputs": 2}'></div>
@@ -509,6 +568,7 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 
 <section>
   <h2>c. Phần tử NAND (Đảo – Và) — IC 7400</h2>
+  <!-- replaced-image: slide-26-img-01.png (thay hình tĩnh cổng NAND bằng widget gate-simulator, truth-table và timing-diagram) -->
   <p>Hàm logic: <strong class="mono">Y = <span class="over">A · B</span></strong> &nbsp;|&nbsp; <span class="hint">Y = 0 chỉ khi mọi đầu vào bằng 1 (cổng vạn năng)</span></p>
   <div class="widget-row">
     <div data-widget="gate-simulator" data-config='{"gate": "NAND", "inputs": 2}'></div>
@@ -520,6 +580,7 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 
 <section>
   <h2>d. Phần tử OR (Hoặc) — IC 7432</h2>
+  <!-- replaced-image: slide-27-img-01.png (thay hình tĩnh cổng OR bằng widget gate-simulator, truth-table và timing-diagram) -->
   <p>Hàm logic: <strong class="mono">Y = A + B</strong> &nbsp;|&nbsp; <span class="hint">Y = 1 khi có ít nhất một đầu vào bằng 1</span></p>
   <div class="widget-row">
     <div data-widget="gate-simulator" data-config='{"gate": "OR", "inputs": 2}'></div>
@@ -531,6 +592,7 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 
 <section>
   <h2>e. Phần tử NOR (Đảo – Hoặc) — IC 7402</h2>
+  <!-- replaced-image: slide-28-img-01.png (thay hình tĩnh cổng NOR bằng widget gate-simulator, truth-table và timing-diagram) -->
   <p>Hàm logic: <strong class="mono">Y = <span class="over">A + B</span></strong> &nbsp;|&nbsp; <span class="hint">Y = 1 chỉ khi mọi đầu vào bằng 0 (IC chuẩn: 7402 / 74LS02)</span></p>
   <div class="widget-row">
     <div data-widget="gate-simulator" data-config='{"gate": "NOR", "inputs": 2}'></div>
@@ -542,6 +604,7 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 
 <section>
   <h2>f. Phần tử XOR (Cộng modulo 2) — IC 7486</h2>
+  <!-- replaced-image: slide-29-img-01.png (thay hình tĩnh cổng XOR bằng widget gate-simulator, truth-table và timing-diagram) -->
   <p>Hàm logic: <strong class="mono">Y = A ⊕ B = <span class="over">A</span>·B + A·<span class="over">B</span></strong> &nbsp;|&nbsp; <span class="hint">Y = 1 khi hai đầu vào khác nhau</span></p>
   <div class="widget-row">
     <div data-widget="gate-simulator" data-config='{"gate": "XOR", "inputs": 2}'></div>
@@ -553,6 +616,7 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 
 <section>
   <h2>g. Phần tử XNOR (Đảo cộng modulo 2) — IC 74266</h2>
+  <!-- replaced-image: slide-30-img-01.png (thay hình tĩnh cổng XNOR bằng widget gate-simulator, truth-table và timing-diagram) -->
   <p>Hàm logic: <strong class="mono">Y = <span class="over">A ⊕ B</span> = A·B + <span class="over">A</span>·<span class="over">B</span></strong> &nbsp;|&nbsp; <span class="hint">Y = 1 khi hai đầu vào bằng nhau (bộ so sánh 1 bit)</span></p>
   <div class="widget-row">
     <div data-widget="gate-simulator" data-config='{"gate": "XNOR", "inputs": 2}'></div>
@@ -609,6 +673,12 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 
 <section>
   <h2>Sơ đồ chân IC số họ 74xx tương tác</h2>
+  <!-- replaced-image: slide-34-img-01.png (thay ảnh chân 74LS04 tĩnh bằng widget ic-pinout 7404) -->
+  <!-- replaced-image: slide-34-img-02.png (thay ảnh chân 74LS08 tĩnh bằng widget ic-pinout 7408) -->
+  <!-- replaced-image: slide-34-img-03.png (thay ảnh chân 74LS00 tĩnh bằng widget ic-pinout 7400) -->
+  <!-- replaced-image: slide-34-img-04.png (thay ảnh chân 74LS32 tĩnh bằng widget ic-pinout 7432) -->
+  <!-- replaced-image: slide-34-img-05.png (thay ảnh chân 74LS02 tĩnh bằng widget ic-pinout 7402) -->
+  <!-- replaced-image: slide-34-img-06.png (thay ảnh chân 74LS86 tĩnh bằng widget ic-pinout 7486) -->
   <p class="hint">Rê chuột lên từng chân để xem chức năng; click vào 1 chân để tô sáng cả cổng logic tương ứng</p>
   <div class="ic-grid">
     <div data-widget="ic-pinout" data-config='{"ic": "7404"}'></div>
@@ -641,20 +711,27 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
   <aside class="notes">Cho học viên thao tác chuyển đổi A, B trên mạch XOR để thấy luồng tín hiệu đi qua từng cổng NOT, AND và OR hội tụ ra ngõ ra Y.</aside>
 </section>
 
-<!-- ========== 10. BÀI TẬP BẢNG TRẠNG THÁI (1 BÀI/SLIDE) & QUIZ CỦNG CỐ ========== -->
+<!-- ========== 10. BÀI TẬP BẢNG TRẠNG THÁI, GIẢN ĐỒ XUNG (1 BÀI/SLIDE) & QUIZ CỦNG CỐ ========== -->
 
 <section>
   <h2>Bài tập 7: Hoàn thành bảng trạng thái cổng NAND</h2>
-  <p class="hint">Kéo hoặc click đặt giá trị 0/1 vào cột ngõ ra Y rồi bấm Kiểm tra</p>
+  <p class="hint">Điền cột ngõ ra Y của cổng NAND (đảo của AND) bằng cách kéo hoặc click thẻ 0/1 rồi bấm Kiểm tra</p>
   <div data-widget="tt-exercise" data-config='{"gate": "NAND"}'></div>
   <aside class="notes">Mỗi bài tập bảng trạng thái đặt trên 1 slide riêng. Gọi học viên hoàn thành cột Y cho cổng NAND (1, 1, 1, 0).</aside>
 </section>
 
 <section>
   <h2>Bài tập 8: Hoàn thành bảng trạng thái cổng XOR</h2>
-  <p class="hint">Kéo hoặc click đặt giá trị 0/1 vào cột ngõ ra Y rồi bấm Kiểm tra</p>
+  <p class="hint">Điền cột ngõ ra Y của cổng XOR (bằng 1 khi hai đầu vào khác nhau) bằng cách kéo hoặc click thẻ 0/1</p>
   <div data-widget="tt-exercise" data-config='{"gate": "XOR"}'></div>
   <aside class="notes">Gọi học viên tiếp theo hoàn thành cột Y cho cổng XOR (0, 1, 1, 0) và phân biệt với XNOR.</aside>
+</section>
+
+<section>
+  <h2>Bài tập 9: Hoàn thành giản đồ xung cổng AND</h2>
+  <p class="hint">Quan sát hai sóng đầu vào A, B qua 4 chu kỳ rồi kéo hoặc click thẻ 0/1 dựng dạng sóng ngõ ra Y của cổng AND</p>
+  <div data-widget="td-exercise" data-config='{"gate": "AND"}'></div>
+  <aside class="notes">Gọi một học viên lên bảng thực hành vẽ giản đồ xung ngõ ra cho cổng AND (0, 0, 0, 1 theo 4 chu kỳ tổ hợp 00, 01, 10, 11). Mỗi slide chỉ đặt đúng 1 bài tập tương tác.</aside>
 </section>
 
 <section>
@@ -679,6 +756,71 @@ Bài 2.1 — Đại số Logic & Các phần tử cơ bản
     "explanation": "Đúng. Ở IC 7402 (Quad 2-input NOR), cổng thứ nhất có chân 1 là ngõ ra 1Y và chân 2–3 là đầu vào 1A, 1B; cần chú ý khi cắm mạch thực hành để tránh chập ngõ ra."
   }'></div>
   <aside class="notes">Câu hỏi Đúng/Sai khắc sâu lưu ý thực hành về sơ đồ chân IC 7402.</aside>
+</section>
+
+<!-- ========== 10b. KIỂM TRA TRẮC NGHIỆM NHANH TỔNG HỢP (PPTX S35–37) ========== -->
+
+<section>
+  <h2>Trắc nghiệm nhanh tổng hợp — Câu 1 (Hệ đếm)</h2>
+  <!-- replaced-image: slide-35-img-01.png (chuyển ảnh câu hỏi trắc nghiệm hệ đếm thành widget quiz tương tác) -->
+  <div data-widget="quiz" data-config='{
+    "type": "mcq",
+    "question": "Câu nào sau đây mô tả <strong>không đúng</strong> về hệ đếm?",
+    "options": [
+      "Hệ đếm thập phân sử dụng 10 chữ số từ 0 đến 9",
+      "Hệ đếm cơ số 8 sử dụng các chữ số từ 0 đến 7",
+      "Hệ đếm nhị phân sử dụng hai chữ số là 0 và 1",
+      "Hệ đếm thập lục phân (Hexa) sử dụng các số {0, 1, 2, …, 14, 15}"
+    ],
+    "correct": 3,
+    "explanation": "Phát biểu D không đúng: hệ đếm thập lục phân (cơ số 16) dùng 16 ký hiệu đơn gồm 0–9 và các chữ cái A, B, C, D, E, F (đại diện cho giá trị 10–15), không dùng số hai chữ số làm ký hiệu cơ sở."
+  }'></div>
+  <aside class="notes">Câu 1 trắc nghiệm nhanh cuối bài theo giáo án gốc (PPTX slide 35): nhắc học viên đọc kỹ từ khóa phủ định "không đúng".</aside>
+</section>
+
+<section>
+  <h2>Trắc nghiệm nhanh tổng hợp — Câu 2 (Đại số logic)</h2>
+  <!-- replaced-image: slide-36-img-01.png (chuyển ảnh câu hỏi biểu thức ĐSLG thành widget quiz tương tác) -->
+  <div data-widget="quiz" data-config='{
+    "type": "mcq",
+    "question": "Trong các biểu thức của đại số logic sau đây (X là biến logic), biểu thức nào <strong>không đúng</strong>?",
+    "options": [
+      "X · &lt;span class=\"over\"&gt;X&lt;/span&gt; = 0",
+      "X + X = X",
+      "X · X = X",
+      "X + 1 = X"
+    ],
+    "correct": 3,
+    "explanation": "Biểu thức D sai: theo luật cưỡng bức (Null) của phép OR thì X + 1 = 1 (không phải X). Luật đồng nhất của phép OR là X + 0 = X."
+  }'></div>
+  <aside class="notes">Câu 2 trắc nghiệm nhanh theo giáo án gốc (PPTX slide 36): khắc sâu sự phân biệt giữa X + 1 = 1 (luật cưỡng bức / Null) và X + 0 = X (luật đồng nhất).</aside>
+</section>
+
+<section>
+  <h2>Trắc nghiệm nhanh tổng hợp — Câu 3 (Ký hiệu NAND)</h2>
+  <div class="columns" style="max-width:1080px;margin:0 auto;align-items:center;">
+    <div class="column-50" style="text-align:center;">
+      <img class="diagram-img"
+           src="../evals/cases/assets/bai-2-1/slide-37-img-01.png"
+           alt="Bốn ký hiệu phần tử logic chuẩn IEEE được gán nhãn A (XNOR), B (NOR), C (NAND) và D (AND)"
+           style="max-height:340px;">
+    </div>
+    <div class="column-50">
+      <div data-widget="quiz" data-config='{
+        "type": "mcq",
+        "question": "Quan sát hình bên, ký hiệu nào là của phần tử logic NAND?",
+        "options": [
+          "Ký hiệu A",
+          "Ký hiệu B",
+          "Ký hiệu C",
+          "Ký hiệu D"
+        ],
+        "correct": 2,
+        "explanation": "Đáp án đúng là ký hiệu C: thân phẳng dạng cổng AND kèm vòng tròn đảo ở ngõ ra tạo thành cổng NAND (A là XNOR, B là NOR, D là AND)."
+      }'></div>
+    </div>
+  </div>
+  <aside class="notes">Câu 3 trắc nghiệm nhanh theo giáo án gốc (PPTX slide 37): yêu cầu học viên gọi tên cả 4 ký hiệu A (XNOR), B (NOR), C (NAND), D (AND) để củng cố nhận dạng chuẩn IEEE.</aside>
 </section>
 
 <!-- ========== 11. TỔNG KẾT & HƯỚNG DẪN TỰ HỌC ========== -->

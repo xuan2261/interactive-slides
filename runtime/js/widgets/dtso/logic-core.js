@@ -8,17 +8,21 @@
 (function (root) {
   'use strict';
 
+  function toBit(v) {
+    return (v === 1 || v === '1' || v === true) ? 1 : 0;
+  }
+
   /**
    * Compute digital logic gate output from input bits (0/1).
    * @param {string} type Gate name: AND, OR, NOT, NAND, NOR, XOR, XNOR, BUF
-   * @param {Array<number|boolean>} inputs Input values
+   * @param {Array<number|boolean|string>} inputs Input values
    * @returns {number} 0 or 1
    */
   function computeGate(type, inputs) {
     var t = String(type || '').toUpperCase().trim();
     var arr = Array.isArray(inputs)
-      ? inputs.map(function (v) { return v ? 1 : 0; })
-      : [inputs ? 1 : 0];
+      ? inputs.map(toBit)
+      : [toBit(inputs)];
 
     switch (t) {
       case 'AND':
@@ -140,8 +144,8 @@
         tokens.push({ type: 'CONST', value: ch === '1' ? 1 : 0 });
       } else if (/[A-Za-z]/.test(ch)) {
         var name = ch.toUpperCase();
-        // Attach optional ASCII or Unicode subscript digits (e.g. X1, Q0, X₁, X₂)
-        while (i + 1 < src.length && /[0-9\u2080-\u2089]/.test(src[i + 1])) {
+        // Attach optional ASCII/Unicode subscript digits and underscores (e.g. X1, Q0, A_1, X₁, X₂)
+        while (i + 1 < src.length && /[0-9\u2080-\u2089_]/.test(src[i + 1])) {
           name += src[i + 1];
           i++;
         }
@@ -204,7 +208,9 @@
   }
 
   function parseAtom(tokens, pos) {
-    if (pos.i >= tokens.length) return { op: 'CONST', value: 0 };
+    if (pos.i >= tokens.length) {
+      throw new Error('Unexpected end of Boolean expression');
+    }
     var t = tokens[pos.i];
     if (t.type === 'VAR') {
       pos.i++;
@@ -217,13 +223,13 @@
     if (t.type === 'LPAREN') {
       pos.i++;
       var node = parseOr(tokens, pos);
-      if (pos.i < tokens.length && tokens[pos.i].type === 'RPAREN') {
-        pos.i++;
+      if (pos.i >= tokens.length || tokens[pos.i].type !== 'RPAREN') {
+        throw new Error('Missing closing parenthesis ")" in Boolean expression');
       }
+      pos.i++;
       return node;
     }
-    pos.i++;
-    return { op: 'CONST', value: 0 };
+    throw new Error('Unexpected token "' + t.type + '" at position ' + pos.i);
   }
 
   /**
@@ -236,7 +242,14 @@
     var tokens = tokenizeBoolean(expr);
     if (tokens.length === 0) return { op: 'CONST', value: 0 };
     var pos = { i: 0 };
-    return parseOr(tokens, pos);
+    var ast = parseOr(tokens, pos);
+    if (pos.i < tokens.length) {
+      throw new Error(
+        'Unexpected trailing token "' + tokens[pos.i].type +
+        '" at position ' + pos.i + ' in Boolean expression: "' + expr + '"'
+      );
+    }
+    return ast;
   }
 
   /**
@@ -252,7 +265,7 @@
       case 'CONST':
         return ast.value ? 1 : 0;
       case 'VAR':
-        return map[ast.name] ? 1 : 0;
+        return toBit(map[ast.name]);
       case 'NOT':
         return evalBooleanAst(ast.args[0], map) ? 0 : 1;
       case 'AND':
@@ -267,10 +280,15 @@
   }
 
   function escapeHTML(str) {
-    return String(str)
+    if (root.EduWidgets && typeof root.EduWidgets.escapeHTML === 'function') {
+      return root.EduWidgets.escapeHTML(str);
+    }
+    return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   /**

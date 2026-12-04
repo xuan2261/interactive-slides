@@ -11,6 +11,7 @@
 
   var GRAY2 = ['0', '1'];
   var GRAY4 = ['00', '01', '11', '10'];
+  var BIN4 = ['00', '01', '10', '11'];
   var GROUP_COLORS = [
     'var(--accent)',
     'var(--accent2)',
@@ -19,6 +20,18 @@
     'var(--accent-dim)',
     'var(--text-primary)'
   ];
+
+  function esc(s) {
+    if (root.EduWidgets && typeof root.EduWidgets.escapeHTML === 'function') {
+      return root.EduWidgets.escapeHTML(s);
+    }
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
   function getQM() {
     if (root.EduWidgets && root.EduWidgets.QuineMcCluskey) {
@@ -176,7 +189,9 @@
     if (el.dataset.maxterms !== undefined) cfg.maxterms = el.dataset.maxterms;
     if (el.dataset.dc !== undefined) cfg.dontCares = el.dataset.dc;
     if (el.dataset.dontCares !== undefined) cfg.dontCares = el.dataset.dontCares;
-    if (el.dataset.varsNames) cfg.varNames = el.dataset.varsNames.split(',');
+    var rawVarNames = el.dataset.varNames !== undefined ? el.dataset.varNames : el.dataset.varsNames;
+    if (rawVarNames) cfg.varNames = rawVarNames.split(',').map(function (s) { return s.trim(); });
+    if (el.dataset.indexing !== undefined) cfg.indexing = el.dataset.indexing;
     return cfg;
   }
 
@@ -185,10 +200,14 @@
     var vars = parseInt(cfg.vars, 10);
     if (vars !== 2 && vars !== 3 && vars !== 4) vars = 4;
     var mode = String(cfg.mode || 'sop').toLowerCase() === 'pos' ? 'pos' : 'sop';
+    var indexing = String(cfg.indexing || 'gray').toLowerCase() === 'binary' ? 'binary' : 'gray';
 
     var defaultNames = ['A', 'B', 'C', 'D'].slice(0, vars);
-    var varNames = Array.isArray(cfg.varNames) && cfg.varNames.length >= vars
-      ? cfg.varNames.slice(0, vars)
+    var rawNames = typeof cfg.varNames === 'string'
+      ? cfg.varNames.split(',').map(function (s) { return s.trim(); }).filter(Boolean)
+      : cfg.varNames;
+    var varNames = Array.isArray(rawNames) && rawNames.length >= vars
+      ? rawNames.slice(0, vars).map(function (s) { return String(s); })
       : defaultNames;
 
     var rowBits, colBits;
@@ -196,8 +215,9 @@
     else if (vars === 3) { rowBits = 1; colBits = 2; }
     else { rowBits = 2; colBits = 2; }
 
-    var rowLabels = rowBits === 1 ? GRAY2 : GRAY4;
-    var colLabels = colBits === 1 ? GRAY2 : GRAY4;
+    var labels4 = indexing === 'binary' ? BIN4 : GRAY4;
+    var rowLabels = rowBits === 1 ? GRAY2 : labels4;
+    var colLabels = colBits === 1 ? GRAY2 : labels4;
     var rows = rowLabels.length;
     var cols = colLabels.length;
     var totalCells = rows * cols;
@@ -245,8 +265,9 @@
     var headerRow = document.createElement('tr');
     var corner = document.createElement('th');
     corner.className = 'km-corner';
-    corner.innerHTML = (rowBits === 2 ? varNames[0] + varNames[1] : varNames[0]) +
-      ' \\ ' + (colBits === 2 ? varNames[rowBits] + varNames[rowBits + 1] : varNames[rowBits]);
+    var rowVarLabel = rowBits === 2 ? (varNames[0] + varNames[1]) : varNames[0];
+    var colVarLabel = colBits === 2 ? (varNames[rowBits] + varNames[rowBits + 1]) : varNames[rowBits];
+    corner.innerHTML = esc(rowVarLabel) + ' \\ ' + esc(colVarLabel);
     headerRow.appendChild(corner);
     for (var c = 0; c < cols; c++) {
       var th = document.createElement('th');
@@ -299,6 +320,7 @@
     var state = {
       vars: vars,
       mode: mode,
+      indexing: indexing,
       rows: rows,
       cols: cols,
       rowLabels: rowLabels,
@@ -306,6 +328,7 @@
       varNames: varNames,
       values: values,
       cells: cells,
+      corner: corner,
       table: table,
       groupOverlay: groupOverlay,
       resultEl: resultEl
@@ -347,6 +370,17 @@
           mode: 'pos',
           maxterms: [3, 6],
           dontCares: [1]
+        },
+        schema: {
+          vars: { type: 'integer', enum: [2, 3, 4], default: 4, description: 'Số biến (2, 3 hoặc 4)' },
+          mode: { type: 'string', enum: ['sop', 'pos'], default: 'sop', description: 'Chế độ rút gọn SOP (tuyển) hoặc POS (hội)' },
+          minterms: { type: 'array|string', description: 'Danh sách chỉ số minterm (giá trị 1)' },
+          maxterms: { type: 'array|string', description: 'Danh sách chỉ số maxterm (giá trị 0)' },
+          dontCares: { type: 'array|string', description: 'Danh sách chỉ số tùy định don\'t-care (ô x)' },
+          varNames: { type: 'array', items: 'string', description: 'Tên các biến hiển thị (mặc định A, B, C, D)' },
+          indexing: { type: 'string', enum: ['gray', 'binary'], default: 'gray', description: 'Thứ tự chỉ số hàng/cột: gray (00,01,11,10) hoặc binary (00,01,10,11)' },
+          autoSolve: { type: 'boolean', default: false, description: 'Tự động giải ngay cả khi chưa truyền minterms/maxterms' },
+          expected: { type: 'string', description: 'Biểu thức Boolean kỳ vọng để công cụ kiểm định đối chiếu' }
         }
       }
     });

@@ -1,6 +1,6 @@
-# Mẫu Slide Chuẩn (12 Slide Patterns v5)
+# Mẫu Slide Chuẩn (12 Slide Patterns v5.1)
 
-12 mẫu `<section>` sao chép trực tiếp vào khối `@@SLIDES@@`. Mọi widget tuân thủ cú pháp `data-widget` + `data-config` (`references/authoring-contract.md`) và bảng thuộc tính chi tiết tại `references/widget-catalog.md`.
+12 mẫu `<section>` sao chép trực tiếp vào khối `@@SLIDES@@`. Mọi widget tuân thủ cú pháp `data-widget` + `data-config` (`references/authoring-contract.md`), dùng biến CSS/`class="diagram-img"` (không hardcode mã màu hex trong inline `style="..."`) và tra cứu đầy đủ tại `references/widget-catalog.md`.
 
 ## 1. Bìa bài giảng (HVHQ Title Slide)
 
@@ -31,8 +31,8 @@
 <section>
   <h2>KIỂM TRA BÀI CŨ — CÂU 1</h2>
   <div style="text-align:center;margin-bottom:0.4em;">
-    <img src="work/images/cau1.png" alt="Sơ đồ mạch hạn biên trên R-D"
-         style="max-height:190px;background:#fff;padding:8px;border-radius:var(--radius);">
+    <img class="diagram-img" src="work/images/cau1.png" alt="Sơ đồ mạch hạn biên trên R-D"
+         style="max-height:190px;">
   </div>
   <div data-widget="quiz" data-config='{
     "type": "mcq",
@@ -120,8 +120,8 @@
   <h2>Cấu trúc mạch dồn kênh (MUX 4→1)</h2>
   <div class="columns" style="align-items:center;">
     <div class="column-50" style="text-align:center;">
-      <img src="work/images/mux41.png" alt="Sơ đồ khối bộ dồn kênh 4 sang 1"
-           style="max-height:360px;background:#fff;padding:8px;border-radius:var(--radius);">
+      <img class="diagram-img" src="work/images/mux41.png" alt="Sơ đồ khối bộ dồn kênh 4 sang 1"
+           style="max-height:360px;">
       <p class="hint">Hình: Ký hiệu và đường chọn S1, S0 của MUX 4→1</p>
     </div>
     <div class="column-50">
@@ -154,11 +154,11 @@
 ## 10. Slide Bìa Karnaugh / Mạch tổ hợp / Hệ tuần tự
 
 ```html
-<!-- Mẫu A: Bìa Karnaugh tương tác -->
+<!-- Mẫu A: Bìa Karnaugh tương tác (indexing mặc định "gray", có thể đặt "binary" khi giảng dẫn nhập) -->
 <section>
   <h2>Rút gọn hàm 3 biến bằng bìa Karnaugh</h2>
-  <div data-widget="kmap" data-config='{"vars": 3, "minterms": [1, 3, 5, 7]}'></div>
-  <aside class="notes">Nhấn mạnh quy tắc khoanh nhóm 2^k ô lớn nhất có thể.</aside>
+  <div data-widget="kmap" data-config='{"vars": 3, "minterms": [1, 3, 5, 7], "indexing": "gray"}'></div>
+  <aside class="notes">Nhấn mạnh quy tắc khoanh nhóm 2^k ô lớn nhất có thể theo mã Gray.</aside>
 </section>
 
 <!-- Mẫu B: Mô phỏng Flip-Flop hoặc Bộ đếm -->
@@ -171,8 +171,10 @@
 
 ## 11. Slide bài tập đơn (tối đa 1 bài tập/slide)
 
+Đặt duy nhất **1 widget bài tập** (`conversion-exercise`, `tt-exercise` hoặc `td-exercise`) trên mỗi `<section>` để tránh tụt màn hình khi tăng cỡ chữ lên 56px:
+
 ```html
-<!-- Ưu tiên dạng kéo-thả có sẵn chip đáp án -->
+<!-- Dạng kéo-thả có sẵn chip đáp án (chuyển đổi hệ đếm / mã Gray) -->
 <section>
   <h2>Bài tập: Chuyển Binary → Gray (Kéo – thả)</h2>
   <p class="hint">Kéo các bit 0/1 vào đúng vị trí mã Gray rồi bấm Kiểm tra</p>
@@ -180,12 +182,20 @@
   <aside class="notes">Mỗi slide chỉ đặt 1 bài tập để không bị tụt màn hình khi tăng cỡ chữ.</aside>
 </section>
 
-<!-- Giữ nguyên dạng điền trực tiếp khi cần luyện tính toán -->
+<!-- Dạng điền trực tiếp khi cần luyện tính toán -->
 <section>
   <h2>Bài tập: Chuyển Nhị phân → Hex (Điền đáp án)</h2>
   <p class="hint">Nhóm 4 bit từ phải sang trái và điền chữ số thập lục phân</p>
   <div data-widget="conversion-exercise" data-config='{"type": "bin2hex", "value": "101111001010", "mode": "input"}'></div>
   <aside class="notes">Yêu cầu học viên đọc nhóm 4 bit trước khi điền kết quả.</aside>
+</section>
+
+<!-- Dạng hoàn thiện giản đồ xung (td-exercise) — tương tự dùng tt-exercise cho bảng trạng thái -->
+<section>
+  <h2>Bài tập: Hoàn thiện giản đồ xung cổng NAND</h2>
+  <p class="hint">Kéo thả (hoặc bấm chọn) mức 0/1 vào 4 mốc thời gian ngõ ra Y rồi bấm Kiểm tra</p>
+  <div data-widget="td-exercise" data-config='{"gate": "NAND"}'></div>
+  <aside class="notes">Cho học viên đối chiếu từng cặp xung A, B theo từng chu kỳ trước khi bấm Kiểm tra.</aside>
 </section>
 ```
 

@@ -25,17 +25,38 @@
    */
   function normalizeConfig(rawCfg) {
     var cfg = rawCfg || {};
-    var bits = parseInt(cfg.bits, 10);
-    if (isNaN(bits)) bits = 3;
+    var hasBits = cfg.bits !== undefined && cfg.bits !== null && cfg.bits !== '';
+    var hasStart = cfg.start !== undefined && cfg.start !== null && cfg.start !== '';
+    var hasEnd = cfg.end !== undefined && cfg.end !== null && cfg.end !== '';
+    var hasMod = cfg.modulus !== undefined && cfg.modulus !== null && cfg.modulus !== '';
+    var hasDir = cfg.direction !== undefined && cfg.direction !== null && String(cfg.direction).trim() !== '';
+
+    var bits;
+    if (hasBits) {
+      bits = parseInt(cfg.bits, 10);
+      if (isNaN(bits)) bits = 3;
+    } else if (hasMod) {
+      var rawMod = parseInt(cfg.modulus, 10);
+      if (isNaN(rawMod) || rawMod < 2) rawMod = 2;
+      var needed = rawMod;
+      if (hasStart) needed = Math.max(needed, (parseInt(cfg.start, 10) || 0) + 1);
+      if (hasEnd) needed = Math.max(needed, (parseInt(cfg.end, 10) || 0) + 1);
+      bits = Math.max(2, Math.min(4, Math.ceil(Math.log2(needed))));
+    } else {
+      bits = 3;
+    }
     if (bits < 2) bits = 2;
     if (bits > 4) bits = 4;
 
     var maxPossible = (1 << bits) - 1;
-    var direction = String(cfg.direction || 'up').toLowerCase().trim() === 'down' ? 'down' : 'up';
-
-    var hasStart = cfg.start !== undefined && cfg.start !== null && cfg.start !== '';
-    var hasEnd = cfg.end !== undefined && cfg.end !== null && cfg.end !== '';
-    var hasMod = cfg.modulus !== undefined && cfg.modulus !== null && cfg.modulus !== '';
+    var direction;
+    if (hasDir) {
+      direction = String(cfg.direction).toLowerCase().trim() === 'down' ? 'down' : 'up';
+    } else if (hasStart && hasEnd && parseInt(cfg.start, 10) > parseInt(cfg.end, 10)) {
+      direction = 'down';
+    } else {
+      direction = 'up';
+    }
 
     var lo = 0;
     var hi = maxPossible;
@@ -48,8 +69,13 @@
     } else if (hasMod) {
       var mod = Math.max(2, Math.min(1 << bits, parseInt(cfg.modulus, 10) || (1 << bits)));
       if (direction === 'down') {
-        lo = hasEnd ? Math.max(0, Math.min(maxPossible, parseInt(cfg.end, 10) || 0)) : 0;
-        hi = Math.min(maxPossible, lo + mod - 1);
+        if (hasStart) {
+          hi = Math.max(0, Math.min(maxPossible, parseInt(cfg.start, 10) || 0));
+          lo = Math.max(0, hi - mod + 1);
+        } else {
+          lo = hasEnd ? Math.max(0, Math.min(maxPossible, parseInt(cfg.end, 10) || 0)) : 0;
+          hi = Math.min(maxPossible, lo + mod - 1);
+        }
       } else {
         lo = hasStart ? Math.max(0, Math.min(maxPossible, parseInt(cfg.start, 10) || 0)) : 0;
         hi = Math.min(maxPossible, lo + mod - 1);
@@ -62,7 +88,8 @@
     var modulus = hi - lo + 1;
     var initial;
     if (cfg.initial !== undefined && cfg.initial !== null && cfg.initial !== '') {
-      initial = Math.max(lo, Math.min(hi, parseInt(cfg.initial, 10) || lo));
+      var initParsed = parseInt(cfg.initial, 10);
+      initial = isNaN(initParsed) ? (direction === 'down' ? hi : lo) : Math.max(lo, Math.min(hi, initParsed));
     } else {
       initial = direction === 'down' ? hi : lo;
     }
@@ -438,7 +465,17 @@
       syncView();
     });
 
+    if (!container._counterSlideListenerBound && typeof root.Reveal !== 'undefined' && typeof root.Reveal.on === 'function') {
+      container._counterSlideListenerBound = true;
+      root.Reveal.on('slidechanged', function () {
+        if (!container.isConnected || (typeof container.closest === 'function' && !container.closest('section.present'))) {
+          stopAuto();
+        }
+      });
+    }
+
     syncView();
+    state.stopAuto = stopAuto;
     container._counterState = state;
   }
 
@@ -466,7 +503,17 @@
           group: 'dtso',
           title: 'Mô phỏng bộ đếm nhị phân / Mod-N',
           description: 'Mô phỏng bộ đếm lên/xuống 2–4 bit tùy chỉnh modulus hoặc dải đếm, có LED bit Q và giản đồ sóng đa kênh.',
-          configExample: { bits: 3, direction: 'up', modulus: 8 }
+          configExample: { bits: 3, direction: 'up', modulus: 8 },
+          schema: {
+            bits: { type: 'integer', enum: [2, 3, 4], default: 3, description: 'Số bit của bộ đếm (tự suy ra từ modulus nếu bỏ qua)' },
+            modulus: { type: 'integer', minimum: 2, maximum: 16, description: 'Hệ số đếm Mod-N' },
+            direction: { type: 'string', enum: ['up', 'down'], default: 'up', description: 'Chiều đếm (tự suy ra down nếu start > end)' },
+            start: { type: 'integer', minimum: 0, maximum: 15, description: 'Giá trị bắt đầu chu trình' },
+            end: { type: 'integer', minimum: 0, maximum: 15, description: 'Giá trị kết thúc chu trình' },
+            initial: { type: 'integer', minimum: 0, maximum: 15, description: 'Giá trị khởi tạo ban đầu' },
+            title: { type: 'string', description: 'Tiêu đề hiển thị tùy chỉnh' },
+            speedMs: { type: 'number', minimum: 150, default: 650, description: 'Chu kỳ tự chạy (ms)' }
+          }
         }
       });
     }

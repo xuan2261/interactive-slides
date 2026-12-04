@@ -10,18 +10,20 @@ Một bài giảng tương tác chuẩn theo tiến trình lên lớp gồm 8 ch
 2. **Slide Quay số chọn học viên:** đặt ngay sau bìa để gọi học viên kiểm tra bài cũ công bằng; dùng `random-picker` với sĩ số mặc định `23` (cho phép sửa nhanh ngay trên slide) và lưu tập số đã chọn để không lặp lại học viên trong cùng buổi học.
 3. **Kiểm tra bài cũ (KTBC):**
    - Mỗi câu hỏi đặt trên đúng **1 slide riêng** để câu hỏi, phương án và hình vẽ đủ lớn cho học viên ngồi cuối giảng đường đọc rõ.
-   - Câu hỏi có sơ đồ mạch dùng đúng ảnh trích xuất từ giáo án gốc (ví dụ hình mạch hạn biên), kết hợp thêm các câu hỏi lý thuyết không cần hình.
+   - Câu hỏi có sơ đồ mạch dùng đúng ảnh trích xuất từ giáo án gốc (ví dụ hình mạch hạn biên) kèm lớp `.diagram-img`, kết hợp thêm các câu hỏi lý thuyết không cần hình.
    - Dạng trắc nghiệm tương tác bấm trực tiếp biết đúng/sai ngay, hiển thị giải thích ngắn và có nút **Làm lại** khi chọn sai.
 4. **Mục đích – Yêu cầu (CĐR1–CĐR4):** trình bày rõ chuẩn đầu ra về kiến thức, kỹ năng và thái độ; áp dụng lớp `.justify-list` căn đều hai biên kèm khoảng cách dòng thoáng (`line-height: 1.55`) giúp đoạn văn dài cân đối trên màn chiếu.
 5. **Nội dung & Thời gian / Nội dung chi tiết:** các mục nhỏ ngăn cách bởi dấu chấm phẩy `;` trong giáo án gốc được tách thành từng dòng riêng biệt thay vì viết dồn một đoạn, tránh rối mắt và khoảng cách hàng bất thường.
 6. **Nội dung chính (Lý thuyết + Mô phỏng):**
    - Hiển thị từng ý bằng `fragment fade-up` để giảng viên dẫn dắt nhịp giảng thay vì phơi bày toàn bộ văn bản cùng lúc.
-   - Bỏ các bảng chuyển đổi tĩnh thừa khi slide kế cận đã có widget tương tác thực hiện cùng chức năng.
+   - Bỏ các bảng chuyển đổi tĩnh thừa khi slide kế cận đã có widget tương tác thực hiện cùng chức năng; khi thay ảnh tĩnh từ PPTX bằng widget tương tác, thêm chú thích `<!-- replaced-image: filename (lý do) -->` để đối soát nguồn đầy đủ.
+   - **Bảo toàn ảnh động `.gif` mô phỏng Proteus:** khi giáo án PowerPoint gốc có ảnh GIF động minh họa mạch chạy trên Proteus (đèn LED, mạch chốt, bộ đếm, thanh ghi dịch), giữ nguyên định dạng `.gif` gốc khi trích xuất và nhúng base64 — không ép chuyển thành ảnh PNG tĩnh làm mất chuyển động mô phỏng.
    - Với chuyên đề Mã số, tách rõ các slide: *Mã BCD*, *Mã Gray*, *Chuyển đổi Binary ↔ Gray* (có ví dụ minh họa từng bước) và mở rộng dải nhập của bảng mã số (tối đa ít nhất 99 kèm 2 LED 7 đoạn).
+   - **Tiến trình giảng Bìa Karnaugh (`kmap.indexing` — Binary → Gray):** khi dẫn nhập bìa Karnaugh, có thể minh họa nhanh đánh chỉ số nhị phân (`"indexing": "binary"`, thứ tự `00, 01, 10, 11`) để học viên thấy rõ hai ô kề nhau `01`–`10` khác nhau tới 2 bit nên không thể ghép nhóm trực tiếp; sau đó chuyển sang chuẩn mã Gray (`"indexing": "gray"`, mặc định — `00, 01, 11, 10`) để học viên hiểu bản chất tính liền kề và quy tắc cuốn biên.
 7. **Bài tập vận dụng & Quiz củng cố:**
    - **Mỗi slide chứa tối đa 1 bài tập** (đặt 2 bài trên cùng slide làm bài thứ hai bị tụt xuống mép dưới khi chiếu hoặc phóng cỡ chữ).
-   - Với bài tập chuyển đổi hệ đếm và mã Gray, ưu tiên bổ sung **dạng kéo-thả có sẵn chip đáp án** để học viên thao tác nhanh trên bảng/máy chiếu, đồng thời **giữ nguyên dạng điền trực tiếp** để rèn kỹ năng tự tính toán.
-   - Với bài tập hoàn thành bảng trạng thái sau phần các cổng cơ bản, tập trung vào 2 cổng đại diện có tính phân loại cao (NAND và XOR).
+   - Với bài tập chuyển đổi hệ đếm và mã Gray (`conversion-exercise`), ưu tiên bổ sung **dạng kéo-thả có sẵn chip đáp án** (`"mode": "drag"`) để học viên thao tác nhanh trên bảng/máy chiếu, đồng thời **giữ nguyên dạng điền trực tiếp** (`"mode": "input"`) để rèn kỹ năng tự tính toán.
+   - Với bài tập sau phần các cổng cơ bản, kết hợp **bài tập hoàn thành bảng trạng thái (`tt-exercise`)** (tập trung 2 cổng đại diện có tính phân loại cao: NAND và XOR) và **bài tập hoàn thiện giản đồ xung (`td-exercise`)** (kéo-thả/click mức `0`/`1` cho ngõ ra `Y` theo từng chu kỳ xung vào `A, B`) trên các slide tách biệt.
    - Xen kẽ **tối thiểu 3 câu Quiz củng cố** theo thang Bloom (Nhớ/Hiểu → Vận dụng → Phân tích), đều có phản hồi tức thì, giải thích và nút Làm lại.
 8. **Tổng kết & Hướng dẫn nghiên cứu:** câu hỏi ôn tập cuối bài, phân nhóm tự nghiên cứu cho tiết sau, danh mục giáo trình và phần mềm thực hành (Proteus, CircuitJS).
 
@@ -30,11 +32,13 @@ Một bài giảng tương tác chuẩn theo tiến trình lên lớp gồm 8 ch
 | Hạng mục | Quy tắc triển khai | Lý do sư phạm trên giảng đường |
 |---|---|---|
 | Ký hiệu cổng logic | Vẽ kích thước lớn, dây nối kín khít vào đầu vào/ra; **không ghi chữ** `NOT`, `AND`, `NAND` bên trong thân cổng | Buộc học viên ghi nhớ hình dạng chuẩn của cổng thay vì đọc chữ, đồng thời tránh đứt nét trên máy chiếu |
-| Bảng trạng thái cổng | **Ẩn mặc định**, kèm nút bấm **Hiện/Ẩn bảng trạng thái** | Giảng viên gọi học viên bấm chuyển từng tổ hợp đầu vào và tự lập bảng trên lớp trước khi đối chiếu đáp án |
-| Giản đồ xung cổng | Khởi tạo ở trạng thái **Đặt lại (trống)**; khi bấm phát, vẽ chậm từng mức logic và từng mốc thời gian | Giúp cả lớp theo dõi kịp quan hệ thời gian giữa xung vào và xung ra thay vì chạy quá nhanh khó quan sát |
+| Bảng trạng thái cổng | **Ẩn mặc định** (`"hidden": true`), kèm nút bấm **Hiện/Ẩn bảng trạng thái** | Giảng viên gọi học viên bấm chuyển từng tổ hợp đầu vào và tự lập bảng trên lớp trước khi đối chiếu đáp án |
+| Giản đồ xung cổng | Khởi tạo ở trạng thái **Đặt lại (trống)**; khi bấm phát, vẽ chậm từng mức logic và từng mốc thời gian; luyện thêm bằng `td-exercise` | Giúp cả lớp theo dõi kịp quan hệ thời gian giữa xung vào và xung ra thay vì chạy quá nhanh khó quan sát |
+| Bìa Karnaugh | Hỗ trợ đối chiếu `"indexing": "binary"` → `"gray"` (mặc định Gray), khoanh nhóm \(2^k\) ô | Giải thích gốc rễ lý do phải đánh chỉ số theo mã Gray thay vì học thuộc máy móc |
+| Ảnh mô phỏng Proteus | Giữ nguyên tệp `.gif` động nguyên bản từ PPTX, gắn `class="diagram-img"` và `alt` rõ nghĩa | Giữ trọn hiệu ứng chuyển trạng thái LED/xung nhịp trên máy chiếu offline mà không cần mở Proteus trực tiếp |
 | Chuyển đổi từ NAND/NOR | Có hình sơ đồ đấu nối cụ thể từng cổng tạo NOT, AND, OR | Trực quan hóa ứng dụng định luật De Morgan trong lắp ráp thực tế bằng một loại IC duy nhất |
 | Mạch phức hợp | Hiển thị rõ hình dạng các cổng kết nối nhau kèm tương tác đầu vào | Học viên thấy được luồng tín hiệu đi qua từng tầng cổng thay vì chỉ nhìn biểu thức đại số |
-| Xác thực kiến thức | Chạy `scripts/check_logic.mjs` kiểm tra toàn bộ biểu thức, bảng chân lý, bìa Karnaugh và đáp án quiz | Loại bỏ sai lệch toán học hoặc đáp án nhầm trước khi lên lớp |
+| Xác thực kiến thức | Chạy `scripts/check_logic.mjs` kiểm tra toàn bộ biểu thức, bảng chân lý, bìa Karnaugh, 5 loại FF và đáp án quiz | Loại bỏ sai lệch toán học hoặc đáp án nhầm trước khi lên lớp |
 
 ## 3. Cỡ chữ, bố cục & công cụ hỗ trợ giảng viên
 

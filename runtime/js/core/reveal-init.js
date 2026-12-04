@@ -25,8 +25,16 @@
       typeof root.RevealNotes !== 'undefined' ? root.RevealNotes : null
     ].filter(Boolean);
 
+    var isOpaqueOrigin = false;
+    try {
+      var proto = root.location && root.location.protocol;
+      isOpaqueOrigin = proto === 'blob:' || proto === 'about:' || proto === 'data:';
+    } catch (e) {
+      isOpaqueOrigin = true;
+    }
+
     root.Reveal.initialize({
-      hash: true,
+      hash: !isOpaqueOrigin,
       slideNumber: 'c/t',
       transition: 'slide',
       transitionSpeed: 'default',
@@ -84,6 +92,7 @@
         ]
       },
       menu: {
+        path: './',
         side: 'left',
         width: 'normal',
         numbers: true,

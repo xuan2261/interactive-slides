@@ -179,7 +179,10 @@
         group: 'dtso',
         title: 'Chuyển đổi cổng vạn năng (NAND / NOR)',
         description: 'Minh họa sơ đồ tạo cổng NOT, AND, OR chỉ từ cổng NAND hoặc chỉ từ cổng NOR.',
-        configExample: { from: 'NAND' }
+        configExample: { from: 'NAND' },
+        schema: {
+          from: { type: 'string', enum: ['NAND', 'NOR'], default: 'NAND', description: 'Cổng vạn năng dùng để xây dựng NOT, AND, OR' }
+        }
       }
     });
   }

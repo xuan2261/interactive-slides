@@ -159,7 +159,7 @@
     svg.appendChild(body);
 
     var notch = document.createElementNS(SVG_NS, 'path');
-    notch.setAttribute('d', 'M ' + (bodyX + bodyW / 2 - 8) + ',5 A 8,8 0 0,1 ' + (bodyX + bodyW / 2 + 8) + ',5');
+    notch.setAttribute('d', 'M ' + (bodyX + bodyW / 2 - 8) + ',5 A 8,8 0 0,0 ' + (bodyX + bodyW / 2 + 8) + ',5');
     notch.setAttribute('class', 'ic-notch');
     svg.appendChild(notch);
 
@@ -243,7 +243,10 @@
         group: 'dtso',
         title: 'Sơ đồ chân IC số họ 74xx',
         description: 'Hiển thị vỏ DIP 14 chân của IC 7400/7402/7404/7408/7432/7486; rê chuột xem chức năng chân, click để tô sáng cổng.',
-        configExample: { ic: '7400' }
+        configExample: { ic: '7400' },
+        schema: {
+          ic: { type: 'string', enum: ['7400', '7402', '7404', '7408', '7432', '7486'], default: '7400', description: 'Mã IC số họ 74xx cần hiển thị sơ đồ chân' }
+        }
       }
     });
   }

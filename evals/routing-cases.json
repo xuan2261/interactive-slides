@@ -1,0 +1,117 @@
+{
+  "skill": "interactive-slides",
+  "version": "5.1.0",
+  "description": "10 routing evaluation cases (5 positive VI/EN classroom lecture conversion prompts, 5 near-miss negative boundary prompts).",
+  "cases": [
+    {
+      "id": "pos-01-pptx-dtso-vi",
+      "polarity": "positive",
+      "language": "vi",
+      "source_format": "pptx",
+      "prompt": "Chuyển giáo án PowerPoint Bai_2_1_DaiSoLogic.pptx môn Điện tử số sang bài giảng HTML5 tương tác chạy offline trên máy chiếu giảng đường không có Internet, có mô phỏng 7 cổng logic, bảng trạng thái ẩn mặc định, quay số kiểm tra bài cũ và câu hỏi trắc nghiệm.",
+      "expected_trigger": true,
+      "expected_skill": "interactive-slides",
+      "boundary_tag": "pptx-powerpoint-dtso-offline",
+      "rationale": "Core in-scope workflow: converting a PowerPoint (.pptx) Digital Electronics lecture into a self-contained offline HTML5 Reveal.js deck with circuit widgets and quizzes."
+    },
+    {
+      "id": "pos-02-pdf-kmap-vi",
+      "polarity": "positive",
+      "language": "vi",
+      "source_format": "pdf",
+      "prompt": "Từ tài liệu bài giảng PDF chương Biểu diễn và rút gọn hàm logic này, hãy dựng 1 tệp slide HTML tương tác offline có bìa Karnaugh 3–4 biến (so sánh đánh chỉ số nhị phân và mã Gray), công thức KaTeX và bài tập kiểm tra đáp án tự động.",
+      "expected_trigger": true,
+      "expected_skill": "interactive-slides",
+      "boundary_tag": "pdf-kmap-offline",
+      "rationale": "Converts PDF lecture notes on Karnaugh maps into an offline interactive HTML5 deck with K-map widgets, KaTeX, and automated logic checking."
+    },
+    {
+      "id": "pos-03-md-sequential-vi",
+      "polarity": "positive",
+      "language": "vi",
+      "source_format": "markdown",
+      "prompt": "Biến đề cương Markdown bài Hệ tuần tự (Flip-Flop RS-NAND, JK, D, T và bộ đếm nhị phân 74LS191) thành bài giảng tương tác Reveal.js tự chứa 1 file HTML, có mô phỏng Flip-Flop, bộ đếm xung CLK và ghi chú giảng viên cho từng slide.",
+      "expected_trigger": true,
+      "expected_skill": "interactive-slides",
+      "boundary_tag": "markdown-sequential-offline",
+      "rationale": "Converts Markdown Digital Electronics notes into a single-file offline interactive HTML5 deck with ff-simulator, counter-simulator, and speaker notes."
+    },
+    {
+      "id": "pos-04-powerpoint-en",
+      "polarity": "positive",
+      "language": "en",
+      "source_format": "pptx",
+      "prompt": "Convert this PowerPoint lecture deck on binary, hexadecimal, BCD, and Gray code conversions into a single offline interactive HTML5 Reveal.js presentation with drag-and-drop conversion exercises, logic gate timing exercises, and automated logic verification.",
+      "expected_trigger": true,
+      "expected_skill": "interactive-slides",
+      "boundary_tag": "english-powerpoint-dtso",
+      "rationale": "English teacher request referencing PowerPoint and Digital Electronics interactive widgets for an offline HTML5 deck."
+    },
+    {
+      "id": "pos-05-pptx-proteus-gif-hvhq-vi",
+      "polarity": "positive",
+      "language": "vi",
+      "source_format": "pptx",
+      "prompt": "Nâng cấp bộ slide PowerPoint bài Mạch tổ hợp (có sẵn các ảnh GIF động mô phỏng mạch trên Proteus và sơ đồ câu hỏi kiểm tra bài cũ) thành bài giảng tương tác HTML5 offline đúng chuẩn giảng đường HVHQ, phóng chữ được tới 56px và giữ nguyên GIF động.",
+      "expected_trigger": true,
+      "expected_skill": "interactive-slides",
+      "boundary_tag": "powerpoint-proteus-gif-hvhq",
+      "rationale": "HVHQ classroom PowerPoint upgrade preserving Proteus animated GIFs, KTBC circuit diagrams, and 20-56px classroom scaling."
+    },
+    {
+      "id": "neg-01-export-new-pptx",
+      "polarity": "negative",
+      "language": "vi",
+      "source_format": "none",
+      "prompt": "Tạo mới cho tôi một tệp PowerPoint .pptx hoàn chỉnh gồm 15 slide tổng kết đề tài nghiên cứu khoa học để tôi mở chỉnh sửa và gửi nộp bằng Microsoft PowerPoint.",
+      "expected_trigger": false,
+      "expected_skill": null,
+      "boundary_tag": "export-new-pptx",
+      "rationale": "Out of scope: asks to generate/export a new .pptx PowerPoint file rather than an offline interactive HTML5 lecture deck."
+    },
+    {
+      "id": "neg-02-codebase-walkthrough-ak-preview",
+      "polarity": "negative",
+      "language": "vi",
+      "source_format": "codebase",
+      "prompt": "Tạo slide HTML trình diễn walkthrough kiến trúc mã nguồn thư mục src/, luồng xử lý request và sơ đồ các module trong repository này để onboard lập trình viên mới.",
+      "expected_trigger": false,
+      "expected_skill": "ak-preview",
+      "boundary_tag": "codebase-walkthrough",
+      "rationale": "Near-miss HTML slide request: codebase architecture walkthrough belongs to ak-preview, not classroom lecture conversion."
+    },
+    {
+      "id": "neg-03-google-slides-online",
+      "polarity": "negative",
+      "language": "vi",
+      "source_format": "gslides",
+      "prompt": "Mở đường dẫn Google Slides https://docs.google.com/presentation/d/abc123 này, cập nhật biểu đồ quý 3 và thêm 4 slide mới trực tiếp trên Google Drive cho cả nhóm cùng sửa online.",
+      "expected_trigger": false,
+      "expected_skill": "gslides",
+      "boundary_tag": "online-google-slides",
+      "rationale": "Out of scope: editing an online Google Slides presentation directly belongs to the gslides skill."
+    },
+    {
+      "id": "neg-04-word-docx-report",
+      "polarity": "negative",
+      "language": "vi",
+      "source_format": "docx",
+      "prompt": "Soạn báo cáo thực hành môn Điện tử số và đề cương chi tiết học phần dạng văn bản Word thuần túy có mục lục tự động để in nộp bộ môn.",
+      "expected_trigger": false,
+      "expected_skill": null,
+      "boundary_tag": "word-report",
+      "rationale": "Domain-adjacent near-miss (mentions Digital Electronics) but asks for a printable Word report rather than interactive HTML5 classroom slides."
+    },
+    {
+      "id": "neg-05-marketing-pitch-deck",
+      "polarity": "negative",
+      "language": "en",
+      "source_format": "none",
+      "prompt": "Build an interactive marketing pitch deck in HTML for our B2B SaaS product launch with pricing tiers, conversion funnel charts, customer testimonials, and CTA animations.",
+      "expected_trigger": false,
+      "expected_skill": null,
+      "boundary_tag": "marketing-pitch-deck",
+      "rationale": "Near-miss interactive HTML deck request, but marketing/sales pitch decks are explicitly excluded from interactive-slides."
+    }
+  ]
+}

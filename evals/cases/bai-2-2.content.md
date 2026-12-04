@@ -31,12 +31,6 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
   font-family: 'Consolas', 'Fira Code', monospace;
   overflow-wrap: anywhere;
 }
-.reveal .slides section {
-  box-sizing: border-box;
-}
-.reveal h2 {
-  margin-left: 56px;
-}
 .card-box .katex-display {
   font-size: 0.84em;
   overflow-x: auto;
@@ -205,9 +199,10 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
 
 <section>
   <h2>Tích chuẩn (Minterm) &amp; Dạng chuẩn tắc tuyển (CTT / SOP)</h2>
+  <!-- replaced-image: slide-09-img-01.png (thay ảnh chụp định nghĩa CTT/SOP bằng bố cục thẻ HTML + KaTeX thích ứng Sáng/Tối) -->
   <div style="max-width:960px;margin:0 auto;">
     <div class="card-accent fragment fade-up">
-      <p><strong class="fg-accent">Tích chuẩn \(m_i\)</strong> (\(0 \le i \le 2^n - 1\)): là số hạng <strong>tích (AND)</strong> đủ mặt cả \(n\) biến của hàm logic.</p>
+      <p><strong class="fg-accent">Tích chuẩn \(m_i\)</strong> (\(0 \le i \le 2^n - 1\)): là số hạng <strong>tích (AND)</strong> đủ mặt cả \(n\) biến của hàm logic (ví dụ \(X_2, X_1, X_0\), tương đương ký hiệu \(A, B, C\)).</p>
       <p><strong>Quy ước:</strong> biến nhận giá trị <code>0</code> thì lấy đảo (\(\bar{X}\)); biến nhận giá trị <code>1</code> thì giữ nguyên (\(X\)).</p>
     </div>
     <div class="card-box fragment fade-up">
@@ -218,12 +213,13 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
       <p><strong class="fg-accent">Trạng thái tùy định (Don't-care, ký hiệu <code>x</code> hoặc <code>d</code>):</strong> tổ hợp không xuất hiện trong thực tế, được phép gán <code>0</code> hoặc <code>1</code> để rút gọn tối ưu nhất.</p>
     </div>
   </div>
-  <aside class="notes">Giải thích ngắn gọn: mỗi dòng có Y = 1 trong bảng trạng thái đóng góp đúng một minterm m_i vào tổng chính tắc.</aside>
+  <aside class="notes">Giải thích ngắn gọn: mỗi dòng có Y = 1 trong bảng trạng thái đóng góp đúng một minterm m_i vào tổng chính tắc. Thống nhất dùng ký hiệu biến X₂, X₁, X₀ (3 biến) và X₃, X₂, X₁, X₀ (4 biến) xuyên suốt bài theo đúng giáo trình HVHQ.</aside>
 </section>
 
 <section>
   <h2>Ví dụ biểu diễn dạng chuẩn tắc tuyển (SOP)</h2>
-  <p class="mono">Hàm 3 biến: <strong class="fg-accent">\(Y = \sum(4, 5);\; d(2)\)</strong> — biểu diễn dạng tích chuẩn &amp; rút gọn:</p>
+  <!-- replaced-image: slide-10-img-01.png (thay ảnh chụp đề Ví dụ 1 SOP bằng bảng trạng thái và widget kmap tương tác) -->
+  <p class="mono">Hàm 3 biến: <strong class="fg-accent">\(Y(X_2, X_1, X_0) = \sum(4, 5);\; d(2)\)</strong> — biểu diễn dạng tích chuẩn &amp; rút gọn:</p>
   <div class="columns" style="max-width:980px;margin:0 auto;align-items:center;">
     <div class="column-50">
       <div class="table-wrap">
@@ -254,6 +250,7 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
 
 <section>
   <h2>Tổng chuẩn (Maxterm) &amp; Dạng chuẩn tắc hội (CTH / POS)</h2>
+  <!-- replaced-image: slide-11-img-01.png (thay ảnh chụp định nghĩa CTH/POS bằng bố cục thẻ HTML + KaTeX thích ứng Sáng/Tối) -->
   <div style="max-width:960px;margin:0 auto;">
     <div class="card-accent fragment fade-up">
       <p><strong class="fg-accent">Tổng chuẩn \(M_i\)</strong> (\(0 \le i \le 2^n - 1\)): là số hạng <strong>tổng (OR)</strong> đủ mặt cả \(n\) biến của hàm logic.</p>
@@ -264,7 +261,7 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
       <p style="text-align:center;">$$Y = \prod M_i \qquad \text{(kèm trạng thái tùy định } d_j \text{ nếu có)}$$</p>
     </div>
     <div class="card-box fragment fade-up">
-      <p>Ví dụ với 3 biến \((A, B, C)\): tổ hợp <code>011</code> (chỉ số 3) ứng với tổng chuẩn \(M_3 = A + \bar{B} + \bar{C}\).</p>
+      <p>Ví dụ với 3 biến \((X_2, X_1, X_0)\): tổ hợp <code>011</code> (chỉ số 3) ứng với tổng chuẩn \(M_3 = X_2 + \bar{X}_1 + \bar{X}_0\).</p>
     </div>
   </div>
   <aside class="notes">Nhấn mạnh quy ước maxterm: sở dĩ biến = 1 phải lấy đảo là để khi thay tổ hợp đó vào tổng M_i thì mọi số hạng đều bằng 0, kéo cả tích Y về 0.</aside>
@@ -272,13 +269,13 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
 
 <section>
   <h2>Ví dụ biểu diễn &amp; rút gọn dạng chuẩn tắc hội (POS)</h2>
-  <p class="mono">Hàm 3 biến: <strong class="fg-accent">\(Y(A, B, C) = \prod(3, 6);\; d(1)\)</strong></p>
+  <p class="mono">Hàm 3 biến: <strong class="fg-accent">\(Y(X_2, X_1, X_0) = \prod(3, 6);\; d(1)\)</strong></p>
   <div class="columns" style="max-width:980px;margin:0 auto;align-items:center;">
     <div class="column-50">
       <div class="table-wrap">
-        <table class="truth-table" data-verify-expr="(A+!C)*(!A+!B+C)">
+        <table class="truth-table" data-verify-expr="(X₂+!X₀)*(!X₂+!X₁+X₀)">
           <thead>
-            <tr><th>TT</th><th>A</th><th>B</th><th>C</th><th>Y</th></tr>
+            <tr><th>TT</th><th>X₂</th><th>X₁</th><th>X₀</th><th>Y</th></tr>
           </thead>
           <tbody>
             <tr><td>0</td><td>0</td><td>0</td><td>0</td><td class="fg-green">1</td></tr>
@@ -292,18 +289,19 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
           </tbody>
         </table>
       </div>
-      <p class="fragment fade-up mono">Kết quả POS tối ưu: <strong class="fg-green">Y = (A + <span class="over">C</span>)·(<span class="over">A</span> + <span class="over">B</span> + C)</strong></p>
+      <p class="fragment fade-up mono">Kết quả POS tối ưu: <strong class="fg-green">Y = (X₂ + <span class="over">X₀</span>)·(<span class="over">X₂</span> + <span class="over">X₁</span> + X₀)</strong></p>
     </div>
     <div class="column-50" style="text-align:center;">
-      <div data-widget="kmap" data-config='{"vars": 3, "mode": "pos", "maxterms": [3, 6], "dontCares": [1], "expected": "(A+!C)*(!A+!B+C)"}'></div>
-      <p class="hint">Nhóm ô 0 tại (3) kết hợp tùy định (1) → \((A + \bar{C})\); ô 0 tại (6) đứng riêng → \((\bar{A} + \bar{B} + C)\).</p>
+      <div data-widget="kmap" data-config='{"vars": 3, "mode": "pos", "maxterms": [3, 6], "dontCares": [1], "varNames": ["X₂", "X₁", "X₀"], "expected": "(X₂+!X₀)*(!X₂+!X₁+X₀)"}'></div>
+      <p class="hint">Nhóm ô 0 tại (3) kết hợp tùy định (1) → \((X_2 + \bar{X}_0)\); ô 0 tại (6) đứng riêng → \((\bar{X}_2 + \bar{X}_1 + X_0)\).</p>
     </div>
   </div>
-  <aside class="notes">Chỉ rõ tác dụng của trạng thái tùy định d(1) ở chế độ POS: gộp ô 3 (011) với ô tùy định 1 (001) khử được biến B, rút gọn M₃ thành (A + C̄), còn ô 6 (110) giữ nguyên (Ā + B̄ + C).</aside>
+  <aside class="notes">Chỉ rõ tác dụng của trạng thái tùy định d(1) ở chế độ POS: gộp ô 3 (011) với ô tùy định 1 (001) khử được biến X₁, rút gọn M₃ thành (X₂ + X̄₀), còn ô 6 (110) giữ nguyên (X̄₂ + X̄₁ + X₀).</aside>
 </section>
 
 <section>
   <h2>Đối chiếu hai dạng biểu diễn: CTT (SOP) vs CTH (POS)</h2>
+  <!-- replaced-image: slide-13-img-01.png (thay ảnh bảng so sánh CTT/CTH tĩnh bằng bảng HTML thích ứng chế độ Sáng/Tối) -->
   <div class="table-wrap" style="max-width:920px;margin:0 auto;">
     <table>
       <thead>
@@ -348,7 +346,7 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
 <section>
   <h2>Rút gọn bằng phương pháp đại số — VD2</h2>
   <div class="card-box" style="max-width:920px;margin:0 auto 0.45em;">
-    <p><strong>Gợi ý:</strong> Kết hợp định luật phân bố \(X_1(X_2 + X_3) = X_1X_2 + X_1X_3\), tính chất bù và định luật nuốt \(A + \bar{A}B = A + B\).</p>
+    <p><strong>Gợi ý:</strong> Kết hợp định luật phân bố \(X_1(X_2 + X_3) = X_1X_2 + X_1X_3\), tính chất bù và định luật nuốt \(X_2 + \bar{X}_2 X_3 = X_2 + X_3\).</p>
   </div>
   <div data-widget="boolean-steps" data-config='{"example": 3}'></div>
   <aside class="notes">Nhấn mạnh hạn chế của phương pháp đại số: với hàm 3–4 biến trở lên, việc chọn đúng định luật phụ thuộc kinh nghiệm và khó chắc đã tối thiểu; vì vậy cần phương pháp bìa Karnaugh.</aside>
@@ -360,7 +358,7 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
   <h2>2.1.4b. Phương pháp bìa Karnaugh — Cấu trúc &amp; Quy tắc</h2>
   <div style="max-width:960px;margin:0 auto;">
     <div class="card-accent fragment fade-up">
-      <p><strong>Cấu trúc bìa:</strong> Hàm \(n\) biến biểu diễn bằng bìa gồm <strong>\(2^n\) ô vuông</strong>; mỗi ô ứng với đúng một tổ hợp \(n\) biến được đánh số thứ tự theo <strong>mã nhị phân</strong> (hoặc mã Gray).</p>
+      <p><strong>Cấu trúc bìa:</strong> Hàm \(n\) biến (\(X_{n-1}\dots X_0\), tương đương \(A, B, C, D\)) biểu diễn bằng bìa gồm <strong>\(2^n\) ô vuông</strong>; mỗi ô ứng với đúng một tổ hợp biến.</p>
     </div>
     <ul>
       <li class="fragment fade-up"><strong>Tính liền kề mã Gray:</strong> Thứ tự hàng/cột là <code>00, 01, 11, 10</code> — hai ô kế cận hoặc nằm ở <strong>cạnh đối diện / 4 góc</strong> chỉ khác nhau đúng <strong>1 biến</strong>.</li>
@@ -368,7 +366,29 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
       <li class="fragment fade-up"><strong>Chọn phủ tối ưu:</strong> Ưu tiên vòng nhóm lớn nhất (\(2^k\) lớn nhất), ít vòng nhóm nhất; một ô có thể thuộc nhiều nhóm nhưng mỗi nhóm phải có ít nhất 1 ô riêng.</li>
     </ul>
   </div>
-  <aside class="notes">Nhấn mạnh hai điểm chuẩn hóa chuyên môn: (1) kích thước mỗi nhóm là 2^k ô với k ≤ n (không nhầm sang 2^n); (2) đánh số ô theo mã nhị phân (không gọi là mã BCD).</aside>
+  <aside class="notes">Nhấn mạnh hai điểm chuẩn hóa chuyên môn: (1) kích thước mỗi nhóm là 2^k ô với k ≤ n (không nhầm sang 2^n); (2) trục hàng/cột phải theo mã Gray và chỉ số ô có thể đánh theo mã nhị phân (không gọi nhầm thành BCD) hoặc theo mã Gray.</aside>
+</section>
+
+<section>
+  <h2>Bìa Karnaugh: Đánh số theo mã Nhị phân vs mã Gray</h2>
+  <!-- replaced-image: slide-08-img-01.png (thay ảnh chụp ví dụ mã nhị phân/Gray bằng cặp widget kmap đối chiếu trực quan binary vs gray) -->
+  <p class="hint">Cùng hàm \(Y(X_2, X_1, X_0) = \sum(1, 3, 5, 7) = X_0\): đối chiếu trục <code>binary</code> (<code>00,01,10,11</code>) với trục chuẩn <code>gray</code> (<code>00,01,11,10</code>)</p>
+  <div class="widget-row">
+    <div style="text-align:center;">
+      <h3 class="fg-red">Trục nhị phân (<code>00, 01, 10, 11</code>)</h3>
+      <div data-widget="kmap" data-config='{"vars": 3, "indexing": "binary", "minterms": [1, 3, 5, 7], "varNames": ["X₂", "X₁", "X₀"], "expected": "X₀"}'></div>
+      <p class="hint">Cột <code>01</code> → <code>10</code> đổi <strong>2 bit</strong> nên 4 ô 1 bị tách rời!</p>
+    </div>
+    <div style="text-align:center;">
+      <h3 class="fg-green">Trục mã Gray (<code>00, 01, 11, 10</code>)</h3>
+      <div data-widget="kmap" data-config='{"vars": 3, "indexing": "gray", "minterms": [1, 3, 5, 7], "varNames": ["X₂", "X₁", "X₀"], "expected": "X₀"}'></div>
+      <p class="hint">Hai cột kề chỉ khác <strong>1 bit</strong> → 4 ô 1 gộp thành khối 2×2!</p>
+    </div>
+  </div>
+  <div class="card-box" style="max-width:980px;margin:0.25em auto 0;padding:0.4em 0.75em;font-size:0.78em;">
+    <p><strong>Lưu ý chỉ số ô (S08, S17–20):</strong> Trên bìa trục chuẩn Gray, chỉ số ô trong hàng có thể ghi theo <strong>mã nhị phân</strong> (<code>0, 1, 3, 2</code>) hoặc <strong>thứ tự mã Gray</strong> (<code>0, 1, 2, 3</code> vì <code>011</code> là từ mã Gray thứ 2) — luôn đối chiếu theo yêu cầu đề bài.</p>
+  </div>
+  <aside class="notes">Slide đối chiếu trực tiếp hai khái niệm hay nhầm trong PPTX S08 và S17–20: (1) Vì sao trục hàng/cột bắt buộc sắp theo mã Gray 00–01–11–10 (nhìn hình trái: cột 01 và 11 bị tách bởi cột 10 nên không khoanh liền khối được); (2) Khi đã cố định trục Gray, đánh số thứ tự từng ô theo nhị phân (0,1,3,2) hay theo mã Gray (0,1,2,3) phải bám đúng đề bài.</aside>
 </section>
 
 <section>
@@ -376,15 +396,15 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
   <p class="hint">Click trực tiếp vào các ô để đổi giá trị (0 → 1 → x) rồi bấm Rút gọn</p>
   <div class="widget-row">
     <div style="text-align:center;">
-      <h3 class="fg-accent">Bìa 2 biến (\(2^2 = 4\) ô)</h3>
-      <div data-widget="kmap" data-config='{"vars": 2, "minterms": [3], "varNames": ["X₁", "X₀"], "expected": "X₁*X₀"}'></div>
+      <h3 class="fg-accent">Bìa 2 biến: \(Y(X_1, X_0) = \sum(0, 2)\)</h3>
+      <div data-widget="kmap" data-config='{"vars": 2, "minterms": [0, 2], "varNames": ["X₁", "X₀"], "expected": "!X₀"}'></div>
     </div>
     <div style="text-align:center;">
-      <h3 class="fg-accent">Bìa 3 biến (\(2^3 = 8\) ô)</h3>
+      <h3 class="fg-accent">Bìa 3 biến: \(Y(X_2, X_1, X_0) = \sum(3, 7)\)</h3>
       <div data-widget="kmap" data-config='{"vars": 3, "minterms": [3, 7], "varNames": ["X₂", "X₁", "X₀"], "expected": "X₁*X₀"}'></div>
     </div>
   </div>
-  <aside class="notes">Chỉ rõ thứ tự cột mã Gray 00, 01, 11, 10 trên bìa 3 biến: ô 3 (011) và ô 7 (111) nằm kề nhau theo cột nên ghép thành nhóm 2¹ = 2 ô, khử biến X₂ còn Y = X₁X₀.</aside>
+  <aside class="notes">Ví dụ bìa 2 biến bám đề PPTX S08: Y = Σ(0, 2) ghép cột X₀ = 0 thành nhóm 2 ô → Y = X̄₀. Trên bìa 3 biến, ô 3 (011) và ô 7 (111) ghép thành nhóm 2 ô khử X₂ còn Y = X₁X₀.</aside>
 </section>
 
 <section>
@@ -410,7 +430,7 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
       <div data-widget="kmap" data-config='{"vars": 2, "minterms": [3], "varNames": ["X₁", "X₀"], "expected": "X₁*X₀"}'></div>
     </div>
   </div>
-  <aside class="notes">Cho học viên đối chiếu vị trí từng dòng 0, 1, 2, 3 của bảng trạng thái với từng ô tương ứng trên bìa Karnaugh 2 biến.</aside>
+  <aside class="notes">Cho học viên đối chiếu vị trí từng dòng 0, 1, 2, 3 của bảng trạng thái với từng ô tương ứng trên bìa Karnaugh 2 biến (PPTX S21).</aside>
 </section>
 
 <section>
@@ -442,39 +462,39 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
 
 <section>
   <h2>Các dạng nhóm \(2^k\) ô điển hình — Nhóm 4 ô cùng hàng</h2>
-  <p class="hint">4 ô trên hàng AB = 01 (\(k = 2\), khử đồng thời 2 biến C và D) → \(Y = \bar{A}B\)</p>
-  <div data-widget="kmap" data-config='{"vars": 4, "minterms": [4, 5, 6, 7], "expected": "!A*B"}'></div>
-  <aside class="notes">Minh họa nhóm 2² = 4 ô khử đúng 2 biến C, D vì trên cả 4 cột (00, 01, 11, 10), C và D đều thay đổi giá trị.</aside>
+  <p class="hint">4 ô trên hàng \(X_3 X_2 = 01\) (\(k = 2\), khử đồng thời 2 biến \(X_1, X_0\)) → \(Y = \bar{X}_3 X_2\)</p>
+  <div data-widget="kmap" data-config='{"vars": 4, "minterms": [4, 5, 6, 7], "varNames": ["X₃", "X₂", "X₁", "X₀"], "expected": "!X₃*X₂"}'></div>
+  <aside class="notes">Minh họa nhóm 2² = 4 ô khử đúng 2 biến X₁, X₀ vì trên cả 4 cột (00, 01, 11, 10), X₁ và X₀ đều thay đổi giá trị.</aside>
 </section>
 
 <section>
   <h2>Các dạng nhóm \(2^k\) ô điển hình — Nhóm 4 ô ở 4 góc</h2>
-  <p class="hint">4 góc bảng (0, 2, 8, 10) liền kề khép vòng theo cả hàng đầu–cuối và cột đầu–cuối → \(Y = \bar{B}\bar{D}\)</p>
-  <div data-widget="kmap" data-config='{"vars": 4, "minterms": [0, 2, 8, 10], "expected": "!B*!D"}'></div>
-  <aside class="notes">Nhắc học viên hình dung bìa Karnaugh 4 biến như một mặt xuyến (cuộn mép trên nối mép dưới, mép trái nối mép phải) nên 4 ô góc kề nhau thành 1 nhóm 4 ô hợp lệ.</aside>
+  <p class="hint">4 góc bảng (0, 2, 8, 10) liền kề khép vòng theo cả hàng đầu–cuối và cột đầu–cuối → \(Y = \bar{X}_2 \bar{X}_0\)</p>
+  <div data-widget="kmap" data-config='{"vars": 4, "minterms": [0, 2, 8, 10], "varNames": ["X₃", "X₂", "X₁", "X₀"], "expected": "!X₂*!X₀"}'></div>
+  <aside class="notes">Nhắc học viên hình dung bìa Karnaugh 4 biến như một mặt xuyến (cuộn mép trên nối mép dưới, mép trái nối mép phải) nên 4 ô góc kề nhau thành 1 nhóm 4 ô hợp lệ, khử X₃ và X₁.</aside>
 </section>
 
 <section>
   <h2>Các dạng nhóm \(2^k\) ô điển hình — Nhóm 8 ô đối xứng</h2>
-  <p class="hint">Cột đầu (00) và cột cuối (10) đối xứng nhau tạo nhóm \(2^3 = 8\) ô, khử 3 biến A, B, C → \(Y = \bar{D}\)</p>
-  <div data-widget="kmap" data-config='{"vars": 4, "minterms": [0, 2, 4, 6, 8, 10, 12, 14], "expected": "!D"}'></div>
-  <aside class="notes">Nhóm 2³ = 8 ô trên bìa 4 biến khử tới 3 biến, chỉ còn lại đúng 1 biến không đổi là D = 0 → D̄.</aside>
+  <p class="hint">Cột đầu (00) và cột cuối (10) đối xứng nhau tạo nhóm \(2^3 = 8\) ô, khử 3 biến \(X_3, X_2, X_1\) → \(Y = \bar{X}_0\)</p>
+  <div data-widget="kmap" data-config='{"vars": 4, "minterms": [0, 2, 4, 6, 8, 10, 12, 14], "varNames": ["X₃", "X₂", "X₁", "X₀"], "expected": "!X₀"}'></div>
+  <aside class="notes">Nhóm 2³ = 8 ô trên bìa 4 biến khử tới 3 biến, chỉ còn lại đúng 1 biến không đổi là X₀ = 0 → X̄₀.</aside>
 </section>
 
 <section>
   <h2>Kiểm tra nhanh 2 — Khoanh nhóm bìa Karnaugh</h2>
   <div data-widget="quiz" data-config='{
     "type": "mcq",
-    "question": "Hàm 4 biến Y(A, B, C, D) = Σ(0, 2, 8, 10) (4 ô ở 4 góc bìa Karnaugh) rút gọn thành biểu thức nào?",
+    "question": "Hàm 4 biến Y(X₃, X₂, X₁, X₀) = Σ(0, 2, 8, 10) (4 ô ở 4 góc bìa Karnaugh) rút gọn thành biểu thức nào?",
     "options": [
-      "&lt;span class=\"over\"&gt;A&lt;/span&gt;·&lt;span class=\"over\"&gt;C&lt;/span&gt;",
-      "&lt;span class=\"over\"&gt;B&lt;/span&gt;·&lt;span class=\"over\"&gt;D&lt;/span&gt;",
-      "B·D",
-      "&lt;span class=\"over\"&gt;A&lt;/span&gt;·&lt;span class=\"over\"&gt;D&lt;/span&gt;"
+      "&lt;span class=\"over\"&gt;X₃&lt;/span&gt;·&lt;span class=\"over\"&gt;X₁&lt;/span&gt;",
+      "&lt;span class=\"over\"&gt;X₂&lt;/span&gt;·&lt;span class=\"over\"&gt;X₀&lt;/span&gt;",
+      "X₂·X₀",
+      "&lt;span class=\"over\"&gt;X₃&lt;/span&gt;·&lt;span class=\"over\"&gt;X₀&lt;/span&gt;"
     ],
     "correct": 1,
-    "explanation": "4 ô góc (0000, 0010, 1000, 1010) tạo 1 nhóm 2² = 4 ô: biến A và C thay đổi nên bị khử; B = 0 và D = 0 không đổi nên Y = &lt;span class=\"over\"&gt;B&lt;/span&gt;·&lt;span class=\"over\"&gt;D&lt;/span&gt;.",
-    "verify": {"kind": "kmap", "vars": 4, "minterms": [0, 2, 8, 10], "varNames": ["A", "B", "C", "D"]}
+    "explanation": "4 ô góc (0000, 0010, 1000, 1010) tạo 1 nhóm 2² = 4 ô: biến X₃ và X₁ thay đổi nên bị khử; X₂ = 0 và X₀ = 0 không đổi nên Y = &lt;span class=\"over\"&gt;X₂&lt;/span&gt;·&lt;span class=\"over\"&gt;X₀&lt;/span&gt;.",
+    "verify": {"kind": "kmap", "vars": 4, "minterms": [0, 2, 8, 10], "varNames": ["X₃", "X₂", "X₁", "X₀"]}
   }'></div>
   <aside class="notes">Kiểm tra học viên có nhớ quy tắc khép vòng 4 góc và quy ước viết biến bằng 0 thành biến đảo ở dạng CTT hay không.</aside>
 </section>
@@ -508,6 +528,7 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
 
 <section>
   <h2>Ví dụ 2: Rút gọn \(Y = \sum(1, 5, 6, 7, 13, 15)\) theo mã nhị phân</h2>
+  <!-- replaced-image: slide-37-img-01.png (thay ảnh bìa Karnaugh tĩnh của Ví dụ 2 bằng widget kmap 4 biến tương tác tự khoanh nhóm) -->
   <div class="columns" style="max-width:1000px;margin:0 auto;align-items:center;">
     <div class="column-50" style="text-align:center;">
       <div data-widget="kmap" data-config='{"vars": 4, "minterms": [1, 5, 6, 7, 13, 15], "varNames": ["X₃", "X₂", "X₁", "X₀"], "expected": "X₂*X₀+!X₃*!X₁*X₀+!X₃*X₂*X₁"}'></div>
@@ -552,17 +573,17 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
 
 <section>
   <h2>Bài tập 1: Rút gọn hàm 4 biến theo mã nhị phân</h2>
-  <p class="mono">Đề bài: Rút gọn hàm <strong class="fg-accent">\(Y_1(A, B, C, D) = \sum(0, 2, 4, 6, 8, 10, 12, 14);\; d(5)\)</strong></p>
+  <p class="mono">Đề bài: Rút gọn hàm <strong class="fg-accent">\(Y_1(X_3, X_2, X_1, X_0) = \sum(0, 2, 4, 6, 8, 10, 12, 14);\; d(5)\)</strong></p>
   <div class="columns" style="max-width:980px;margin:0 auto;align-items:center;">
     <div class="column-50" style="text-align:center;">
-      <div data-widget="kmap" data-config='{"vars": 4, "minterms": [0, 2, 4, 6, 8, 10, 12, 14], "dontCares": [5], "expected": "!D"}'></div>
+      <div data-widget="kmap" data-config='{"vars": 4, "minterms": [0, 2, 4, 6, 8, 10, 12, 14], "dontCares": [5], "varNames": ["X₃", "X₂", "X₁", "X₀"], "expected": "!X₀"}'></div>
     </div>
     <div class="column-50">
       <div class="card-box fragment fade-up">
         <p><strong class="fg-accent">Hướng dẫn chữa bài:</strong></p>
-        <p>8 ô <code>1</code> nằm gọn trên hai cột đối xứng <code>CD = 00</code> và <code>CD = 10</code>, tạo 1 nhóm \(2^3 = 8\) ô.</p>
+        <p>8 ô <code>1</code> nằm gọn trên hai cột đối xứng <code>X₁X₀ = 00</code> và <code>X₁X₀ = 10</code>, tạo 1 nhóm \(2^3 = 8\) ô.</p>
         <p>Ô tùy định <code>d(5)</code> không cần sử dụng vì mọi ô 1 đã được phủ tối ưu.</p>
-        <p class="mono fg-green"><strong>Đáp án: \(Y_1 = \bar{D}\)</strong></p>
+        <p class="mono fg-green"><strong>Đáp án: \(Y_1 = \bar{X}_0\)</strong></p>
       </div>
     </div>
   </div>
@@ -571,21 +592,21 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
 
 <section>
   <h2>Bài tập 2: Rút gọn hàm 4 biến có trạng thái tùy định</h2>
-  <p class="mono">Đề bài: Rút gọn hàm <strong class="fg-accent">\(Y_2(A, B, C, D) = \sum(1, 3, 7, 11, 15);\; d(0, 2, 5)\)</strong></p>
+  <p class="mono">Đề bài: Rút gọn hàm <strong class="fg-accent">\(Y_2(X_3, X_2, X_1, X_0) = \sum(1, 3, 7, 11, 15);\; d(0, 2, 5)\)</strong></p>
   <div class="columns" style="max-width:980px;margin:0 auto;align-items:center;">
     <div class="column-50" style="text-align:center;">
-      <div data-widget="kmap" data-config='{"vars": 4, "minterms": [1, 3, 7, 11, 15], "dontCares": [0, 2, 5], "expected": "C*D+!A*!B"}'></div>
+      <div data-widget="kmap" data-config='{"vars": 4, "minterms": [1, 3, 7, 11, 15], "dontCares": [0, 2, 5], "varNames": ["X₃", "X₂", "X₁", "X₀"], "expected": "X₁*X₀+!X₃*!X₂"}'></div>
     </div>
     <div class="column-50">
       <div class="card-box fragment fade-up">
         <p><strong class="fg-accent">Hướng dẫn chữa bài:</strong></p>
-        <p>Nhóm 1 (cột <code>CD = 11</code>: ô <code>3, 7, 11, 15</code>) → \(CD\).</p>
-        <p>Nhóm 2 (hàng <code>AB = 00</code>: gộp ô <code>1, 3</code> với tùy định <code>d(0), d(2)</code>) → \(\bar{A}\bar{B}\).</p>
-        <p class="mono fg-green"><strong>Đáp án: \(Y_2 = CD + \bar{A}\bar{B}\)</strong></p>
+        <p>Nhóm 1 (cột <code>X₁X₀ = 11</code>: ô <code>3, 7, 11, 15</code>) → \(X_1 X_0\).</p>
+        <p>Nhóm 2 (hàng <code>X₃X₂ = 00</code>: gộp ô <code>1, 3</code> với tùy định <code>d(0), d(2)</code>) → \(\bar{X}_3 \bar{X}_2\).</p>
+        <p class="mono fg-green"><strong>Đáp án: \(Y_2 = X_1 X_0 + \bar{X}_3 \bar{X}_2\)</strong></p>
       </div>
     </div>
   </div>
-  <aside class="notes">Học viên thấy rõ sức mạnh của trạng thái tùy định d(0), d(2) giúp gom trọn hàng AB = 00 thành nhóm 4 ô (khử C và D), còn d(5) giữ bằng 0 để không phát sinh thêm số hạng.</aside>
+  <aside class="notes">Học viên thấy rõ sức mạnh của trạng thái tùy định d(0), d(2) giúp gom trọn hàng X₃X₂ = 00 thành nhóm 4 ô (khử X₁ và X₀), còn d(5) giữ bằng 0 để không phát sinh thêm số hạng.</aside>
 </section>
 
 <section>
@@ -601,16 +622,16 @@ Bài 2.2 — Biểu diễn & Rút gọn hàm logic
   <h2>Kiểm tra tổng kết — Rút gọn dạng chuẩn tắc hội (POS)</h2>
   <div data-widget="quiz" data-config='{
     "type": "mcq",
-    "question": "Cho hàm 3 biến Y(A, B, C) = Π(3, 6); d(1). Biểu thức rút gọn tối ưu dạng chuẩn tắc hội (POS) là:",
+    "question": "Cho hàm 3 biến Y(X₂, X₁, X₀) = Π(3, 6); d(1). Biểu thức rút gọn tối ưu dạng chuẩn tắc hội (POS) là:",
     "options": [
-      "(A + &lt;span class=\"over\"&gt;C&lt;/span&gt;)·(&lt;span class=\"over\"&gt;A&lt;/span&gt; + &lt;span class=\"over\"&gt;B&lt;/span&gt; + C)",
-      "(&lt;span class=\"over\"&gt;A&lt;/span&gt; + C)·(A + B + &lt;span class=\"over\"&gt;C&lt;/span&gt;)",
-      "(A + B)·(&lt;span class=\"over\"&gt;B&lt;/span&gt; + &lt;span class=\"over\"&gt;C&lt;/span&gt;)",
-      "(A + &lt;span class=\"over\"&gt;B&lt;/span&gt; + &lt;span class=\"over\"&gt;C&lt;/span&gt;)·(&lt;span class=\"over\"&gt;A&lt;/span&gt; + C)"
+      "(X₂ + &lt;span class=\"over\"&gt;X₀&lt;/span&gt;)·(&lt;span class=\"over\"&gt;X₂&lt;/span&gt; + &lt;span class=\"over\"&gt;X₁&lt;/span&gt; + X₀)",
+      "(&lt;span class=\"over\"&gt;X₂&lt;/span&gt; + X₀)·(X₂ + X₁ + &lt;span class=\"over\"&gt;X₀&lt;/span&gt;)",
+      "(X₂ + X₁)·(&lt;span class=\"over\"&gt;X₁&lt;/span&gt; + &lt;span class=\"over\"&gt;X₀&lt;/span&gt;)",
+      "(X₂ + &lt;span class=\"over\"&gt;X₁&lt;/span&gt; + &lt;span class=\"over\"&gt;X₀&lt;/span&gt;)·(&lt;span class=\"over\"&gt;X₂&lt;/span&gt; + X₀)"
     ],
     "correct": 0,
-    "explanation": "Trong chế độ POS, gộp ô 0 tại m₃ (011) với tùy định d₁ (001) cho tổng (A + &lt;span class=\"over\"&gt;C&lt;/span&gt;); ô 0 tại m₆ (110) cho tổng (&lt;span class=\"over\"&gt;A&lt;/span&gt; + &lt;span class=\"over\"&gt;B&lt;/span&gt; + C) → Y = (A + &lt;span class=\"over\"&gt;C&lt;/span&gt;)·(&lt;span class=\"over\"&gt;A&lt;/span&gt; + &lt;span class=\"over\"&gt;B&lt;/span&gt; + C).",
-    "verify": {"kind": "kmap", "vars": 3, "maxterms": [3, 6], "dontCares": [1], "varNames": ["A", "B", "C"]}
+    "explanation": "Trong chế độ POS, gộp ô 0 tại m₃ (011) với tùy định d₁ (001) cho tổng (X₂ + &lt;span class=\"over\"&gt;X₀&lt;/span&gt;); ô 0 tại m₆ (110) cho tổng (&lt;span class=\"over\"&gt;X₂&lt;/span&gt; + &lt;span class=\"over\"&gt;X₁&lt;/span&gt; + X₀) → Y = (X₂ + &lt;span class=\"over\"&gt;X₀&lt;/span&gt;)·(&lt;span class=\"over\"&gt;X₂&lt;/span&gt; + &lt;span class=\"over\"&gt;X₁&lt;/span&gt; + X₀).",
+    "verify": {"kind": "kmap", "vars": 3, "maxterms": [3, 6], "dontCares": [1], "varNames": ["X₂", "X₁", "X₀"]}
   }'></div>
   <aside class="notes">Câu hỏi tổng kết cuối bài giúp rà soát lần cuối quy tắc rút gọn POS có trạng thái tùy định trước khi giao nhiệm vụ tự nghiên cứu.</aside>
 </section>

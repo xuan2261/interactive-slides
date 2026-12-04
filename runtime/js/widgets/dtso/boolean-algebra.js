@@ -8,10 +8,38 @@
  *   <div class="boolean-demo" data-law="all"></div>
  *   <div class="boolean-steps" data-example="1"></div>
  *
- * Fix: Step 6 of example 1 uses exact label "Phần tử đồng nhất (Null): 1 + X = 1".
+ * Fix: Step 6 of example 1 uses exact label "Phần tử cưỡng bức (Null): 1 + X = 1".
  */
 (function (root) {
   'use strict';
+
+  function fallbackSanitizeRichHTML(html) {
+    var s = String(html == null ? '' : html);
+    s = s.replace(/<\s*(script|style|iframe|object|embed|svg|math)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
+    s = s.replace(/<\s*(script|style|iframe|object|embed|svg|math|img|link|meta|base)[^>]*\/?>/gi, '');
+    return s.replace(/<\/?([a-zA-Z0-9-]+)([^>]*)>/g, function (match, tagName, attrs) {
+      var tag = tagName.toLowerCase();
+      var allowed = { span: 1, sub: 1, sup: 1, strong: 1, em: 1, b: 1, i: 1, code: 1, br: 1 };
+      if (!allowed[tag]) return '';
+      if (match.charAt(1) === '/') {
+        return tag === 'br' ? '' : '</' + tag + '>';
+      }
+      if (tag === 'br') return '<br>';
+      var clsMatch = attrs && attrs.match(/\bclass\s*=\s*(?:"([a-zA-Z0-9_\-\s]+)"|'([a-zA-Z0-9_\-\s]+)')/i);
+      if (clsMatch) {
+        var cls = (clsMatch[1] || clsMatch[2] || '').trim();
+        if (cls) return '<' + tag + ' class="' + cls + '">';
+      }
+      return '<' + tag + '>';
+    });
+  }
+
+  function sanitizeRich(s) {
+    if (root.EduWidgets && typeof root.EduWidgets.sanitizeRichHTML === 'function') {
+      return root.EduWidgets.sanitizeRichHTML(s);
+    }
+    return fallbackSanitizeRichHTML(s);
+  }
 
   var LAWS = {
     commutative: [
@@ -31,10 +59,12 @@
       { before: 'X₁ · (X₁ + X₂)', after: 'X₁', name: 'Hấp thụ (dính) 2' }
     ],
     domination: [
-      { before: 'X₁ + <span class="over">X₁</span>·X₂', after: 'X₁ + X₂', name: 'Nuốt' }
+      { before: 'X₁ + <span class="over">X₁</span>·X₂', after: 'X₁ + X₂', name: 'Nuốt' },
+      { before: 'X₁ · (<span class="over">X₁</span> + X₂)', after: 'X₁ · X₂', name: 'Nuốt (dạng tích)' }
     ],
     simplification: [
-      { before: 'X₁·X₂ + X₁·<span class="over">X₂</span>', after: 'X₁', name: 'Giản ước' }
+      { before: 'X₁·X₂ + X₁·<span class="over">X₂</span>', after: 'X₁', name: 'Giản ước' },
+      { before: '(X₁ + X₂) · (X₁ + <span class="over">X₂</span>)', after: 'X₁', name: 'Giản ước (dạng tích)' }
     ],
     demorgan: [
       { before: '<span class="over">X₁ · X₂</span>', after: '<span class="over">X₁</span> + <span class="over">X₂</span>', name: 'De Morgan (AND)' },
@@ -51,7 +81,7 @@
         { expr: 'AB · 1 + ABCD', law: 'Bù: X + <span class="over">X</span> = 1' },
         { expr: 'AB + ABCD', law: 'Đồng nhất: X · 1 = X' },
         { expr: 'AB(1 + CD)', law: 'Phân bố' },
-        { expr: 'AB', law: 'Phần tử đồng nhất (Null): 1 + X = 1' }
+        { expr: 'AB', law: 'Phần tử cưỡng bức (Null): 1 + X = 1' }
       ]
     },
     '2': {
@@ -97,11 +127,11 @@
         var card = document.createElement('div');
         card.className = 'ba-law-card';
         card.innerHTML =
-          '<div class="ba-law-name">' + rule.name + '</div>' +
+          '<div class="ba-law-name">' + sanitizeRich(rule.name) + '</div>' +
           '<div class="ba-law-expr">' +
-            '<span class="ba-before">' + rule.before + '</span>' +
+            '<span class="ba-before">' + sanitizeRich(rule.before) + '</span>' +
             '<span class="ba-arrow">→</span>' +
-            '<span class="ba-after">' + rule.after + '</span>' +
+            '<span class="ba-after">' + sanitizeRich(rule.after) + '</span>' +
           '</div>';
         card.addEventListener('click', function () {
           var after = card.querySelector('.ba-after');
@@ -119,7 +149,7 @@
     var example;
     if (Array.isArray(cfg.steps) && cfg.steps.length > 0) {
       example = {
-        title: cfg.title || cfg.steps[0].expr || 'Rút gọn biểu thức',
+        title: cfg.title || (cfg.steps[0] && cfg.steps[0].expr) || 'Rút gọn biểu thức',
         steps: cfg.steps
       };
     } else {
@@ -135,20 +165,20 @@
 
     var title = document.createElement('div');
     title.className = 'ba-steps-title';
-    title.innerHTML = 'Rút gọn: ' + example.title;
+    title.innerHTML = 'Rút gọn: ' + sanitizeRich(example.title);
     wrapper.appendChild(title);
 
     var stepsEl = document.createElement('div');
     stepsEl.className = 'ba-steps-list';
 
     for (var i = 0; i < example.steps.length; i++) {
-      var step = example.steps[i];
+      var step = example.steps[i] || {};
       var stepEl = document.createElement('div');
       stepEl.className = 'ba-step' + (i === 0 ? ' ba-step-visible' : '');
       stepEl.innerHTML =
         '<span class="ba-step-num">B' + (i + 1) + '.</span> ' +
-        '<span class="ba-step-expr">' + step.expr + '</span>' +
-        '<span class="ba-law-tag">' + step.law + '</span>';
+        '<span class="ba-step-expr">' + sanitizeRich(step.expr || '') + '</span>' +
+        '<span class="ba-law-tag">' + sanitizeRich(step.law || '') + '</span>';
       stepsEl.appendChild(stepEl);
     }
     wrapper.appendChild(stepsEl);
@@ -194,8 +224,16 @@
       meta: {
         group: 'dtso',
         title: 'Thẻ định luật Đại số Boolean',
-        description: 'Hiển thị các định luật đại số Boolean (Giao hoán, Kết hợp, Phân bố, Hấp thụ, Nuốt, De Morgan), click để lật vế phải.',
-        configExample: { law: 'all' }
+        description: 'Hiển thị các định luật đại số Boolean (Giao hoán, Kết hợp, Phân bố, Hấp thụ, Nuốt, Giản ước, De Morgan), click để lật vế phải.',
+        configExample: { law: 'all' },
+        schema: {
+          law: {
+            type: 'string',
+            enum: ['all', 'commutative', 'associative', 'distributive', 'absorption', 'domination', 'simplification', 'demorgan'],
+            default: 'all',
+            description: 'Nhóm định luật Boolean cần hiển thị (hoặc "all" để hiện tất cả)'
+          }
+        }
       }
     });
 
@@ -209,7 +247,12 @@
         group: 'dtso',
         title: 'Rút gọn biểu thức Boolean từng bước',
         description: 'Trình bày các bước biến đổi đại số kèm nhãn định luật áp dụng (có sẵn ví dụ 1–3 hoặc tự truyền steps).',
-        configExample: { example: 1 }
+        configExample: { example: 1 },
+        schema: {
+          example: { type: 'string', enum: ['1', '2', '3'], default: '1', description: 'Mã ví dụ rút gọn có sẵn (1, 2 hoặc 3)' },
+          title: { type: 'string', description: 'Tiêu đề biểu thức tùy chỉnh (hỗ trợ <span class="over">)' },
+          steps: { type: 'array', items: { expr: 'string', law: 'string' }, description: 'Danh sách bước rút gọn tùy chỉnh { expr, law }' }
+        }
       }
     });
   }

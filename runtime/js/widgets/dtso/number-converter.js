@@ -130,7 +130,11 @@
         group: 'dtso',
         title: 'Chuyển đổi hệ đếm (2 / 8 / 10 / 16 / BCD)',
         description: 'Nhập số thập phân và xem kết quả quy đổi tức thời sang nhị phân, bát phân, thập lục phân và BCD 8421.',
-        configExample: { max: 255, initial: 42 }
+        configExample: { max: 255, initial: 42 },
+        schema: {
+          max: { type: 'integer', minimum: 1, default: 255, description: 'Giá trị thập phân tối đa cho phép nhập' },
+          initial: { type: 'integer', minimum: 0, default: 0, description: 'Giá trị thập phân khởi tạo ban đầu' }
+        }
       }
     });
   }

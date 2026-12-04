@@ -1,6 +1,42 @@
 # Nhật ký phiên bản (CHANGELOG)
 
+## [5.1.0] — Khắc phục P0/P1 sau Swarm Audit (Runtime, QA, Xuyên nền tảng & Định tuyến)
+
+### Các lỗi P0/P1 đã khắc phục
+
+- **Runtime & Widget (`runtime/`):**
+  - `boolean-algebra.js`: sửa nhãn định luật bước 6 Ví dụ 1, phân biệt chính xác **Luật cưỡng bức / Null (`1 + X = 1`)** với **Luật đồng nhất (`X · 1 = X`)**.
+  - `gate-simulator.js`: thực thi đầy đủ tùy chọn `truth-table.hidden` (`true` mặc định ẩn sau nút bấm / `false` mở sẵn).
+  - `karnaugh-map.js`: bổ sung `kmap.indexing` (`"gray"` mặc định | `"binary"`) hỗ trợ tiến trình giảng dạy tính liền kề mã Gray.
+  - `theme.css`: bổ sung lớp `.diagram-img` cho ảnh sơ đồ nét đen nền sáng tương thích Sáng/Tối mà không dùng mã màu hex nội tuyến.
+  - `runtime/vendor/THIRD_PARTY_LICENSES.txt`: bổ sung đầy đủ giấy phép mã nguồn mở các thư viện nhúng offline.
+- **Công cụ, Kiểm chứng & Xuyên nền tảng (`scripts/`, `requirements.txt`):**
+  - `scripts/run_py.mjs` & `requirements.txt`: thay thế lời gọi `python3` cứng để chạy xuyên nền tảng Windows/macOS/Linux (tránh stub MS Store `python3` trên Windows).
+  - `scripts/extract_source.py`: bảo toàn ảnh động `.gif` (mô phỏng mạch Proteus) thay vì ép thành ảnh tĩnh.
+  - `scripts/validate.mjs`: công nhận `<!-- replaced-image: filename (lý do) -->` khi kiểm tra `--outline --strict`, mặc định `quiz.type = "mcq"`, kiểm tra `<aside class="notes">`.
+  - `scripts/check_logic.mjs`: mở rộng kiểm chứng `ff` đủ 5 loại Flip-Flop bao gồm `RS-NAND`.
+  - `scripts/qa.py`: bổ sung kiểm chứng thực sự `<img>` (`naturalWidth > 0`), hiển thị icon plugin (Menu/Chalkboard/CustomControls), và kiểm tra cuộn dọc + tràn ngang ở cả `28px` và `56px`.
+- **Tài liệu, Hợp đồng & Định tuyến (`SKILL.md`, `references/`, `README.md`, `evals/`):**
+  - Cập nhật `SKILL.md` v5.1.0 (bổ sung `PowerPoint`, làm rõ ranh giới loại trừ `.pptx` mới / `ak-preview` / `gslides` / Word / marketing, dùng `run_py.mjs`).
+  - Xóa toàn bộ inline `background:#fff` vi phạm Rule #9 trong `authoring-contract.md` và `slide-patterns.md` (thay bằng `.diagram-img`), xóa token ma `--institutional-bg`, ghi rõ `data-verify-expr`, `quiz.verify`, `kmap.indexing`, `truth-table.hidden`, `td-exercise` và `replaced-image`.
+  - Chuẩn hóa `README.md` (sửa glob test `test_*.mjs`/`npm test`, bỏ thư mục `slides/` không tồn tại, bổ sung hướng dẫn cài đặt Windows/macOS/Linux) và tạo `evals/routing-cases.json` (10 ca đánh giá định tuyến).
+
+### Kết quả kiểm chứng v5.1.0 (Wave 2 QA)
+
+| Bài giảng (v5.1.0) | Slides (Notes) | Quizzes | `validate --outline --strict` | `check_logic` | `qa.py` thật (28px + 56px + B/C/M) | Kích thước |
+|---|---:|---:|---|---|---|---|
+| Bài 2.1 (`bai-2-1-v5.html`) | 51 (51/51) | 12 | PASS (0/0; ảnh 22/22) | PASS (9/9) | PASS (0 lỗi, 0 tràn, 0 đè logo, cuộn 56px thật) | 1,605 KB |
+| Bài 2.2 (`bai-2-2-v5.html`) | 34 (34/34) | 8 | PASS (0/0; ảnh 6/6) | PASS (27/27) | PASS (0 lỗi, 0 tràn, 0 đè logo, cuộn 56px thật) | 1,358 KB |
+| Bài 2.5 (`bai-2-5-v5.html`) | 39 (39/39) | 10 | PASS (0/0; ảnh 39/39, **4 GIF động**) | PASS (9/9) | PASS (0 lỗi, 0 tràn, 0 đè logo, cuộn 56px thật) | 1,960 KB |
+
+- **Bộ kiểm thử v5.1.0 (`npm test`):** **49/49 Node tests + 5/5 Python tests PASS** (54/54); `quick_validate.py`, `skill_standard_report.py --details` và `lint_cruft.py --routing` đạt **0 lỗi, 0 cảnh báo**.
+- **Gói xuất GPTs / Gems:** `exports/gpts/00-INSTRUCTIONS.txt` = **6.167 / 7.800 ký tự**; `merge.html` giảm từ 2,02 MB xuống **722,5 KB** (-64%, Gzip + kéo-thả `.pptx`/ảnh tự base64 + nút Xem thử `blob:null` hoạt động không lỗi).
+
+---
+
 ## [5.0.0] — Tái kiến trúc toàn diện Interactive Slides
+
+> **Ghi chú kiểm toán hậu phát hành:** Đợt kiểm toán Swarm Audit trên v5.0.0 đã phát hiện các lỗi P0/P1 về nhãn luật Null trong `boolean-algebra.js`, inline `background:#fff` trong tài liệu mẫu, tùy chọn `truth-table.hidden` chưa nối dây, hỗ trợ `RS-NAND` trong `check_logic.mjs`, kiểm tra thực tế `qa.py` ở 28px/56px, giữ GIF động Proteus và gọi cứng `python3` trên Windows — toàn bộ đã được khắc phục ở bản **5.1.0**.
 
 ### So sánh với nền tảng v4.1 / bản cũ (điểm đánh giá nền: 2.4–2.5 / 5.0)
 
@@ -10,24 +46,11 @@ Phiên bản v4.1 và các deck thế hệ trước gặp các điểm nghẽn c
 
 - **Runtime 100% offline hợp nhất (`templates/deck.html`):** nhúng nội tuyến toàn bộ Reveal.js 5.2, Chalkboard (nền bảng đen và cục tẩy bằng SVG data URI), CustomControls, Menu, Notes, KaTeX offline, Font Awesome nội tuyến, logo HVHQ (`.hvhq-logo`), Toolbar và 19 widget đã đăng ký (2 core + 17 Điện tử số).
 - **Hợp đồng soạn thảo tối giản:** giảm xuống 3 marker (`@@TITLE@@`, `@@THEME_OVERRIDE@@`, `@@SLIDES@@`) và 1 cú pháp widget duy nhất `<div data-widget="<name>" data-config='{...}'></div>` (giữ lớp tương thích ngược qua `EduWidgets` registry).
-- **Hệ sinh thái 6 script tự động & bộ test (`scripts/tests/`):**
-  - `scripts/extract_source.py`: trích xuất văn bản, cấu trúc và hình ảnh từ PPTX/PDF/Markdown.
-  - `scripts/build.mjs`: đóng gói 1 tệp HTML tự chứa, tự chuyển ảnh cục bộ sang base64 và hỗ trợ `--generate-catalog` tự sinh `references/widget-catalog.md`.
-  - `scripts/validate.mjs --strict`: kiểm tra hợp đồng, 0 URL ngoài, JSON widget và độ bao phủ dàn ý.
-  - `scripts/check_logic.mjs`: kiểm chứng toán học cho bảng chân lý, biểu thức Boolean, bìa Karnaugh, chuyển hệ đếm, Flip-Flop và đáp án quiz.
-  - `scripts/qa.py`: kiểm thử trình duyệt Playwright ở chế độ ngắt mạng (0 lỗi console, 0 ảnh vỡ, không tràn ngang ở 28px và 56px).
-  - `scripts/export_bundles.mjs`: xuất gói tài liệu gọn cho Claude Code, Custom GPTs và Gemini Gems.
+- **Hệ sinh thái 6 script tự động & bộ test (`scripts/tests/`):** `extract_source.py`, `build.mjs` (`--generate-catalog`), `validate.mjs --strict`, `check_logic.mjs`, `qa.py` và `export_bundles.mjs`.
 - **Mở rộng widget hệ tuần tự:** bổ sung `ff-simulator` (`RS-NOR`, `RS-NAND`, `D`, `JK`, `T`) và `counter-simulator` (`bits`, `modulus`, `direction`, `start`, `end`) cùng kiến trúc mở rộng theo môn (`references/subject-adapter.md`).
+- **Cải tiến sư phạm & tài liệu:** `random-picker` không lặp với sĩ số mặc định `23`; `A±` 20–56px mượt không nhãn `"▼ cuộn xuống"`; `quiz-engine` 3 dạng + phím `R`; tách gọn `SKILL.md` (< 5 KB) và **6 tệp** trong `references/` (gồm `widget-catalog.md` tự sinh), đạt `quick_validate.py` và `lint_cruft.py`.
 
-### Các lỗi thực tế giảng đường đã khắc phục và xác minh
-
-- **Quay số chọn học viên (`random-picker`):** tách `pickedSet` không giới hạn khỏi mảng 10 số hiển thị gần nhất → tránh lặp lại số đã gọi cho đến khi bấm Đặt lại; mặc định sĩ số `23` chỉnh trực tiếp được.
-- **Cỡ chữ & chống tràn (`toolbar.js`, `theme.css`):** dải `A±` từ `20px` đến `56px`, bỏ `setTimeout(500)` gây trễ, bám sự kiện `slidechanged`/`fragmentshown`/`ready`, cuộn dọc mượt có vệt mờ đáy (bỏ dòng chữ `"▼ cuộn xuống"`), tăng khoảng cách dòng `.over` để tránh dính dấu đảo.
-- **Quiz Engine (`quiz-engine.js`):** thống nhất 3 dạng `mcq`, `tf`, `fill`, tự render lại KaTeX, thêm phím `R` mở nhanh đáp án cho giảng viên, loại bỏ mã màu hex cứng.
-- **Mô phỏng cổng logic & bài tập:** cổng vẽ lớn kín dây nối và không ghi chữ trong thân; bảng trạng thái ẩn mặc định có nút hiện; giản đồ xung bắt đầu ở trạng thái Đặt lại và chạy chậm từng mốc; quy chuẩn tối đa 1 bài tập/slide (ưu tiên kéo-thả có chip đáp án + giữ dạng điền).
-- **Chuẩn hóa tài liệu skill:** `SKILL.md` gọn dưới 5 KB, tách 7 tệp `references/` (gồm `widget-catalog.md` sinh tự động) theo nguyên tắc nạp theo tình huống (≤ 300 dòng/tệp), đạt `quick_validate.py` và `lint_cruft.py` (0 cảnh báo).
-
-### Kết quả đánh giá thực nghiệm trên 3 bài thật (Phase 5)
+### Kết quả đánh giá thực nghiệm ban đầu trên 3 bài thật (Phase 5 — v5.0.0)
 
 | Bài giảng | Slides | Quizzes | `validate --strict` | `check_logic` | `qa.py` offline (Playwright) | 56px overflow |
 |---|---:|---:|---|---|---|---|
@@ -35,5 +58,5 @@ Phiên bản v4.1 và các deck thế hệ trước gặp các điểm nghẽn c
 | Bài 2.2 — Biểu diễn & Rút gọn (`bai-2-2-v5.html`) | 33 (33/33 notes) | 8 | PASS (0 lỗi, 0 cảnh báo) | PASS (25/25) | PASS (0 console/page/404/external) | PASS |
 | Bài 2.5 — Hệ tuần tự (`bai-2-5-v5.html`) | 39 (39/39 notes) | 10 | PASS (0 lỗi, 0 cảnh báo) | PASS (9/9) | PASS (0 console/page/404/external) | PASS |
 
-**Bộ kiểm thử tự động:** 33/33 Node tests + 4/4 Python extraction tests PASS; gói xuất `exports/gpts/00-INSTRUCTIONS.txt` đạt 5.388 / 7.800 ký tự; `merge.html` hoạt động độc lập qua `file://` không cần Node.js.
+**Bộ kiểm thử v5.0.0:** 33/33 Node tests + 4/4 Python extraction tests PASS; `exports/gpts/00-INSTRUCTIONS.txt` đạt 5.388 / 7.800 ký tự; `merge.html` chạy độc lập qua `file://`.
 

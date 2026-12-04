@@ -108,7 +108,7 @@
         ch.addEventListener('click', function (e) {
           e.stopPropagation();
           if (ch.classList.contains('ge-chip-placed')) return;
-          var prev = wrapper.querySelector('.ge-chip-selected');
+          var prev = wrapper._selectedChip || wrapper.querySelector('.ge-chip-selected');
           if (prev) prev.classList.remove('ge-chip-selected');
           ch.classList.add('ge-chip-selected');
           wrapper._selectedChip = ch;
@@ -137,17 +137,26 @@
         var ch = wrapper._dragChip;
         wrapper._dragChip = null;
         if (!ch || ch.classList.contains('ge-chip-placed')) return;
+        if (wrapper._selectedChip === ch) {
+          wrapper._selectedChip = null;
+        }
+        ch.classList.remove('ge-chip-selected');
         if (dz._placedChip) returnChip(dz);
         placeChip(ch, dz);
       });
       dz.addEventListener('click', function (e) {
         e.stopPropagation();
         var sel = wrapper._selectedChip;
+        if (sel && sel.classList.contains('ge-chip-placed')) {
+          sel.classList.remove('ge-chip-selected');
+          wrapper._selectedChip = null;
+          sel = null;
+        }
         if (dz._placedChip && !sel) {
           returnChip(dz);
           return;
         }
-        if (!sel || sel.classList.contains('ge-chip-placed')) return;
+        if (!sel) return;
         if (dz._placedChip) returnChip(dz);
         placeChip(sel, dz);
         sel.classList.remove('ge-chip-selected');
@@ -206,13 +215,20 @@
 
     var resetBtn = document.createElement('button');
     resetBtn.type = 'button';
-    resetBtn.className = 'ce-check-btn';
+    resetBtn.className = 'ce-check-btn ge-reset-btn';
     resetBtn.style.marginLeft = '0.3em';
     resetBtn.textContent = '↻ Làm lại';
     resetBtn.addEventListener('click', function () {
       for (var i = 0; i < dzs.length; i++) {
         returnChip(dzs[i]);
         dzs[i].classList.remove('ge-drop-correct', 'ge-drop-wrong');
+      }
+      if (wrapper._selectedChip) {
+        wrapper._selectedChip.classList.remove('ge-chip-selected');
+      }
+      var selected = wrapper.querySelectorAll('.ge-chip-selected');
+      for (var s = 0; s < selected.length; s++) {
+        selected[s].classList.remove('ge-chip-selected');
       }
       wrapper._dragChip = null;
       wrapper._selectedChip = null;
@@ -447,7 +463,10 @@
         group: 'dtso',
         title: 'Bài tập bảng trạng thái cổng logic',
         description: 'Kéo thả thẻ 0/1 hoàn thành cột ngõ ra Y của bảng chân trị cổng logic.',
-        configExample: { gate: 'NAND' }
+        configExample: { gate: 'NAND' },
+        schema: {
+          gate: { type: 'string', enum: ['NOT', 'AND', 'NAND', 'OR', 'NOR', 'XOR', 'XNOR'], default: 'AND', description: 'Loại cổng logic cần điền bảng chân trị' }
+        }
       }
     });
 
@@ -459,7 +478,10 @@
         group: 'dtso',
         title: 'Bài tập giản đồ xung cổng logic',
         description: 'Kéo thả thẻ 0/1 theo từng chu kỳ để vẽ dạng sóng ngõ ra Y của cổng logic.',
-        configExample: { gate: 'OR' }
+        configExample: { gate: 'OR' },
+        schema: {
+          gate: { type: 'string', enum: ['NOT', 'AND', 'NAND', 'OR', 'NOR', 'XOR', 'XNOR'], default: 'AND', description: 'Loại cổng logic cần vẽ dạng sóng ngõ ra' }
+        }
       }
     });
   }

@@ -17,6 +17,47 @@
 (function (root) {
   'use strict';
 
+  var RADIX_PATTERNS = {
+    bin: /^[01]+$/,
+    oct: /^[0-7]+$/,
+    hex: /^[0-9a-fA-F]+$/,
+    dec: /^[0-9]+$/,
+    gray: /^[01]+$/
+  };
+
+  var TYPE_RADIX = {
+    bin2oct: 'bin',
+    bin2hex: 'bin',
+    oct2bin: 'oct',
+    hex2bin: 'hex',
+    bin2gray: 'bin',
+    gray2bin: 'gray'
+  };
+
+  function esc(s) {
+    if (root.EduWidgets && typeof root.EduWidgets.escapeHTML === 'function') {
+      return root.EduWidgets.escapeHTML(s);
+    }
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderWidgetError(container, msg) {
+    if (root.EduWidgets && typeof root.EduWidgets.renderError === 'function') {
+      root.EduWidgets.renderError(container, msg);
+      return;
+    }
+    var box = document.createElement('div');
+    box.className = 'widget-error';
+    box.textContent = msg;
+    container.innerHTML = '';
+    container.appendChild(box);
+  }
+
   function getLogicCore() {
     if (root.EduWidgets && root.EduWidgets.LogicCore) {
       return root.EduWidgets.LogicCore;
@@ -53,10 +94,12 @@
     return arr;
   }
 
-  function addTitle(wrapper, from, to) {
+  function addTitle(wrapper, fromText, fromSub, toText, toSub) {
     var t = document.createElement('div');
     t.className = 'ce-title';
-    t.innerHTML = 'Chuyển <strong>' + from + '</strong> → <strong>' + to + '</strong>';
+    t.innerHTML =
+      'Chuyển <strong>' + esc(fromText) + '<sub>(' + esc(fromSub) + ')</sub></strong>' +
+      ' → <strong>' + esc(toText) + '<sub>(' + esc(toSub) + ')</sub></strong>';
     wrapper.appendChild(t);
   }
 
@@ -131,7 +174,7 @@
     chip.addEventListener('click', function (e) {
       e.stopPropagation();
       if (chip.classList.contains('ce-chip-placed')) return;
-      var prev = wrapper.querySelector('.ce-chip-selected');
+      var prev = wrapper._selectedChip || wrapper.querySelector('.ce-chip-selected');
       if (prev) prev.classList.remove('ce-chip-selected');
       chip.classList.add('ce-chip-selected');
       wrapper._selectedChip = chip;
@@ -153,17 +196,26 @@
         var ch = wrapper._dragChip;
         wrapper._dragChip = null;
         if (!ch || ch.classList.contains('ce-chip-placed')) return;
+        if (wrapper._selectedChip === ch) {
+          wrapper._selectedChip = null;
+        }
+        ch.classList.remove('ce-chip-selected');
         if (dz._placedChip) returnChip(dz);
         placeChip(ch, dz);
       });
       dz.addEventListener('click', function (e) {
         e.stopPropagation();
         var sel = wrapper._selectedChip;
+        if (sel && sel.classList.contains('ce-chip-placed')) {
+          sel.classList.remove('ce-chip-selected');
+          wrapper._selectedChip = null;
+          sel = null;
+        }
         if (dz._placedChip && !sel) {
           returnChip(dz);
           return;
         }
-        if (!sel || sel.classList.contains('ce-chip-placed')) return;
+        if (!sel) return;
         if (dz._placedChip) returnChip(dz);
         placeChip(sel, dz);
         sel.classList.remove('ce-chip-selected');
@@ -199,6 +251,7 @@
   }
 
   function buildChipPool(wrapper, correctArr, maxVal, isBinary) {
+    if (!Array.isArray(correctArr) || correctArr.length === 0) return [];
     var chipVals = correctArr.slice();
     var used = {};
     for (var i = 0; i < chipVals.length; i++) used[chipVals[i]] = true;
@@ -221,6 +274,11 @@
     }
     shuffle(chipVals);
     return createChipPoolElement(wrapper, chipVals);
+  }
+
+  function buildSuccessHtml(fromText, fromSub, toText, toSub) {
+    return esc(fromText) + '<sub>(' + esc(fromSub) + ')</sub> = <strong>' +
+      esc(toText) + '<sub>(' + esc(toSub) + ')</sub></strong>';
   }
 
   function addInputButtons(wrapper, inputs, correctAnswers, successHtml) {
@@ -328,13 +386,20 @@
 
     var resetBtn = document.createElement('button');
     resetBtn.type = 'button';
-    resetBtn.className = 'ce-check-btn';
+    resetBtn.className = 'ce-check-btn ce-reset-btn';
     resetBtn.style.marginLeft = '0.3em';
     resetBtn.textContent = '↻ Làm lại';
     resetBtn.addEventListener('click', function () {
       for (var i = 0; i < dzs.length; i++) {
         returnChip(dzs[i]);
         dzs[i].classList.remove('ce-drop-correct', 'ce-drop-wrong');
+      }
+      if (wrapper._selectedChip) {
+        wrapper._selectedChip.classList.remove('ce-chip-selected');
+      }
+      var selected = wrapper.querySelectorAll('.ce-chip-selected');
+      for (var s = 0; s < selected.length; s++) {
+        selected[s].classList.remove('ce-chip-selected');
       }
       wrapper._dragChip = null;
       wrapper._selectedChip = null;
@@ -357,8 +422,9 @@
       var v = parseInt(g, 2);
       return v < 10 ? String(v) : String.fromCharCode(55 + v);
     });
+    wrapper._correctAnswers = correctAnswers;
 
-    addTitle(wrapper, binary + '<sub>(2)</sub>', '?<sub>(' + base + ')</sub>');
+    addTitle(wrapper, binary, '2', '?', String(base));
     addHint(wrapper, 'Nhóm ' + groupSize + ' bit từ phải → điền giá trị ' + baseName.toLowerCase());
 
     var groupsRow = document.createElement('div');
@@ -381,7 +447,7 @@
 
     addInputButtons(
       wrapper, inputs, correctAnswers,
-      binary + '<sub>(2)</sub> = <strong>' + correctAnswers.join('') + '<sub>(' + base + ')</sub></strong>'
+      buildSuccessHtml(binary, '2', correctAnswers.join(''), String(base))
     );
   }
 
@@ -390,8 +456,9 @@
     var correctBits = digits.map(function (d) {
       return parseInt(d, base).toString(2).padStart(groupSize, '0');
     });
+    wrapper._correctAnswers = correctBits;
 
-    addTitle(wrapper, value + '<sub>(' + base + ')</sub>', '?<sub>(2)</sub>');
+    addTitle(wrapper, value, String(base), '?', '2');
     addHint(wrapper, 'Điền ' + groupSize + ' bit nhị phân tương ứng mỗi chữ số ' + baseName.toLowerCase());
 
     var groupsRow = document.createElement('div');
@@ -431,7 +498,7 @@
 
     addInputButtons(
       wrapper, flatInputs, flatCorrect,
-      value + '<sub>(' + base + ')</sub> = <strong>' + correctBits.join(' ') + '<sub>(2)</sub></strong>'
+      buildSuccessHtml(value, String(base), correctBits.join(' '), '2')
     );
   }
 
@@ -440,8 +507,9 @@
     var toLabel = isBin2Gray ? 'Gray' : 'Binary';
     var correct = isBin2Gray ? binToGray(value) : grayToBin(value);
     var bits = value.split('');
+    wrapper._correctAnswers = correct.split('');
 
-    addTitle(wrapper, value + ' <sub>(' + fromLabel + ')</sub>', '? <sub>(' + toLabel + ')</sub>');
+    addTitle(wrapper, value, fromLabel, '?', toLabel);
     addHint(wrapper, isBin2Gray
       ? 'MSB giữ nguyên, các bit sau = XOR(bit trước, bit hiện tại)'
       : 'MSB giữ nguyên, B(i) = XOR(B(i-1), G(i))');
@@ -481,7 +549,7 @@
 
     addInputButtons(
       wrapper, inputs, correct.split(''),
-      value + ' <sub>(' + fromLabel + ')</sub> = <strong>' + correct + ' <sub>(' + toLabel + ')</sub></strong>'
+      buildSuccessHtml(value, fromLabel, correct, toLabel)
     );
   }
 
@@ -497,8 +565,9 @@
       var v = parseInt(g, 2);
       return v < 10 ? String(v) : String.fromCharCode(55 + v);
     });
+    wrapper._correctAnswers = correct;
 
-    addTitle(wrapper, binary + '<sub>(2)</sub>', '?<sub>(' + base + ')</sub>');
+    addTitle(wrapper, binary, '2', '?', String(base));
     addHint(wrapper, 'Kéo giá trị tương ứng vào ô bên dưới mỗi nhóm ' + groupSize + ' bit');
 
     var dropRow = document.createElement('div');
@@ -517,7 +586,7 @@
     setupDragDrop(dzs, wrapper);
     addDragButtons(
       wrapper, dzs,
-      binary + '<sub>(2)</sub> = <strong>' + correct.join('') + '<sub>(' + base + ')</sub></strong>'
+      buildSuccessHtml(binary, '2', correct.join(''), String(base))
     );
   }
 
@@ -526,8 +595,9 @@
     var correctBits = digits.map(function (d) {
       return parseInt(d, base).toString(2).padStart(groupSize, '0');
     });
+    wrapper._correctAnswers = correctBits;
 
-    addTitle(wrapper, value + '<sub>(' + base + ')</sub>', '?<sub>(2)</sub>');
+    addTitle(wrapper, value, String(base), '?', '2');
     addHint(wrapper, 'Kéo nhóm ' + groupSize + ' bit tương ứng vào bên dưới mỗi chữ số');
 
     var dropRow = document.createElement('div');
@@ -556,7 +626,7 @@
     setupDragDrop(dzs, wrapper);
     addDragButtons(
       wrapper, dzs,
-      value + '<sub>(' + base + ')</sub> = <strong>' + correctBits.join(' ') + '<sub>(2)</sub></strong>'
+      buildSuccessHtml(value, String(base), correctBits.join(' '), '2')
     );
   }
 
@@ -566,8 +636,9 @@
     var correct = isBin2Gray ? binToGray(value) : grayToBin(value);
     var bits = value.split('');
     var correctBits = correct.split('');
+    wrapper._correctAnswers = correctBits;
 
-    addTitle(wrapper, value + ' <sub>(' + fromLabel + ')</sub>', '? <sub>(' + toLabel + ')</sub>');
+    addTitle(wrapper, value, fromLabel, '?', toLabel);
     addHint(wrapper, 'Kéo bit 0/1 vào đúng vị trí');
 
     var dropRow = document.createElement('div');
@@ -612,7 +683,7 @@
     setupDragDrop(dzs, wrapper);
     addDragButtons(
       wrapper, dzs,
-      value + ' <sub>(' + fromLabel + ')</sub> = <strong>' + correct + ' <sub>(' + toLabel + ')</sub></strong>'
+      buildSuccessHtml(value, fromLabel, correct, toLabel)
     );
   }
 
@@ -626,12 +697,23 @@
 
   function mountConversionExercise(container, rawCfg) {
     var cfg = rawCfg || {};
-    var type = String(cfg.type || 'bin2oct').toLowerCase();
-    var value = String(cfg.value == null ? '' : cfg.value).trim();
-    var mode = String(cfg.mode || 'input').toLowerCase();
+    var type = String(cfg.type || 'bin2oct').toLowerCase().trim();
+    var rawVal = cfg.value == null ? '' : cfg.value;
+    var value = String(rawVal).replace(/[\s_]+/g, '');
+    var mode = String(cfg.mode || 'input').toLowerCase().trim();
 
     container.classList.add('conversion-exercise');
     container.innerHTML = '';
+
+    var radix = TYPE_RADIX[type];
+    if (!radix) {
+      renderWidgetError(container, 'Loại bài tập chuyển đổi không hỗ trợ: "' + type + '".');
+      return;
+    }
+    if (!value || !RADIX_PATTERNS[radix].test(value)) {
+      renderWidgetError(container, 'Giá trị đầu vào không hợp lệ cho "' + type + '": "' + String(rawVal) + '".');
+      return;
+    }
 
     var wrapper = document.createElement('div');
     wrapper.className = 'ce-wrapper';
@@ -666,7 +748,12 @@
         group: 'dtso',
         title: 'Bài tập chuyển đổi hệ đếm & mã Gray',
         description: 'Bài tập tự điền hoặc kéo-thả thẻ đáp án cho bin2oct, oct2bin, bin2hex, hex2bin, bin2gray, gray2bin.',
-        configExample: { type: 'bin2hex', value: '101111001010', mode: 'drag' }
+        configExample: { type: 'bin2hex', value: '101111001010', mode: 'drag' },
+        schema: {
+          type: { type: 'string', enum: ['bin2oct', 'bin2hex', 'oct2bin', 'hex2bin', 'bin2gray', 'gray2bin'], default: 'bin2oct', description: 'Chiều chuyển đổi hệ đếm / mã Gray' },
+          value: { type: 'string', required: true, description: 'Giá trị nguồn hợp lệ theo hệ đếm (khoảng trắng và dấu _ được tự động loại bỏ)' },
+          mode: { type: 'string', enum: ['input', 'drag'], default: 'input', description: 'Chế độ tự điền (input) hoặc kéo-thả thẻ (drag)' }
+        }
       }
     });
   }
