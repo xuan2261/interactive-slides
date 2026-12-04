@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{TITLE}}</title>
+
+  <!-- Core Reveal.js & Plugins CSS (vendored offline) -->
+  <link rel="stylesheet" href="../runtime/vendor/reveal/reset.css">
+  <link rel="stylesheet" href="../runtime/vendor/reveal/reveal.css">
+  <link rel="stylesheet" href="../runtime/vendor/chalkboard/style.css">
+  <link rel="stylesheet" href="../runtime/vendor/customcontrols/style.css">
+  <link rel="stylesheet" href="../runtime/vendor/menu/menu.css">
+  <link rel="stylesheet" href="../runtime/vendor/fontawesome/fa-solid-inline.css">
+  <link rel="stylesheet" data-katex-asset="true" href="../runtime/vendor/katex/katex-inline.css">
+
+  <!-- Interactive Slides v5 Theme & Components -->
+  <link rel="stylesheet" href="../runtime/css/theme.css">
+  <link rel="stylesheet" href="../runtime/css/components.css">
+  <style id="theme-override">{{THEME_OVERRIDE}}</style>
+</head>
+<body>
+  {{LOGO_HTML}}
+
+  <div class="reveal">
+    <div class="slides">
+{{SLIDES}}
+    </div>
+  </div>
+
+  <!-- Reveal.js Core & Plugins (exact dependency order) -->
+  <script src="../runtime/vendor/reveal/reveal.js"></script>
+  <script src="../runtime/vendor/reveal/notes.js"></script>
+  <script src="../runtime/vendor/chalkboard/plugin.js"></script>
+  <script src="../runtime/vendor/customcontrols/plugin.js"></script>
+  <script src="../runtime/vendor/menu/menu.js"></script>
+  <script src="../runtime/js/core/menu-patch.js"></script>
+
+  <!-- KaTeX Offline Math Renderer -->
+  <script data-katex-asset="true" src="../runtime/vendor/katex/katex.min.js"></script>
+  <script data-katex-asset="true" src="../runtime/vendor/katex/auto-render.min.js"></script>
+
+  <!-- EduWidgets Core -->
+  <script src="../runtime/js/core/registry.js"></script>
+  <script src="../runtime/js/core/toolbar.js"></script>
+  <script src="../runtime/js/core/quiz-engine.js"></script>
+  <script src="../runtime/js/core/random-picker.js"></script>
+
+  <!-- Digital Electronics (DTSO) Interactive Widgets -->
+  <script src="../runtime/js/widgets/dtso/logic-core.js"></script>
+  <script src="../runtime/js/widgets/dtso/quine-mccluskey.js"></script>
+  <script src="../runtime/js/widgets/dtso/gate-simulator.js"></script>
+  <script src="../runtime/js/widgets/dtso/timing-diagram.js"></script>
+  <script src="../runtime/js/widgets/dtso/circuit-builder.js"></script>
+  <script src="../runtime/js/widgets/dtso/combined-circuit.js"></script>
+  <script src="../runtime/js/widgets/dtso/karnaugh-map.js"></script>
+  <script src="../runtime/js/widgets/dtso/number-converter.js"></script>
+  <script src="../runtime/js/widgets/dtso/code-converter.js"></script>
+  <script src="../runtime/js/widgets/dtso/boolean-algebra.js"></script>
+  <script src="../runtime/js/widgets/dtso/ic-pinout.js"></script>
+  <script src="../runtime/js/widgets/dtso/gate-conversion.js"></script>
+  <script src="../runtime/js/widgets/dtso/conversion-exercise.js"></script>
+  <script src="../runtime/js/widgets/dtso/gate-exercise.js"></script>
+  <script src="../runtime/js/widgets/dtso/ff-simulator.js"></script>
+  <script src="../runtime/js/widgets/dtso/counter-simulator.js"></script>
+
+  <!-- Unified Reveal Initialization -->
+  <script src="../runtime/js/core/reveal-init.js"></script>
+</body>
+</html>

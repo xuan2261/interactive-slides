@@ -1,0 +1,10 @@
+node_modules/
+__pycache__/
+*.pyc
+.claude/
+*-BACKUP.*
+*.TOO_BIG
+tmp/
+dist/*.tmp
+.DS_Store
+evals/results/*.png

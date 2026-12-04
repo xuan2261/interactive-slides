@@ -1,0 +1,710 @@
+<!--
+  Golden v5 Authoring Reference — Bài 2.1: Đại số Logic & Các phần tử cơ bản
+  Canonical markers (@@TITLE@@, @@THEME_OVERRIDE@@, @@SLIDES@@) + unified
+  data-widget / data-config JSON contract (zero inline base64 bloat).
+  Build offline deck:
+    node scripts/build.mjs --content examples/golden-2-1.html --out /tmp/golden-2-1-built.html
+-->
+@@TITLE@@
+Bài 2.1 — Đại số Logic & Các phần tử cơ bản
+@@THEME_OVERRIDE@@
+.diagram-img {
+  background: #ffffff;
+  padding: 8px;
+  border-radius: var(--radius);
+  max-width: 100%;
+  height: auto;
+}
+.card-box {
+  background: var(--bg-card);
+  padding: 0.6em 0.9em;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-color);
+  margin-bottom: 0.45em;
+}
+.card-accent {
+  background: var(--bg-card);
+  padding: 0.6em 0.9em;
+  border-radius: var(--radius);
+  border-left: 4px solid var(--accent);
+  margin-bottom: 0.45em;
+}
+.widget-row {
+  display: flex;
+  gap: 1em;
+  justify-content: center;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+.mono {
+  font-family: 'Consolas', 'Fira Code', monospace;
+  overflow-wrap: anywhere;
+}
+.reveal .slides section {
+  box-sizing: border-box;
+}
+.reveal h2 {
+  margin-left: 56px;
+}
+.card-box .katex-display {
+  font-size: 0.86em;
+  overflow-x: auto;
+}
+.reveal .columns {
+  flex-wrap: wrap;
+}
+.reveal .column,
+.reveal .column-50 {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.ic-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6em;
+  justify-items: center;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+@@SLIDES@@
+<!-- ========== 1. BÌA & KHỞI ĐỘNG ========== -->
+
+<section class="slide-center">
+  <h3 class="fg-muted" style="font-weight:400;">Học viện Hải quân — Khoa Kỹ thuật Cơ sở</h3>
+  <h4 class="fg-muted" style="font-weight:400;">Bộ môn Kỹ thuật Xung số – Vi xử lý</h4>
+  <h1 style="margin-top:0.45em;">BÀI 2.1: ĐẠI SỐ LOGIC &amp; CÁC PHẦN TỬ CƠ BẢN</h1>
+  <p class="subtitle">Học phần: Kỹ thuật Xung số – Vi xử lý</p>
+  <p class="hint">Phím mũi tên điều hướng &bull; M mở mục lục &bull; B bảng đen &bull; C bút vẽ &bull; S ghi chú &bull; R hiện đáp án</p>
+  <aside class="notes">Chào lớp, ổn định quân số, giới thiệu vị trí Bài 2.1 mở đầu Chương 2 (Kỹ thuật số) trong học phần Kỹ thuật Xung số – Vi xử lý. Nhắc học viên cách sử dụng các nút phóng chữ A+/A− và chuyển sáng/tối khi theo dõi bài giảng.</aside>
+</section>
+
+<section class="slide-center">
+  <h2>CHỌN HỌC VIÊN KIỂM TRA BÀI CŨ</h2>
+  <div data-widget="random-picker" data-config='{"max": 23}'></div>
+  <aside class="notes">Quay số ngẫu nhiên gọi học viên trả lời câu hỏi kiểm tra bài cũ. Điều chỉnh sĩ số trực tiếp nếu lớp thay đổi quân số; các số đã quay không lặp lại cho tới khi bấm Đặt lại.</aside>
+</section>
+
+<!-- ========== 2. KIỂM TRA BÀI CŨ (1 CÂU/SLIDE) ========== -->
+
+<section>
+  <h2>KIỂM TRA BÀI CŨ — CÂU 1</h2>
+  <div style="text-align:center;margin-bottom:0.35em;">
+    <img class="diagram-img"
+         src="../../Skill_Slide/CDSo_Slides/assets/images/HinhTracNghiemCau1_Bai21.png"
+         alt="Sơ đồ mạch hạn biên song song gồm điện trở R nối tiếp đường tín hiệu và nhánh diode D mắc nối tiếp nguồn E song song với tải"
+         style="max-height:185px;">
+  </div>
+  <div data-widget="quiz" data-config='{
+    "type": "mcq",
+    "question": "Mạch hạn biên trên hình thuộc loại nào?",
+    "options": ["Hạn biên trên", "Hạn biên dưới", "Hạn biên hai phía", "Mạch khuếch đại"],
+    "correct": 0,
+    "explanation": "Hạn biên song song: nhánh D–E mắc song song với tải, khi v_i &gt; E thì D thông nên v_o ≈ E"
+  }'></div>
+  <aside class="notes">Gọi học viên vừa quay số nhận dạng mạch và giải thích trạng thái dẫn/ngắt của diode D khi v_i &gt; E và v_i &lt; E. Nhấn mạnh đây là mạch hạn biên song song cắt phần đỉnh dương tại ngưỡng E.</aside>
+</section>
+
+<section>
+  <h2>KIỂM TRA BÀI CŨ — CÂU 2</h2>
+  <div data-widget="quiz" data-config='{
+    "type": "mcq",
+    "question": "Mạch dao động đa hài được phân loại thành mấy loại cơ bản?",
+    "options": ["2 loại: đa hài tự kích và đa hài ngoại kích", "3 loại: tự kích, cộng hưởng và khuếch đại", "4 loại theo số lượng tụ điện", "Chỉ có 1 loại duy nhất là tự dao động"],
+    "correct": 0,
+    "explanation": "Mạch dao động đa hài gồm 2 loại chính: đa hài tự kích (tự dao động không có trạng thái ổn định) và đa hài ngoại kích / dao động đợi (có 1 trạng thái ổn định, tạo 1 xung khi có xung kích)."
+  }'></div>
+  <aside class="notes">Gọi học viên thứ hai trả lời câu hỏi lý thuyết về phân loại mạch dao động đa hài và yêu cầu nêu nhanh đặc điểm trạng thái ổn định của từng loại.</aside>
+</section>
+
+<!-- ========== 3. MỤC ĐÍCH — YÊU CẦU — NỘI DUNG ========== -->
+
+<section>
+  <h2>MỤC ĐÍCH — YÊU CẦU (CĐR1–CĐR4)</h2>
+  <div class="justify-list" style="max-width:980px;margin:0 auto;">
+    <p class="fragment fade-up"><strong class="fg-accent">A. Mục đích:</strong> Trang bị kiến thức cơ sở về hệ đếm, mã số, đại số logic và 7 phần tử logic cơ bản; hình thành kỹ năng phân tích mạch số, sử dụng phần mềm mô phỏng và thái độ chủ động nghiên cứu thiết bị số thực tế.</p>
+    <p class="fragment fade-up"><strong class="fg-accent">B. Yêu cầu chuẩn đầu ra:</strong></p>
+    <ul>
+      <li class="fragment fade-up"><strong>CĐR1:</strong> Khái quát hóa hệ đếm, mã số (BCD, XS3, Gray, LED 7 đoạn), định luật đại số logic và nhận dạng đúng 7 phần tử logic cơ bản cùng họ vi mạch 74xx.</li>
+      <li class="fragment fade-up"><strong>CĐR2:</strong> Vận dụng quy tắc chuyển đổi hệ đếm, mã số và các định luật đại số Boole để rút gọn biểu thức và biến đổi cổng logic.</li>
+      <li class="fragment fade-up"><strong>CĐR3:</strong> Phân tích hoạt động mạch logic cơ bản, mô phỏng trên phần mềm (Proteus, CircuitJS) và khảo sát sơ đồ chân vi mạch số.</li>
+      <li class="fragment fade-up"><strong>CĐR4:</strong> Chủ động tự học, thảo luận nhóm, giải bài tập tại lớp và liên hệ ứng dụng kỹ thuật số trên trang bị tàu hải quân.</li>
+    </ul>
+  </div>
+  <aside class="notes">Trình bày ngắn gọn mục đích và 4 chuẩn đầu ra CĐR1–CĐR4 của Bài 2 Kỹ thuật số, gắn liền với nhiệm vụ thực hành khảo sát vi mạch 74xx và mô phỏng Proteus.</aside>
+</section>
+
+<section>
+  <h2>NỘI DUNG &amp; THỜI GIAN CHƯƠNG 2</h2>
+  <div class="columns" style="max-width:980px;margin:0 auto;">
+    <div class="column-50">
+      <div class="card-accent fragment fade-up">
+        <strong class="fg-accent">2.1. Đại số logic (Trọng tâm hôm nay)</strong>
+        <p>Khái niệm, tính chất của đại số logic</p>
+        <p>Các phần tử logic cơ bản &amp; vi mạch họ 74xx</p>
+        <p>Biểu diễn và rút gọn hàm logic</p>
+        <p>Bài tập vận dụng</p>
+      </div>
+      <div class="card-box fragment fade-up">
+        <strong class="fg-accent">2.2. Mạch tổ hợp</strong>
+        <p>Khái niệm mạch tổ hợp</p>
+        <p>Mạch giải mã, dồn kênh và phân kênh</p>
+      </div>
+    </div>
+    <div class="column-50">
+      <div class="card-box fragment fade-up">
+        <strong class="fg-accent">2.3. Hệ tuần tự</strong>
+        <p>Khái niệm hệ tuần tự và các phần tử Flip-Flop</p>
+        <p>Bộ đếm đồng bộ và bộ đếm không đồng bộ</p>
+      </div>
+      <div class="card-box fragment fade-up">
+        <strong class="fg-accent">2.4. Thực hành khảo sát mạch số</strong>
+        <p>Tổng thời gian chương 2: <strong class="fg-green">16 tiết</strong></p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Khái quát toàn bộ 4 phần của Bài 2 (16 tiết) và chỉ rõ phạm vi Bài 2.1 hôm nay tập trung vào mục 2.1.1 (Hệ đếm, Mã số, Đại số Boole) và mục 2.1.2 (Các phần tử logic cơ bản).</aside>
+</section>
+
+<!-- ========== 4. HỆ ĐẾM & CHUYỂN ĐỔI ========== -->
+
+<section>
+  <h2>2.1.1a. Khái niệm hệ đếm &amp; Bảng các hệ đếm</h2>
+  <div class="card-accent fragment fade-up">
+    <p><strong>Hai loại hệ đếm:</strong> không theo vị trí (hệ La Mã) và <strong>theo vị trí</strong> (nhị phân, bát phân, thập phân, thập lục phân).</p>
+    <p style="text-align:center;margin-top:0.25em;">$$X = \sum_{i} a_i \cdot N^i$$ <span class="hint">(\(X\): giá trị số; \(N\): cơ số; \(a_i\): chữ số vị trí \(i\); \(N^i\): trọng số)</span></p>
+  </div>
+  <div class="table-wrap fragment fade-up">
+    <table>
+      <thead>
+        <tr><th>Tên hệ đếm</th><th>Tập ký hiệu</th><th>Cơ số (\(N\))</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Thập phân (Decimal)</td><td class="mono">0, 1, 2, 3, 4, 5, 6, 7, 8, 9</td><td><strong class="fg-accent">10</strong></td></tr>
+        <tr><td>Nhị phân (Binary)</td><td class="mono">0, 1</td><td><strong class="fg-green">2</strong></td></tr>
+        <tr><td>Bát phân (Octal)</td><td class="mono">0, 1, 2, 3, 4, 5, 6, 7</td><td><strong class="fg-red">8</strong></td></tr>
+        <tr><td>Thập lục phân (Hexadecimal)</td><td class="mono">0–9, A, B, C, D, E, F</td><td><strong>16</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <aside class="notes">Giải thích khái niệm cơ số và trọng số vị trí N^i; nhấn mạnh hệ nhị phân (cơ số 2) phù hợp hai trạng thái điện áp của mạch số, còn hệ bát phân và thập lục phân dùng viết gọn chuỗi bit dài.</aside>
+</section>
+
+<section>
+  <h2>Chuyển đổi hệ đếm trực quan</h2>
+  <div class="columns" style="max-width:1020px;margin:0 auto;align-items:center;">
+    <div class="column-50">
+      <div data-widget="number-converter" data-config='{"max": 255, "initial": 42}'></div>
+    </div>
+    <div class="column-50">
+      <div class="card-box">
+        <p><strong class="fg-accent">Quy tắc chuyển nhanh:</strong></p>
+        <ul>
+          <li class="fragment fade-up"><strong>Hệ \(N \rightarrow 10\):</strong> cộng tổng \(a_i \cdot N^i\).</li>
+          <li class="fragment fade-up"><strong>Hệ \(10 \rightarrow N\):</strong> chia liên tiếp cho \(N\), đọc số dư từ dưới lên (MSB → LSB).</li>
+          <li class="fragment fade-up"><strong>Hệ \(2 \leftrightarrow 8\):</strong> mỗi chữ số bát phân ứng đúng <strong>3 bit</strong>.</li>
+          <li class="fragment fade-up"><strong>Hệ \(2 \leftrightarrow 16\):</strong> mỗi chữ số Hex ứng đúng <strong>4 bit</strong>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Thử nhập các số 10, 15, 42, 255 trên widget tương tác để học viên thấy quy đổi tức thời sang nhị phân, bát phân, thập lục phân và BCD mà không cần tra bảng tĩnh rườm rà.</aside>
+</section>
+
+<section>
+  <h2>Ví dụ chuyển đổi: Nhị phân ↔ Thập phân</h2>
+  <div class="columns" style="max-width:980px;margin:0 auto;">
+    <div class="column-50">
+      <div class="card-accent">
+        <h3 class="fg-accent">VD1: \(1011_{(2)} \rightarrow ?_{(10)}\)</h3>
+        <p class="fragment fade-up mono">\(= 1\cdot 2^3 + 0\cdot 2^2 + 1\cdot 2^1 + 1\cdot 2^0\)</p>
+        <p class="fragment fade-up mono">\(= 8 + 0 + 2 + 1 = \mathbf{11_{(10)}}\)</p>
+      </div>
+    </div>
+    <div class="column-50">
+      <div class="card-accent">
+        <h3 class="fg-accent">VD2: \(13_{(10)} \rightarrow ?_{(2)}\)</h3>
+        <p class="fragment fade-up mono">13 ÷ 2 = 6 dư <strong class="fg-green">1</strong> (LSB = \(a_0\))</p>
+        <p class="fragment fade-up mono">6 ÷ 2 = 3 dư <strong class="fg-green">0</strong> (\(a_1\))</p>
+        <p class="fragment fade-up mono">3 ÷ 2 = 1 dư <strong class="fg-green">1</strong> (\(a_2\))</p>
+        <p class="fragment fade-up mono">1 ÷ 2 = 0 dư <strong class="fg-green">1</strong> (MSB = \(a_3\))</p>
+        <p class="fragment fade-up mono">Đọc ngược lên: <strong class="fg-green">13<sub>(10)</sub> = 1101<sub>(2)</sub></strong></p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Trình bày từng bước phương pháp cộng trọng số và phương pháp chia lấy dư; lưu ý học viên luôn kiểm tra lại bit LSB (số dư đầu tiên) và bit MSB (số dư cuối cùng).</aside>
+</section>
+
+<section>
+  <h2>Ví dụ chuyển đổi: Hệ 2 ↔ Hệ 8 &amp; Hệ 16</h2>
+  <div style="max-width:960px;margin:0 auto;">
+    <div class="card-box fragment fade-up">
+      <strong class="fg-accent">Nhị phân → Bát phân (nhóm 3 bit từ phải sang trái):</strong>
+      <p class="mono">10110101<sub>(2)</sub> = <span class="fg-red">010</span> <span class="fg-green">110</span> <span class="fg-accent">101</span><sub>(2)</sub> = <strong class="fg-green">265<sub>(8)</sub></strong></p>
+    </div>
+    <div class="card-box fragment fade-up">
+      <strong class="fg-accent">Bát phân → Nhị phân (mỗi chữ số → 3 bit):</strong>
+      <p class="mono">512<sub>(8)</sub> = <span class="fg-red">101</span> <span class="fg-green">001</span> <span class="fg-accent">010</span><sub>(2)</sub></p>
+    </div>
+    <div class="card-box fragment fade-up">
+      <strong class="fg-accent">Nhị phân → Thập lục phân (nhóm 4 bit từ phải sang trái):</strong>
+      <p class="mono">10011011011<sub>(2)</sub> = <span class="fg-red">0100</span> <span class="fg-green">1101</span> <span class="fg-accent">1011</span><sub>(2)</sub> = <strong class="fg-green">4DB<sub>(16)</sub></strong></p>
+    </div>
+    <div class="card-box fragment fade-up">
+      <strong class="fg-accent">Thập lục phân → Nhị phân (mỗi chữ số → 4 bit):</strong>
+      <p class="mono">7FAC6<sub>(16)</sub> = <strong class="fg-green">0111 1111 1010 1100 0110<sub>(2)</sub></strong></p>
+    </div>
+  </div>
+  <aside class="notes">Nhấn mạnh quy tắc thêm số 0 vào bên trái nhóm cuối cùng khi tổng số bit không chia hết cho 3 (với bát phân) hoặc 4 (với thập lục phân).</aside>
+</section>
+
+<!-- ========== 5. BÀI TẬP CHUYỂN ĐỔI HỆ ĐẾM (TỐI ĐA 1 BÀI/SLIDE, CẢ INPUT & DRAG) ========== -->
+
+<section>
+  <h2>Bài tập 1: Nhị phân → Bát phân (Điền đáp án)</h2>
+  <p class="hint">Nhóm 3 bit từ phải sang trái và điền từng chữ số bát phân tương ứng</p>
+  <div data-widget="conversion-exercise" data-config='{"type": "bin2oct", "value": "110101011", "mode": "input"}'></div>
+  <aside class="notes">Gọi 1 học viên tự tính và nhập kết quả trực tiếp (110=6, 101=5, 011=3 → 653_8). Mỗi slide chỉ đặt 1 bài tập để không tràn màn hình.</aside>
+</section>
+
+<section>
+  <h2>Bài tập 2: Nhị phân → Hex (Điền đáp án)</h2>
+  <p class="hint">Nhóm 4 bit từ phải sang trái và điền chữ số thập lục phân tương ứng (0–9, A–F)</p>
+  <div data-widget="conversion-exercise" data-config='{"type": "bin2hex", "value": "101111001010", "mode": "input"}'></div>
+  <aside class="notes">Học viên đọc từng cụm 4 bit: 1011=B, 1100=C, 1010=A → BCA_16. Khuyến khích học viên tự quy đổi giá trị 10–15 thành A–F.</aside>
+</section>
+
+<section>
+  <h2>Bài tập 3: Nhị phân → Bát phân (Kéo – thả)</h2>
+  <p class="hint">Kéo hoặc click chọn chip chữ số bát phân thả vào dưới mỗi nhóm 3 bit</p>
+  <div data-widget="conversion-exercise" data-config='{"type": "bin2oct", "value": "101110010", "mode": "drag"}'></div>
+  <aside class="notes">Chuyển sang hình thức kéo-thả nhanh trên bảng tương tác: 101=5, 110=6, 010=2 → 562_8.</aside>
+</section>
+
+<section>
+  <h2>Bài tập 4: Hex → Nhị phân (Kéo – thả)</h2>
+  <p class="hint">Kéo hoặc click chọn nhóm 4 bit tương ứng với từng chữ số thập lục phân</p>
+  <div data-widget="conversion-exercise" data-config='{"type": "hex2bin", "value": "A5C", "mode": "drag"}'></div>
+  <aside class="notes">Kiểm tra phản xạ đọc nhanh: A = 1010, 5 = 0101, C = 1100. Bấm Kiểm tra để xem phản hồi ngay trên lớp.</aside>
+</section>
+
+<section>
+  <h2>Kiểm tra nhanh 1 — Chuyển đổi hệ đếm</h2>
+  <div data-widget="quiz" data-config='{
+    "type": "mcq",
+    "question": "Số nhị phân 1101₂ chuyển sang hệ thập phân bằng bao nhiêu?",
+    "options": ["11", "12", "13", "14"],
+    "correct": 2,
+    "explanation": "1101₂ = 1·2³ + 1·2² + 0·2¹ + 1·2⁰ = 8 + 4 + 0 + 1 = 13₁₀.",
+    "verify": {"kind": "radix", "from": "bin", "to": "dec", "value": "1101"}
+  }'></div>
+  <aside class="notes">Củng cố nhanh nội dung hệ đếm trước khi chuyển sang phần Mã số. Có thể bấm phím R để hiện đáp án nhanh nếu cần.</aside>
+</section>
+
+<!-- ========== 6. MÃ SỐ (BCD, XS3, GRAY, LED 7 ĐOẠN) ========== -->
+
+<section>
+  <h2>2.1.1b. Mã BCD (8421) &amp; Mã XS3 (Dư 3)</h2>
+  <div style="max-width:960px;margin:0 auto;">
+    <div class="card-accent fragment fade-up">
+      <p><strong class="fg-accent">Mã BCD 8421 (có trọng số):</strong> mã hóa riêng từng chữ số thập phân (0–9) bằng <strong>4 bit nhị phân</strong>. Không dùng 6 tổ hợp <code>1010</code>–<code>1111</code>.</p>
+      <p class="mono">Ví dụ: 47<sub>(10)</sub> = <span class="fg-accent">0100</span> <span class="fg-green">0111</span><sub>(BCD)</sub></p>
+    </div>
+    <div class="card-accent fragment fade-up">
+      <p><strong class="fg-accent">Mã XS3 — Excess-3 (không trọng số):</strong> cộng thêm 3 (<code>0011</code>) vào từng tổ hợp 4 bit BCD: \(\text{XS3} = \text{BCD} + 0011_{(2)}\). Có tính tự bù 9.</p>
+      <p class="mono">Ví dụ: 8<sub>(10)</sub> → BCD = 1000 → XS3 = 1000 + 0011 = <strong class="fg-green">1011</strong></p>
+    </div>
+    <div class="card-box fragment fade-up">
+      <p><strong class="fg-accent">Mã LED 7 đoạn:</strong> dùng 7 thanh LED (a, b, c, d, e, f, g) hiển thị trực tiếp chữ số thập phân 0–9 trên đồng hồ, bảng đo.</p>
+    </div>
+  </div>
+  <aside class="notes">Phân biệt rõ mã BCD 8421 với số nhị phân thuần (ví dụ số 12 thập phân là 1100 nhị phân nhưng là 0001 0010 ở BCD). Giải thích cách cộng 0011 tạo mã XS3.</aside>
+</section>
+
+<section>
+  <h2>Mã Gray (Reflected Binary)</h2>
+  <div style="max-width:960px;margin:0 auto;">
+    <div class="card-accent fragment fade-up">
+      <p><strong class="fg-accent">Đặc điểm cốt lõi:</strong> Hai từ mã Gray kế cận nhau chỉ khác nhau đúng <strong class="fg-green">1 bit</strong> (khoảng cách Hamming bằng 1).</p>
+    </div>
+    <div class="card-box fragment fade-up">
+      <p><strong class="fg-accent">Ý nghĩa kỹ thuật:</strong> Triệt tiêu sai số chuyển trạng thái đồng thời nhiều bit trong <strong>encoder quay</strong>, <strong>bộ ADC</strong> và dùng để sắp xếp hàng/cột của <strong>bìa Karnaugh</strong>.</p>
+    </div>
+    <div class="table-wrap fragment fade-up">
+      <table>
+        <thead>
+          <tr><th>Dec</th><th>Nhị phân</th><th>Gray</th><th>Dec</th><th>Nhị phân</th><th>Gray</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>0</td><td class="mono">0000</td><td class="mono fg-accent">0000</td><td>4</td><td class="mono">0100</td><td class="mono fg-accent">0110</td></tr>
+          <tr><td>1</td><td class="mono">0001</td><td class="mono fg-accent">0001</td><td>5</td><td class="mono">0101</td><td class="mono fg-accent">0111</td></tr>
+          <tr><td>2</td><td class="mono">0010</td><td class="mono fg-accent">0011</td><td>6</td><td class="mono">0110</td><td class="mono fg-accent">0101</td></tr>
+          <tr><td>3</td><td class="mono">0011</td><td class="mono fg-accent">0010</td><td>7</td><td class="mono">0111</td><td class="mono fg-accent">0100</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <aside class="notes">So sánh bước chuyển từ 3 (0011) sang 4 (0100): ở mã nhị phân có tới 3 bit cùng đổi, dễ sinh xung nhiễu glitch; ở mã Gray (0010 → 0110) chỉ đúng 1 bit thay đổi.</aside>
+</section>
+
+<section>
+  <h2>Chuyển đổi Binary ↔ Gray từng bước</h2>
+  <div class="columns" style="max-width:980px;margin:0 auto;">
+    <div class="column-50">
+      <div class="card-accent fragment fade-up">
+        <h3 class="fg-accent">Binary → Gray</h3>
+        <p>\(G_n = B_n\) (giữ nguyên MSB); &nbsp; \(G_i = B_{i+1} \oplus B_i\)</p>
+        <p class="mono"><strong>VD:</strong> \(B = 10110_{(2)}\)</p>
+        <p class="mono">G<sub>4</sub> = 1 &bull; G<sub>3</sub> = 1⊕0 = 1 &bull; G<sub>2</sub> = 0⊕1 = 1</p>
+        <p class="mono">G<sub>1</sub> = 1⊕1 = 0 &bull; G<sub>0</sub> = 1⊕0 = 1</p>
+        <p class="mono fg-green"><strong>→ Gray = 11101</strong></p>
+      </div>
+    </div>
+    <div class="column-50">
+      <div class="card-accent fragment fade-up">
+        <h3 class="fg-green">Gray → Binary</h3>
+        <p>\(B_n = G_n\) (giữ nguyên MSB); &nbsp; \(B_i = B_{i+1} \oplus G_i\)</p>
+        <p class="mono"><strong>VD:</strong> \(G = 11101_{(\text{Gray})}\)</p>
+        <p class="mono">B<sub>4</sub> = 1 &bull; B<sub>3</sub> = 1⊕1 = 0 &bull; B<sub>2</sub> = 0⊕1 = 1</p>
+        <p class="mono">B<sub>1</sub> = 1⊕0 = 1 &bull; B<sub>0</sub> = 1⊕1 = 0</p>
+        <p class="mono fg-accent"><strong>→ Binary = 10110</strong></p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Chỉ rõ sự khác biệt giữa hai chiều: Binary→Gray lấy XOR cặp bit kề nhau của chính chuỗi Binary; Gray→Binary lấy bit Binary vừa tìm được XOR với bit Gray kế tiếp.</aside>
+</section>
+
+<section>
+  <h2>Bảng mã số tương tác (BCD, XS3, Gray &amp; LED 7 đoạn)</h2>
+  <p class="hint">Nhập số thập phân (0–99) để quan sát đồng thời 4 dạng mã và hiển thị 2 LED 7 đoạn</p>
+  <div data-widget="code-converter" data-config='{"max": 99, "initial": 25}'></div>
+  <aside class="notes">Nhập lần lượt 0, 8, 25, 47, 99 để học viên quan sát LED 7 đoạn 2 chữ số và kiểm chứng ngay quy luật Gray chỉ thay đổi 1 bit khi tăng giảm 1 đơn vị.</aside>
+</section>
+
+<section>
+  <h2>Bài tập 5: Chuyển Binary → Gray (Kéo – thả)</h2>
+  <p class="hint">Kéo bit 0/1 vào đúng vị trí từ mã Gray (áp dụng \(G_n = B_n, \; G_i = B_{i+1} \oplus B_i\))</p>
+  <div data-widget="conversion-exercise" data-config='{"type": "bin2gray", "value": "110100", "mode": "drag"}'></div>
+  <aside class="notes">Cho học viên thực hành trên chuỗi 6 bit 110100 → Gray = 101110. Chú ý mỗi slide chỉ chứa 1 bài tập.</aside>
+</section>
+
+<section>
+  <h2>Bài tập 6: Chuyển Gray → Binary (Kéo – thả)</h2>
+  <p class="hint">Kéo bit 0/1 vào đúng vị trí số nhị phân (áp dụng \(B_n = G_n, \; B_i = B_{i+1} \oplus G_i\))</p>
+  <div data-widget="conversion-exercise" data-config='{"type": "gray2bin", "value": "10110", "mode": "drag"}'></div>
+  <aside class="notes">Gọi học viên lên thực hiện chuỗi Gray 10110 → Binary = 11011 và giải thích từng phép XOR nối tiếp.</aside>
+</section>
+
+<section>
+  <h2>Kiểm tra nhanh 2 — Chuyển đổi mã Gray</h2>
+  <div data-widget="quiz" data-config='{
+    "type": "fill",
+    "question": "Chuyển số nhị phân 10110 sang mã Gray (nhập chuỗi 5 bit):",
+    "answers": ["11101", "11101(Gray)"],
+    "placeholder": "Nhập chuỗi 5 bit...",
+    "explanation": "Giữ MSB = 1, sau đó XOR từng cặp bit kề: 1⊕0=1, 0⊕1=1, 1⊕1=0, 1⊕0=1 → 11101.",
+    "verify": {"kind": "radix", "from": "bin", "to": "gray", "value": "10110"}
+  }'></div>
+  <aside class="notes">Câu hỏi điền đáp án kiểm tra kỹ năng tự tính Binary sang Gray mà không có gợi ý lựa chọn.</aside>
+</section>
+
+<!-- ========== 7. ĐẠI SỐ BOOLE ========== -->
+
+<section>
+  <h2>2.1.1c–d. Biến, hàm logic &amp; Tính chất cơ bản ĐSLG</h2>
+  <div class="card-accent fragment fade-up">
+    <p><strong>Biến logic:</strong> chỉ nhận hai giá trị rời rạc <strong class="fg-red">0</strong> (mức thấp) hoặc <strong class="fg-green">1</strong> (mức cao). <strong>Hàm logic:</strong> \(Y = f(X_1, X_2, \dots, X_n)\) xây từ 3 phép toán: <strong>AND</strong> (\(A\cdot B\)), <strong>OR</strong> (\(A+B\)), <strong>NOT</strong> (\(\bar{A}\)).</p>
+  </div>
+  <div class="table-wrap fragment fade-up">
+    <table>
+      <thead>
+        <tr><th>Tính chất</th><th>Dạng AND</th><th>Dạng OR</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Đồng nhất</td><td class="mono">X · 1 = X</td><td class="mono">X + 0 = X</td></tr>
+        <tr><td>Phần tử null</td><td class="mono">X · 0 = 0</td><td class="mono">X + 1 = 1</td></tr>
+        <tr><td>Phần tử bù</td><td class="mono">X · <span class="over">X</span> = 0</td><td class="mono">X + <span class="over">X</span> = 1</td></tr>
+        <tr><td>Lũy đẳng</td><td class="mono">X · X = X</td><td class="mono">X + X = X</td></tr>
+        <tr><td>Phủ định kép</td><td colspan="2" class="mono" style="text-align:center;"><span class="over"><span class="over">X</span></span> = X</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <aside class="notes">Nhấn mạnh tính đối ngẫu giữa cột AND và cột OR (đổi dấu · thành +, đổi 0 thành 1) giúp học viên ghi nhớ rất nhanh cả 5 tính chất cơ bản.</aside>
+</section>
+
+<section>
+  <h2>Các định luật cơ bản của Đại số Boole</h2>
+  <p class="hint">Click vào từng thẻ định luật để lật vế phải tương đương (Giao hoán, Kết hợp, Phân bố, Hấp thụ/Dính, Nuốt, Giản ước, De Morgan)</p>
+  <div data-widget="boolean-demo" data-config='{"law": "all"}'></div>
+  <aside class="notes">Cho học viên đoán trước vế phải của định luật Hấp thụ, Nuốt và đặc biệt là hai định luật De Morgan ("đứt gạch, đổi dấu") rồi click thẻ để đối chiếu.</aside>
+</section>
+
+<section>
+  <h2>Ví dụ rút gọn biểu thức Đại số Boole</h2>
+  <p class="hint">Bấm nút "Bước tiếp →" để theo dõi từng phép biến đổi đại số và tên định luật áp dụng</p>
+  <div data-widget="boolean-steps" data-config='{"example": 1}'></div>
+  <aside class="notes">Chạy từng bước rút gọn biểu thức AB C̄ + ABC + ABCD = AB. Lưu ý giải thích rõ bước đặt nhân tử chung AB và bước dùng tính chất phần tử null (1 + CD = 1).</aside>
+</section>
+
+<section>
+  <h2>Kiểm tra nhanh 3 — Định luật De Morgan</h2>
+  <div data-widget="quiz" data-config='{
+    "type": "mcq",
+    "question": "Biểu thức nào sau đây thể hiện đúng định luật De Morgan?",
+    "options": [
+      "A + B = A · B",
+      "&lt;span class=\"over\"&gt;A · B&lt;/span&gt; = &lt;span class=\"over\"&gt;A&lt;/span&gt; + &lt;span class=\"over\"&gt;B&lt;/span&gt;",
+      "&lt;span class=\"over\"&gt;A + B&lt;/span&gt; = &lt;span class=\"over\"&gt;A&lt;/span&gt; + &lt;span class=\"over\"&gt;B&lt;/span&gt;",
+      "&lt;span class=\"over\"&gt;A · B&lt;/span&gt; = &lt;span class=\"over\"&gt;A&lt;/span&gt; · &lt;span class=\"over\"&gt;B&lt;/span&gt;"
+    ],
+    "correct": 1,
+    "explanation": "Định luật De Morgan: phủ định của tích bằng tổng các phủ định (&lt;span class=\"over\"&gt;A · B&lt;/span&gt; = &lt;span class=\"over\"&gt;A&lt;/span&gt; + &lt;span class=\"over\"&gt;B&lt;/span&gt;) và phủ định của tổng bằng tích các phủ định (&lt;span class=\"over\"&gt;A + B&lt;/span&gt; = &lt;span class=\"over\"&gt;A&lt;/span&gt; · &lt;span class=\"over\"&gt;B&lt;/span&gt;)."
+  }'></div>
+  <aside class="notes">Kiểm tra khả năng nhớ quy tắc "đứt gạch, đổi dấu" của De Morgan — nền tảng trực tiếp cho phần chuyển đổi cổng NAND/NOR ngay sau đây.</aside>
+</section>
+
+<!-- ========== 8. CÁC PHẦN TỬ LOGIC CƠ BẢN (7 CỔNG) ========== -->
+
+<section>
+  <h2>2.1.2. Tổng quan 7 phần tử logic cơ bản</h2>
+  <div style="max-width:780px;margin:0 auto;">
+    <ul>
+      <li class="fragment fade-up"><strong>a. Phần tử NOT</strong> (Đảo / Phủ định): \(Y = \bar{A}\) — IC <code>7404</code></li>
+      <li class="fragment fade-up"><strong>b. Phần tử AND</strong> (Và): \(Y = A \cdot B\) — IC <code>7408</code></li>
+      <li class="fragment fade-up"><strong>c. Phần tử NAND</strong> (Đảo – Và): \(Y = \overline{A \cdot B}\) — IC <code>7400</code></li>
+      <li class="fragment fade-up"><strong>d. Phần tử OR</strong> (Hoặc): \(Y = A + B\) — IC <code>7432</code></li>
+      <li class="fragment fade-up"><strong>e. Phần tử NOR</strong> (Đảo – Hoặc): \(Y = \overline{A + B}\) — IC <code>7402</code></li>
+      <li class="fragment fade-up"><strong>f. Phần tử XOR</strong> (Cộng modulo 2): \(Y = A \oplus B\) — IC <code>7486</code></li>
+      <li class="fragment fade-up"><strong>g. Phần tử XNOR</strong> (Đảo cộng modulo 2): \(Y = \overline{A \oplus B}\) — IC <code>74266</code></li>
+    </ul>
+  </div>
+  <aside class="notes">Giới thiệu 7 phần tử logic cơ bản. Nhấn mạnh quy tắc sư phạm: học viên cần ghi nhớ hình dạng chuẩn IEEE của từng cổng (không ghi chữ trong thân cổng), tự bấm thử đầu vào để lập bảng trạng thái trước khi mở bảng, rồi quan sát giản đồ xung từng mốc.</aside>
+</section>
+
+<section>
+  <h2>a. Phần tử NOT (Đảo / Phủ định) — IC 7404</h2>
+  <p>Hàm logic: <strong class="mono">Y = <span class="over">A</span></strong> &nbsp;|&nbsp; <span class="hint">Click đầu vào A → tự lập bảng trạng thái → chạy giản đồ xung</span></p>
+  <div class="widget-row">
+    <div data-widget="gate-simulator" data-config='{"gate": "NOT", "inputs": 1}'></div>
+    <div data-widget="truth-table" data-config='{"gate": "NOT", "inputs": 1}'></div>
+    <div data-widget="timing-diagram" data-config='{"gate": "NOT", "speedMs": 900}'></div>
+  </div>
+  <aside class="notes">Khi A=0 thì Y=1 ngay từ lúc khởi tạo. Gọi học viên bấm đổi A, đọc bảng trạng thái trước khi nhấn nút Hiện bảng, sau đó bấm Phát giản đồ xung từng mốc.</aside>
+</section>
+
+<section>
+  <h2>b. Phần tử AND (Và) — IC 7408</h2>
+  <p>Hàm logic: <strong class="mono">Y = A · B</strong> &nbsp;|&nbsp; <span class="hint">Y = 1 khi và chỉ khi mọi đầu vào đều bằng 1</span></p>
+  <div class="widget-row">
+    <div data-widget="gate-simulator" data-config='{"gate": "AND", "inputs": 2}'></div>
+    <div data-widget="truth-table" data-config='{"gate": "AND", "inputs": 2}'></div>
+    <div data-widget="timing-diagram" data-config='{"gate": "AND", "speedMs": 900}'></div>
+  </div>
+  <aside class="notes">Cho học viên lần lượt thử cả 4 tổ hợp (00, 01, 10, 11) trên cổng AND, chốt bảng trạng thái rồi nhấn Hiện bảng để đối chiếu và chạy giản đồ xung.</aside>
+</section>
+
+<section>
+  <h2>c. Phần tử NAND (Đảo – Và) — IC 7400</h2>
+  <p>Hàm logic: <strong class="mono">Y = <span class="over">A · B</span></strong> &nbsp;|&nbsp; <span class="hint">Y = 0 chỉ khi mọi đầu vào bằng 1 (cổng vạn năng)</span></p>
+  <div class="widget-row">
+    <div data-widget="gate-simulator" data-config='{"gate": "NAND", "inputs": 2}'></div>
+    <div data-widget="truth-table" data-config='{"gate": "NAND", "inputs": 2}'></div>
+    <div data-widget="timing-diagram" data-config='{"gate": "NAND", "speedMs": 900}'></div>
+  </div>
+  <aside class="notes">Lưu ý vòng tròn đảo ở ngõ ra cổng NAND; với A=0, B=0 thì ngõ ra khởi tạo bằng 1. Đây là một trong hai cổng vạn năng quan trọng nhất trong thực tế chế tạo IC.</aside>
+</section>
+
+<section>
+  <h2>d. Phần tử OR (Hoặc) — IC 7432</h2>
+  <p>Hàm logic: <strong class="mono">Y = A + B</strong> &nbsp;|&nbsp; <span class="hint">Y = 1 khi có ít nhất một đầu vào bằng 1</span></p>
+  <div class="widget-row">
+    <div data-widget="gate-simulator" data-config='{"gate": "OR", "inputs": 2}'></div>
+    <div data-widget="truth-table" data-config='{"gate": "OR", "inputs": 2}'></div>
+    <div data-widget="timing-diagram" data-config='{"gate": "OR", "speedMs": 900}'></div>
+  </div>
+  <aside class="notes">Phân biệt ký hiệu thân cong của cổng OR với cạnh thẳng của cổng AND. Học viên bấm thử 4 tổ hợp, đối chiếu bảng trạng thái và theo dõi giản đồ sóng.</aside>
+</section>
+
+<section>
+  <h2>e. Phần tử NOR (Đảo – Hoặc) — IC 7402</h2>
+  <p>Hàm logic: <strong class="mono">Y = <span class="over">A + B</span></strong> &nbsp;|&nbsp; <span class="hint">Y = 1 chỉ khi mọi đầu vào bằng 0 (IC chuẩn: 7402 / 74LS02)</span></p>
+  <div class="widget-row">
+    <div data-widget="gate-simulator" data-config='{"gate": "NOR", "inputs": 2}'></div>
+    <div data-widget="truth-table" data-config='{"gate": "NOR", "inputs": 2}'></div>
+    <div data-widget="timing-diagram" data-config='{"gate": "NOR", "speedMs": 900}'></div>
+  </div>
+  <aside class="notes">Nhấn mạnh mã vi mạch chuẩn của cổng NOR 2 đầu vào là IC 7402 (74LS02) — chân 1 là ngõ ra 1Y, chân 2–3 là ngõ vào, khác thứ tự chân của 7400/7408/7432.</aside>
+</section>
+
+<section>
+  <h2>f. Phần tử XOR (Cộng modulo 2) — IC 7486</h2>
+  <p>Hàm logic: <strong class="mono">Y = A ⊕ B = <span class="over">A</span>·B + A·<span class="over">B</span></strong> &nbsp;|&nbsp; <span class="hint">Y = 1 khi hai đầu vào khác nhau</span></p>
+  <div class="widget-row">
+    <div data-widget="gate-simulator" data-config='{"gate": "XOR", "inputs": 2}'></div>
+    <div data-widget="truth-table" data-config='{"gate": "XOR", "inputs": 2}'></div>
+    <div data-widget="timing-diagram" data-config='{"gate": "XOR", "speedMs": 900}'></div>
+  </div>
+  <aside class="notes">Liên hệ ngay ứng dụng của cổng XOR vừa học ở phần chuyển đổi mã Binary ↔ Gray và phép cộng nhị phân không nhớ (Half Adder).</aside>
+</section>
+
+<section>
+  <h2>g. Phần tử XNOR (Đảo cộng modulo 2) — IC 74266</h2>
+  <p>Hàm logic: <strong class="mono">Y = <span class="over">A ⊕ B</span> = A·B + <span class="over">A</span>·<span class="over">B</span></strong> &nbsp;|&nbsp; <span class="hint">Y = 1 khi hai đầu vào bằng nhau (bộ so sánh 1 bit)</span></p>
+  <div class="widget-row">
+    <div data-widget="gate-simulator" data-config='{"gate": "XNOR", "inputs": 2}'></div>
+    <div data-widget="truth-table" data-config='{"gate": "XNOR", "inputs": 2}'></div>
+    <div data-widget="timing-diagram" data-config='{"gate": "XNOR", "speedMs": 900}'></div>
+  </div>
+  <aside class="notes">Giải thích vai trò so sánh trùng khớp 1 bit của cổng XNOR: ngõ ra bằng 1 khi A = B (00 hoặc 11).</aside>
+</section>
+
+<!-- ========== 9. CHUYỂN ĐỔI CỔNG VẠN NĂNG, IC 74XX & MẠCH PHỨC HỢP ========== -->
+
+<section>
+  <h2>Chuyển đổi phần tử logic từ NAND</h2>
+  <div class="card-box" style="max-width:960px;margin:0 auto 0.45em;">
+    <p class="mono fragment fade-up"><strong class="fg-accent">NOT:</strong> nối chung 2 đầu vào → \(Y = \overline{A \cdot A} = \bar{A}\)</p>
+    <p class="mono fragment fade-up"><strong class="fg-accent">AND:</strong> NAND nối tiếp NOT(NAND) → \(Y = \overline{\overline{A \cdot B}} = A \cdot B\)</p>
+    <p class="mono fragment fade-up"><strong class="fg-accent">OR:</strong> đảo A, đảo B rồi đưa vào NAND → \(Y = \overline{\bar{A} \cdot \bar{B}} = A + B\) (De Morgan)</p>
+  </div>
+  <div class="fragment fade-up" data-widget="gate-conversion" data-config='{"from": "NAND"}'></div>
+  <aside class="notes">Giải thích tính vạn năng của cổng NAND: mọi mạch số tổ hợp đều có thể lắp hoàn toàn từ 1 loại IC duy nhất là 7400 để tối ưu tồn kho và diện tích bo mạch.</aside>
+</section>
+
+<section>
+  <h2>Chuyển đổi phần tử logic từ NOR</h2>
+  <div class="card-box" style="max-width:960px;margin:0 auto 0.45em;">
+    <p class="mono fragment fade-up"><strong class="fg-accent">NOT:</strong> nối chung 2 đầu vào → \(Y = \overline{A + A} = \bar{A}\)</p>
+    <p class="mono fragment fade-up"><strong class="fg-accent">OR:</strong> NOR nối tiếp NOT(NOR) → \(Y = \overline{\overline{A + B}} = A + B\)</p>
+    <p class="mono fragment fade-up"><strong class="fg-accent">AND:</strong> đảo A, đảo B rồi đưa vào NOR → \(Y = \overline{\bar{A} + \bar{B}} = A \cdot B\) (De Morgan)</p>
+  </div>
+  <div class="fragment fade-up" data-widget="gate-conversion" data-config='{"from": "NOR"}'></div>
+  <aside class="notes">So sánh đối xứng giữa hai sơ đồ chuyển đổi từ NAND và từ NOR: chỉ cần hoán đổi vai trò AND và OR theo đúng định luật De Morgan.</aside>
+</section>
+
+<section>
+  <h2>Bảng tra cứu vi mạch số họ 74xx thông dụng</h2>
+  <div class="table-wrap" style="max-width:920px;margin:0 auto;">
+    <table>
+      <thead>
+        <tr><th>Phần tử</th><th>IC TTL chuẩn</th><th>Biến thể LS</th><th>Cấu trúc vỏ DIP-14</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>NOT</strong></td><td class="mono fg-accent">7404</td><td class="mono">74LS04, 74LS14</td><td>6 cổng NOT</td></tr>
+        <tr><td><strong>AND</strong></td><td class="mono fg-accent">7408</td><td class="mono">74LS08</td><td>4 cổng AND 2 đầu vào</td></tr>
+        <tr><td><strong>NAND</strong></td><td class="mono fg-accent">7400</td><td class="mono">74LS00</td><td>4 cổng NAND 2 đầu vào</td></tr>
+        <tr><td><strong>OR</strong></td><td class="mono fg-accent">7432</td><td class="mono">74LS32</td><td>4 cổng OR 2 đầu vào</td></tr>
+        <tr><td><strong>NOR</strong></td><td class="mono fg-green"><strong>7402</strong></td><td class="mono"><strong>74LS02</strong></td><td>4 cổng NOR (chân 1 là <code>1Y</code>)</td></tr>
+        <tr><td><strong>XOR</strong></td><td class="mono fg-accent">7486</td><td class="mono">74LS86</td><td>4 cổng XOR 2 đầu vào</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="hint" style="margin-top:0.4em;">Nguồn nuôi chuẩn họ 74xx: \(V_{CC} = +5\,\text{V}\) tại chân 14, GND tại chân 7.</p>
+  <aside class="notes">Nhấn mạnh điểm dễ đấu nhầm nhất trong phòng thực hành: IC 7402 (NOR) đặt ngõ ra 1Y ở chân 1 và đầu vào ở chân 2–3, ngược chiều với 7400, 7408, 7432, 7486.</aside>
+</section>
+
+<section>
+  <h2>Sơ đồ chân IC số họ 74xx tương tác</h2>
+  <p class="hint">Rê chuột lên từng chân để xem chức năng; click vào 1 chân để tô sáng cả cổng logic tương ứng</p>
+  <div class="ic-grid">
+    <div data-widget="ic-pinout" data-config='{"ic": "7404"}'></div>
+    <div data-widget="ic-pinout" data-config='{"ic": "7408"}'></div>
+    <div data-widget="ic-pinout" data-config='{"ic": "7400"}'></div>
+    <div data-widget="ic-pinout" data-config='{"ic": "7432"}'></div>
+    <div data-widget="ic-pinout" data-config='{"ic": "7402"}'></div>
+    <div data-widget="ic-pinout" data-config='{"ic": "7486"}'></div>
+  </div>
+  <aside class="notes">Click trực tiếp chân 1 của 7400 rồi click chân 1 của 7402 để học viên nhìn thấy ngay sự khác biệt về bố trí chân đầu vào/ra giữa hai vi mạch.</aside>
+</section>
+
+<section>
+  <h2>Mô phỏng mạch logic phức hợp từ biểu thức</h2>
+  <p class="hint">Click các đầu vào A, B trên từng mạch để theo dõi đường truyền tín hiệu qua nhiều tầng cổng</p>
+  <div class="widget-row">
+    <div style="text-align:center;">
+      <div data-widget="circuit-builder" data-config='{"expr": "!A*B+A*!B", "inputs": ["A", "B"]}'></div>
+      <p class="hint">XOR: \(Y = \bar{A}B + A\bar{B}\) (2 NOT + 2 AND + 1 OR)</p>
+    </div>
+    <div style="text-align:center;">
+      <div data-widget="circuit-builder" data-config='{"expr": "!(A*B)", "inputs": ["A", "B"]}'></div>
+      <p class="hint">NAND: \(Y = \overline{A \cdot B}\) (1 AND + 1 NOT)</p>
+    </div>
+    <div style="text-align:center;">
+      <div data-widget="circuit-builder" data-config='{"expr": "!(A+B)", "inputs": ["A", "B"]}'></div>
+      <p class="hint">NOR: \(Y = \overline{A + B}\) (1 OR + 1 NOT)</p>
+    </div>
+  </div>
+  <aside class="notes">Cho học viên thao tác chuyển đổi A, B trên mạch XOR để thấy luồng tín hiệu đi qua từng cổng NOT, AND và OR hội tụ ra ngõ ra Y.</aside>
+</section>
+
+<!-- ========== 10. BÀI TẬP BẢNG TRẠNG THÁI (1 BÀI/SLIDE) & QUIZ CỦNG CỐ ========== -->
+
+<section>
+  <h2>Bài tập 7: Hoàn thành bảng trạng thái cổng NAND</h2>
+  <p class="hint">Kéo hoặc click đặt giá trị 0/1 vào cột ngõ ra Y rồi bấm Kiểm tra</p>
+  <div data-widget="tt-exercise" data-config='{"gate": "NAND"}'></div>
+  <aside class="notes">Mỗi bài tập bảng trạng thái đặt trên 1 slide riêng. Gọi học viên hoàn thành cột Y cho cổng NAND (1, 1, 1, 0).</aside>
+</section>
+
+<section>
+  <h2>Bài tập 8: Hoàn thành bảng trạng thái cổng XOR</h2>
+  <p class="hint">Kéo hoặc click đặt giá trị 0/1 vào cột ngõ ra Y rồi bấm Kiểm tra</p>
+  <div data-widget="tt-exercise" data-config='{"gate": "XOR"}'></div>
+  <aside class="notes">Gọi học viên tiếp theo hoàn thành cột Y cho cổng XOR (0, 1, 1, 0) và phân biệt với XNOR.</aside>
+</section>
+
+<section>
+  <h2>Kiểm tra nhanh 4 — Phần tử NAND</h2>
+  <div data-widget="quiz" data-config='{
+    "type": "mcq",
+    "question": "Khi các đầu vào A = 1 và B = 1, ngõ ra Y của cổng NAND có giá trị bằng bao nhiêu?",
+    "options": ["0", "1", "Không xác định", "Phụ thuộc xung nhịp"],
+    "correct": 0,
+    "explanation": "NAND là phủ định của AND: khi A = 1, B = 1 thì A·B = 1 nên Y = &lt;span class=\"over\"&gt;A·B&lt;/span&gt; = 0.",
+    "verify": {"kind": "gate", "gate": "NAND", "inputs": [1, 1]}
+  }'></div>
+  <aside class="notes">Kiểm tra mức độ nắm chắc bảng trạng thái cổng NAND trước khi chốt nội dung phần tử cơ bản.</aside>
+</section>
+
+<section>
+  <h2>Kiểm tra nhanh 5 — Vi mạch họ 74xx</h2>
+  <div data-widget="quiz" data-config='{
+    "type": "tf",
+    "question": "IC 7402 chứa 4 cổng NOR 2 đầu vào và có chân số 1 là ngõ ra 1Y (khác sơ đồ chân với IC 7400/7408).",
+    "correct": true,
+    "explanation": "Đúng. Ở IC 7402 (Quad 2-input NOR), cổng thứ nhất có chân 1 là ngõ ra 1Y và chân 2–3 là đầu vào 1A, 1B; cần chú ý khi cắm mạch thực hành để tránh chập ngõ ra."
+  }'></div>
+  <aside class="notes">Câu hỏi Đúng/Sai khắc sâu lưu ý thực hành về sơ đồ chân IC 7402.</aside>
+</section>
+
+<!-- ========== 11. TỔNG KẾT & HƯỚNG DẪN TỰ HỌC ========== -->
+
+<section>
+  <h2>TỔNG KẾT &amp; HƯỚNG DẪN TỰ HỌC</h2>
+  <div class="columns" style="max-width:980px;margin:0 auto;">
+    <div class="column-50">
+      <div class="card-accent">
+        <h3 class="fg-accent">Câu hỏi ôn tập Bài 2.1</h3>
+        <ol>
+          <li class="fragment fade-up">Khái niệm hệ đếm, phân loại và quy tắc chuyển đổi giữa hệ 2, 8, 10, 16.</li>
+          <li class="fragment fade-up">Phân biệt mã BCD 8421, XS3, Gray (liền kề khác 1 bit) và mã LED 7 đoạn.</li>
+          <li class="fragment fade-up">Trình bày tính chất, định luật ĐSLG (đặc biệt De Morgan) và 7 phần tử logic cơ bản.</li>
+          <li class="fragment fade-up">Tra cứu sơ đồ chân họ 74xx (7400, 7402, 7404, 7408, 7432, 7486) và mô phỏng trên Proteus.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="column-50">
+      <div class="card-box fragment fade-up">
+        <h3 class="fg-accent">Phân nhóm chuẩn bị Bài 2.2</h3>
+        <p><strong>Nhóm 1:</strong> Biểu diễn hàm logic bằng bảng trạng thái &amp; phương pháp đại số (CTT, CTH).</p>
+        <p><strong>Nhóm 2:</strong> Biểu diễn và rút gọn hàm logic bằng bìa Karnaugh.</p>
+        <p class="hint" style="margin-top:0.5em;">Tài liệu: Giáo trình Kỹ thuật Xung số – Vi xử lý (HVHQ); Sổ tay IC số họ 74xx; Phần mềm Proteus / CircuitJS.</p>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">Chốt lại 4 nội dung trọng tâm của Bài 2.1, giao nhiệm vụ nghiên cứu trước cho hai nhóm chuẩn bị Bài 2.2 (Biểu diễn &amp; Rút gọn hàm logic) và dặn học viên thực hành thử 7400/7402 trên Proteus.</aside>
+</section>

@@ -1,0 +1,409 @@
+/* === Education Theme for Digital Electronics === */
+/* Inspired by quarto-revealjs-clean + UI/UX pro refinements */
+
+/* -- Dark Theme (default) -- */
+:root {
+  --bg-primary: #1e1e2e;
+  --bg-secondary: #181828;
+  --bg-card: #252540;
+  --text-primary: #e8e8f0;
+  --text-secondary: #8888a0;
+  --accent: #00b8d4;
+  --accent-dim: #007a8c;
+  --accent2: #e64173;
+  --signal-0: #ff4444;
+  --signal-1: #44ff44;
+  --signal-0-glow: rgba(255, 68, 68, 0.4);
+  --signal-1-glow: rgba(68, 255, 68, 0.4);
+  --quiz-correct: #44ff44;
+  --quiz-wrong: #ff4444;
+  --border-color: #2a2a44;
+  --radius: 6px;
+}
+
+/* -- Light Theme -- */
+[data-theme="light"] {
+  --bg-primary: #f8f9fc;
+  --bg-secondary: #eef0f5;
+  --bg-card: #ffffff;
+  --text-primary: #1e1e2e;
+  --text-secondary: #555570;
+  --accent: #0077cc;
+  --accent-dim: #005599;
+  --accent2: #d63384;
+  --signal-0: #cc0000;
+  --signal-1: #008800;
+  --signal-0-glow: rgba(204, 0, 0, 0.3);
+  --signal-1-glow: rgba(0, 136, 0, 0.3);
+  --quiz-correct: #008800;
+  --quiz-wrong: #cc0000;
+  --border-color: #d8d8e8;
+}
+
+/* -- Reveal.js Base -- */
+
+.reveal {
+  font-family: 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 28px;
+  color: var(--text-primary);
+}
+
+.reveal .slides section {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  text-align: left;
+  display: flex !important;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 0.8em 1em 0.4em;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) transparent;
+}
+
+/* Centered slides (title, special) */
+.reveal .slides section.slide-center,
+.reveal .slides > section:first-child {
+  text-align: center;
+  justify-content: center;
+  align-items: center;
+}
+
+/* When content overflows: scroll from top */
+.reveal .slides section.slide-overflow {
+  justify-content: flex-start;
+  padding-top: 0.4em;
+}
+
+/* Subtle bottom fade for overflow */
+.reveal .slides section.slide-overflow::after {
+  content: '';
+  position: sticky;
+  bottom: 0;
+  display: block;
+  width: 100%;
+  min-height: 20px;
+  background: linear-gradient(transparent, var(--bg-primary));
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+/* -- Typography -- */
+
+.reveal h1 {
+  font-size: 1.8em;
+  font-weight: 700;
+  color: var(--accent);
+  margin: 0 0 0.3em;
+  padding-bottom: 0.15em;
+  border-bottom: 3px solid var(--accent);
+  width: 100%;
+}
+
+.reveal h2 {
+  font-size: 1.35em;
+  font-weight: 600;
+  color: var(--accent);
+  margin: 0 0 0.3em;
+  padding-left: 0.4em;
+  border-left: 4px solid var(--accent);
+}
+
+.reveal h3 {
+  font-size: 1.1em;
+  font-weight: 600;
+  color: var(--accent-dim);
+  margin: 0 0 0.2em;
+}
+
+.reveal h4 {
+  margin: 0 0 0.2em;
+}
+
+.reveal p {
+  line-height: 1.5;
+  margin: 0.15em 0;
+}
+
+/* -- Lists (clean theme inspired) -- */
+
+.reveal ul, .reveal ol {
+  margin: 0.2em 0;
+  padding-left: 1.2em;
+}
+
+.reveal ul > li {
+  margin-bottom: 0.2em;
+  list-style: none;
+  position: relative;
+  padding-left: 0.2em;
+}
+
+.reveal ul > li::before {
+  content: '\25B8';
+  color: var(--accent);
+  font-size: 0.8em;
+  position: absolute;
+  left: -1em;
+  top: 0.15em;
+}
+
+/* Sub-list arrows */
+.reveal ul ul > li::before {
+  content: '\2192';
+  color: var(--accent-dim);
+  font-size: 0.75em;
+}
+
+.reveal ol > li {
+  margin-bottom: 0.2em;
+}
+
+.reveal ol > li::marker {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.reveal li {
+  margin-bottom: 0.15em;
+}
+
+/* -- Tables (minimalist) -- */
+
+.reveal table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5em 0;
+  font-size: 0.85em;
+}
+
+.reveal table thead th {
+  border-bottom: 2px solid var(--accent);
+  padding: 0.4em 0.6em;
+  font-weight: 600;
+  text-align: left;
+  color: var(--accent);
+}
+
+.reveal table tbody td {
+  border-bottom: 1px solid var(--border-color);
+  padding: 0.35em 0.6em;
+}
+
+.reveal table tbody tr:last-child td {
+  border-bottom: 2px solid var(--border-color);
+}
+
+.reveal table tbody tr:hover td {
+  background: rgba(0, 184, 212, 0.06);
+}
+
+/* -- Utility Classes (clean theme) -- */
+
+.reveal .subtitle {
+  color: var(--text-secondary);
+  font-size: 0.9em;
+  margin-top: -0.2em;
+}
+
+.reveal .hint {
+  color: var(--text-secondary);
+  font-size: 0.75em;
+  font-style: italic;
+}
+
+/* Alert / highlight inline text */
+.reveal .alert { color: var(--accent2); font-weight: 600; }
+.reveal .fg-accent { color: var(--accent); }
+.reveal .fg-accent2 { color: var(--accent2); }
+.reveal .fg-red { color: var(--signal-0); }
+.reveal .fg-green { color: var(--signal-1); }
+.reveal .fg-muted { color: var(--text-secondary); }
+
+/* Background highlight */
+.reveal .bg-accent { background-color: var(--accent); color: #fff; padding: 0.1em 0.3em; border-radius: 3px; }
+.reveal .bg-card { background-color: var(--bg-card); padding: 0.1em 0.3em; border-radius: 3px; }
+
+/* Button style */
+.reveal .button {
+  display: inline-block;
+  padding: 0.3em 0.8em;
+  background: var(--accent);
+  color: #fff;
+  border-radius: var(--radius);
+  text-decoration: none;
+  font-size: 0.85em;
+  font-weight: 600;
+  transition: opacity 0.2s;
+}
+
+.reveal .button:hover { opacity: 0.85; }
+.reveal .button.outline {
+  background: transparent;
+  border: 2px solid var(--accent);
+  color: var(--accent);
+}
+
+/* -- Column Layouts -- */
+
+.reveal .columns {
+  display: flex;
+  gap: 1em;
+  width: 100%;
+  align-items: flex-start;
+}
+
+.reveal .column { flex: 1; }
+.reveal .column-30 { flex: 0 0 30%; }
+.reveal .column-40 { flex: 0 0 40%; }
+.reveal .column-50 { flex: 0 0 50%; }
+.reveal .column-60 { flex: 0 0 60%; }
+.reveal .column-70 { flex: 0 0 70%; }
+
+/* -- Keyboard / Code -- */
+
+.reveal kbd {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-family: 'Consolas', 'Fira Code', monospace;
+  font-size: 0.85em;
+}
+
+.reveal code {
+  font-family: 'Consolas', 'Fira Code', monospace;
+  background: var(--bg-card);
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  font-size: 0.85em;
+}
+
+.reveal .gate-description {
+  color: var(--text-secondary);
+  font-size: 0.85em;
+  margin-bottom: 0.5em;
+}
+
+/* -- Slide Backgrounds -- */
+
+.reveal .slide-background {
+  background: var(--bg-primary);
+}
+
+/* -- Progress & Controls -- */
+
+.reveal .controls .navigate-left,
+.reveal .controls .navigate-right,
+.reveal .controls .navigate-up,
+.reveal .controls .navigate-down {
+  color: var(--accent);
+}
+
+.reveal .progress span {
+  background: var(--accent);
+}
+
+/* Slide number — subtle bottom-right */
+.reveal .slide-number {
+  color: var(--text-secondary);
+  font-size: 12px;
+  opacity: 0.6;
+  background: transparent !important;
+}
+
+/* -- Toolbar (theme toggle + utils) -- */
+
+.toolbar {
+  position: fixed;
+  top: 10px;
+  right: 10px;
+  z-index: 9999;
+  display: flex;
+  gap: 5px;
+}
+
+.toolbar button {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 5px 9px;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+  line-height: 1;
+  opacity: 0.7;
+}
+
+.toolbar button:hover {
+  background: var(--accent);
+  color: var(--bg-primary);
+  border-color: var(--accent);
+  opacity: 1;
+}
+
+/* -- Light Theme Overrides -- */
+
+[data-theme="light"] .reveal .slide-background {
+  background: var(--bg-primary);
+}
+
+[data-theme="light"] .gate-body {
+  fill: var(--bg-card);
+  stroke: var(--accent);
+}
+
+[data-theme="light"] .reveal h1 {
+  border-bottom-color: var(--accent);
+}
+
+[data-theme="light"] .reveal h2 {
+  border-left-color: var(--accent);
+}
+
+/* -- Utility: overline for Boolean NOT -- */
+.over { text-decoration: overline; }
+
+/* -- v5 Core Utilities (HVHQ Pedagogy & Accessibility) -- */
+.hvhq-logo {
+  position: fixed;
+  top: 10px;
+  left: 14px;
+  z-index: 9000;
+  height: 52px;
+  width: auto;
+  opacity: 0.92;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
+}
+
+.justify-list,
+.justify-list p,
+.justify-list li {
+  text-align: justify;
+  line-height: 1.55;
+}
+
+/* Prevent overline collision on lines with Boolean negation */
+.over {
+  text-decoration: overline;
+  display: inline-block;
+  line-height: 1.35;
+}
+
+.reveal li, .reveal p {
+  line-height: 1.45;
+}
+
+.widget-error {
+  border: 2px dashed var(--quiz-wrong);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  padding: 0.6em 0.9em;
+  border-radius: var(--radius);
+  font-size: 0.78em;
+  margin: 0.4em 0;
+}

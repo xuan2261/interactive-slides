@@ -1,0 +1,110 @@
+{
+  "ok": true,
+  "deck": "/home/antigravity/interactive-slides/evals/decks/bai-2-2-v5.html",
+  "reveal_ready": true,
+  "total_slides": 33,
+  "unique_slides_visited": 33,
+  "steps_taken": 65,
+  "console_errors": [],
+  "page_errors": [],
+  "external_requests": [],
+  "local_404s": [],
+  "widget_checks": {
+    "quiz": {
+      "present": true,
+      "passed": true,
+      "badge_text": "✗ Chưa đúng!"
+    },
+    "random_picker": {
+      "present": true,
+      "passed": true,
+      "picked": "11"
+    }
+  },
+  "font_scale_56px": {
+    "passed": true,
+    "samples": [
+      {
+        "slide": [
+          0,
+          0
+        ],
+        "horizontal_ok": true,
+        "vertical_scroll_ok": true,
+        "metrics": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 843,
+          "clientHeight": 843,
+          "overflowY": "auto",
+          "hasOverflowClass": false
+        }
+      },
+      {
+        "slide": [
+          8,
+          0
+        ],
+        "horizontal_ok": true,
+        "vertical_scroll_ok": true,
+        "metrics": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 1294,
+          "clientHeight": 1294,
+          "overflowY": "auto",
+          "hasOverflowClass": false
+        }
+      },
+      {
+        "slide": [
+          16,
+          0
+        ],
+        "horizontal_ok": true,
+        "vertical_scroll_ok": true,
+        "metrics": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 2313,
+          "clientHeight": 2313,
+          "overflowY": "auto",
+          "hasOverflowClass": false
+        }
+      },
+      {
+        "slide": [
+          24,
+          0
+        ],
+        "horizontal_ok": true,
+        "vertical_scroll_ok": true,
+        "metrics": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 1344,
+          "clientHeight": 1344,
+          "overflowY": "auto",
+          "hasOverflowClass": false
+        }
+      },
+      {
+        "slide": [
+          32,
+          0
+        ],
+        "horizontal_ok": true,
+        "vertical_scroll_ok": true,
+        "metrics": {
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 2779,
+          "clientHeight": 2779,
+          "overflowY": "auto",
+          "hasOverflowClass": false
+        }
+      }
+    ]
+  },
+  "screenshots_saved": []
+}

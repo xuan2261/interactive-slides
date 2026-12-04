@@ -1,0 +1,879 @@
+/**
+ * Unit test suite for Digital Electronics (dtso) v5 widgets & pure logic modules.
+ * Run with: node --test scripts/tests/test_widgets.mjs
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..', '..');
+const DTSO_DIR = path.join(ROOT, 'runtime', 'js', 'widgets', 'dtso');
+const REGISTRY_PATH = path.join(ROOT, 'runtime', 'js', 'core', 'registry.js');
+
+const ALL_DTSO_FILES = [
+  'logic-core.js',
+  'quine-mccluskey.js',
+  'karnaugh-map.js',
+  'gate-simulator.js',
+  'timing-diagram.js',
+  'circuit-builder.js',
+  'combined-circuit.js',
+  'number-converter.js',
+  'code-converter.js',
+  'boolean-algebra.js',
+  'ic-pinout.js',
+  'gate-conversion.js',
+  'conversion-exercise.js',
+  'gate-exercise.js',
+  'ff-simulator.js',
+  'counter-simulator.js'
+];
+
+// Load unified registry first, then all 16 dtso widget files (browser-equivalent global load)
+await import(pathToFileURL(REGISTRY_PATH).href);
+for (const fname of ALL_DTSO_FILES) {
+  await import(pathToFileURL(path.join(DTSO_DIR, fname)).href);
+}
+
+const EduWidgets = globalThis.EduWidgets;
+const LogicCore = EduWidgets.LogicCore;
+const QuineMcCluskey = EduWidgets.QuineMcCluskey;
+const FFLogic = EduWidgets.FFLogic;
+const CounterLogic = EduWidgets.CounterLogic;
+
+/** Load a file in an isolated CommonJS sandbox to verify UMD `module.exports` */
+function loadAsCommonJS(filePath) {
+  const code = fs.readFileSync(filePath, 'utf8');
+  const mod = { exports: {} };
+  const sandbox = {
+    module: mod,
+    exports: mod.exports,
+    console,
+    BigInt
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(code, sandbox, { filename: filePath });
+  return { exports: mod.exports, root: sandbox };
+}
+
+/** Deterministic PRNG (Mulberry32) for reproducible randomized verification */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function popcount32(x) {
+  let v = x >>> 0;
+  let c = 0;
+  while (v) {
+    v &= (v - 1);
+    c++;
+  }
+  return c;
+}
+
+/** Independent exact brute-force cover solver for verifying QuineMcCluskey.minimalCover */
+function bruteForceMinimalCover(pis, targets, vars) {
+  if (targets.length === 0) return { termCount: 0, totalLiterals: 0 };
+  const T = targets.length;
+  const fullMask = (1 << T) - 1;
+  const piData = pis.map((pi) => {
+    let cov = 0;
+    for (let j = 0; j < T; j++) {
+      if (QuineMcCluskey.covers(pi, targets[j])) cov |= (1 << j);
+    }
+    return { cov, lits: vars - popcount32(pi.mask) };
+  }).filter((p) => p.cov !== 0);
+
+  let bestTerms = Infinity;
+  let bestLits = Infinity;
+
+  // Recursive exact subset search (pruned only by strict bestTerms/bestLits)
+  function dfs(idx, covered, count, lits) {
+    if (covered === fullMask) {
+      if (count < bestTerms || (count === bestTerms && lits < bestLits)) {
+        bestTerms = count;
+        bestLits = lits;
+      }
+      return;
+    }
+    if (count >= bestTerms) return;
+    if (idx >= piData.length) return;
+
+    // Check if remaining PIs can possibly cover the rest
+    let unionRem = covered;
+    for (let i = idx; i < piData.length; i++) unionRem |= piData[i].cov;
+    if (unionRem !== fullMask) return;
+
+    // Include piData[idx] if it covers at least one new target
+    const nextCov = covered | piData[idx].cov;
+    if (nextCov !== covered) {
+      dfs(idx + 1, nextCov, count + 1, lits + piData[idx].lits);
+    }
+    // Exclude piData[idx]
+    dfs(idx + 1, covered, count, lits);
+  }
+
+  dfs(0, 0, 0, 0);
+  return { termCount: bestTerms, totalLiterals: bestLits };
+}
+
+/** Minimal DOM mock for mounting widget DOM verification in Node */
+function createMiniDOM() {
+  class MiniElement {
+    constructor(tag) {
+      this.tagName = String(tag).toUpperCase();
+      this.children = [];
+      this.attributes = {};
+      this.dataset = {};
+      this.style = {};
+      this._textContent = '';
+      this._innerHTML = '';
+      this.listeners = {};
+      this.parentElement = null;
+      this.parentNode = null;
+      this.isConnected = true;
+      this.classList = {
+        _set: new Set(),
+        add: (...cls) => { cls.forEach((c) => this.classList._set.add(c)); this.attributes.class = [...this.classList._set].join(' '); },
+        remove: (...cls) => { cls.forEach((c) => this.classList._set.delete(c)); this.attributes.class = [...this.classList._set].join(' '); },
+        contains: (c) => this.classList._set.has(c),
+        toggle: (c, force) => {
+          const on = force === undefined ? !this.classList._set.has(c) : !!force;
+          if (on) this.classList._set.add(c); else this.classList._set.delete(c);
+          this.attributes.class = [...this.classList._set].join(' ');
+        }
+      };
+    }
+    set className(val) {
+      this.classList._set = new Set(String(val || '').split(/\s+/).filter(Boolean));
+      this.attributes.class = String(val || '');
+    }
+    get className() { return this.attributes.class || ''; }
+    set textContent(val) { this._textContent = String(val); }
+    get textContent() { return this._textContent; }
+    set innerHTML(val) { this._innerHTML = String(val); this.children = []; }
+    get innerHTML() { return this._innerHTML; }
+    get firstChild() { return this.children[0] || null; }
+    appendChild(child) {
+      child.parentElement = this;
+      child.parentNode = this;
+      this.children.push(child);
+      return child;
+    }
+    insertBefore(child, ref) {
+      child.parentElement = this;
+      child.parentNode = this;
+      const idx = this.children.indexOf(ref);
+      if (idx < 0) this.children.push(child);
+      else this.children.splice(idx, 0, child);
+      return child;
+    }
+    removeChild(child) {
+      const idx = this.children.indexOf(child);
+      if (idx >= 0) this.children.splice(idx, 1);
+      child.parentElement = null;
+      child.parentNode = null;
+      return child;
+    }
+    setAttribute(k, v) {
+      this.attributes[k] = String(v);
+      if (k === 'class') this.className = String(v);
+      if (k.startsWith('data-')) {
+        const camel = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+        this.dataset[camel] = String(v);
+      }
+    }
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attributes, k) ? this.attributes[k] : null; }
+    addEventListener(ev, fn) {
+      if (!this.listeners[ev]) this.listeners[ev] = [];
+      this.listeners[ev].push(fn);
+    }
+    querySelectorAll() { return []; }
+    querySelector() { return null; }
+  }
+  return {
+    createElement: (tag) => new MiniElement(tag),
+    createElementNS: (_ns, tag) => new MiniElement(tag)
+  };
+}
+
+/* =========================================================================
+ * 1. Architecture, IIFE Hygiene, UMD Exports & Canonical Registration Tests
+ * ========================================================================= */
+
+test('All 16 dtso files use IIFE wrapping with zero bare top-level class/let/const', () => {
+  for (const fname of ALL_DTSO_FILES) {
+    const src = fs.readFileSync(path.join(DTSO_DIR, fname), 'utf8');
+    assert.match(
+      src,
+      /\(function\s*\(\s*root\s*\)\s*\{\s*['"]use strict['"];/,
+      `${fname} must start with IIFE (function (root) { 'use strict';`
+    );
+    const lines = src.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      assert.doesNotMatch(
+        lines[i],
+        /^(class|let|const)\s+/,
+        `${fname}:${i + 1} has bare top-level declaration: ${lines[i]}`
+      );
+    }
+  }
+});
+
+test('All 17 canonical dtso widgets are registered on EduWidgets with complete metadata', () => {
+  const expectedNames = [
+    'gate-simulator',
+    'truth-table',
+    'timing-diagram',
+    'circuit-builder',
+    'combined-circuit',
+    'kmap',
+    'number-converter',
+    'code-converter',
+    'boolean-demo',
+    'boolean-steps',
+    'ic-pinout',
+    'gate-conversion',
+    'conversion-exercise',
+    'tt-exercise',
+    'td-exercise',
+    'ff-simulator',
+    'counter-simulator'
+  ];
+
+  for (const name of expectedNames) {
+    assert.equal(EduWidgets.has(name), true, `Widget "${name}" must be registered`);
+    const meta = EduWidgets.getMeta(name);
+    assert.ok(meta, `Widget "${name}" must have meta`);
+    assert.equal(meta.group, 'dtso', `Widget "${name}" meta.group must be "dtso"`);
+    assert.ok(typeof meta.title === 'string' && meta.title.length > 0, `Widget "${name}" needs title`);
+    assert.ok(typeof meta.description === 'string' && meta.description.length > 0, `Widget "${name}" needs description`);
+    assert.ok(meta.configExample !== undefined, `Widget "${name}" needs configExample`);
+  }
+
+  // UMD + EduWidgets exports
+  assert.equal(EduWidgets.LogicCore, LogicCore);
+  assert.equal(EduWidgets.QuineMcCluskey, QuineMcCluskey);
+  assert.equal(EduWidgets.FFLogic, FFLogic);
+  assert.equal(EduWidgets.CounterLogic, CounterLogic);
+
+  // Verify UMD module.exports in an isolated CommonJS sandbox
+  const cjsLC = loadAsCommonJS(path.join(DTSO_DIR, 'logic-core.js')).exports;
+  const cjsQM = loadAsCommonJS(path.join(DTSO_DIR, 'quine-mccluskey.js')).exports;
+  const cjsFF = loadAsCommonJS(path.join(DTSO_DIR, 'ff-simulator.js')).exports;
+  const cjsCnt = loadAsCommonJS(path.join(DTSO_DIR, 'counter-simulator.js')).exports;
+  assert.equal(typeof cjsLC.computeGate, 'function');
+  assert.equal(typeof cjsQM.solvePOS, 'function');
+  assert.equal(typeof cjsFF.step, 'function');
+  assert.equal(typeof cjsCnt.step, 'function');
+});
+
+test('ff-simulator.js and counter-simulator.js use CSS variables only (zero hardcoded hex)', () => {
+  for (const fname of ['ff-simulator.js', 'counter-simulator.js']) {
+    const src = fs.readFileSync(path.join(DTSO_DIR, fname), 'utf8');
+    assert.doesNotMatch(
+      src,
+      /#[0-9a-fA-F]{3,8}\b/,
+      `${fname} must not contain hardcoded hex colors`
+    );
+  }
+});
+
+test('boolean-algebra.js fixes Example 1 step 6 label to "Phần tử đồng nhất (Null): 1 + X = 1"', () => {
+  const src = fs.readFileSync(path.join(DTSO_DIR, 'boolean-algebra.js'), 'utf8');
+  assert.ok(src.includes('Phần tử đồng nhất (Null): 1 + X = 1'));
+  assert.ok(!src.includes('Nuốt: 1 + X = 1'));
+});
+
+test('kmap DOM mount handles bai-2-2 POS, all-0/all-1 edge cases, trailing commas, and out-of-range warnings', () => {
+  const prevDoc = globalThis.document;
+  const prevWarn = console.warn;
+  const warnings = [];
+  globalThis.document = createMiniDOM();
+  console.warn = (...args) => warnings.push(args.join(' '));
+  try {
+    // 1. bai-2-2 POS
+    const el1 = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('kmap', el1, { vars: 3, mode: 'pos', maxterms: [3, 6], dontCares: [1] }), true);
+    assert.ok(el1._kmapState.resultEl.innerHTML.includes('(A + <span class="over">C</span>)'));
+    assert.ok(el1._kmapState.resultEl.innerHTML.includes('(<span class="over">A</span> + <span class="over">B</span> + C)'));
+
+    // 2. Trailing comma "1,2," and out-of-range "99" safely ignored without adding minterm 0
+    const el2 = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('kmap', el2, { vars: 2, mode: 'sop', minterms: '1,2,99,' }), true);
+    assert.equal(el2._kmapState.values[0], 0, 'Trailing comma must NOT set cell 0 to 1');
+    assert.ok(warnings.some((w) => w.includes('99')), 'Out-of-range index must emit console.warn');
+
+    // 3. All-0 in POS mode -> Y = 0
+    const el3 = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('kmap', el3, { vars: 2, mode: 'pos', maxterms: [0, 1, 2, 3] }), true);
+    assert.equal(el3._kmapState.resultEl.innerHTML, '<strong>Y = </strong>0');
+
+    // 4. All-1 in SOP mode -> Y = 1
+    const el4 = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('kmap', el4, { vars: 2, mode: 'sop', minterms: [0, 1, 2, 3] }), true);
+    assert.equal(el4._kmapState.resultEl.innerHTML, '<strong>Y = </strong>1');
+  } finally {
+    globalThis.document = prevDoc;
+    console.warn = prevWarn;
+  }
+});
+
+test('circuit-builder DOM mount renders !(A*B) with overline and attaches handlers for omitted vars', () => {
+  const prevDoc = globalThis.document;
+  globalThis.document = createMiniDOM();
+  try {
+    const el = globalThis.document.createElement('div');
+    // Deliberately omit B from inputs to verify AST variable extraction wires it anyway
+    assert.equal(EduWidgets.mountElement('circuit-builder', el, { expr: '!(A*B)', inputs: ['A'] }), true);
+    assert.equal(el._circuitState.outLabel.textContent, '1', '!(0*0) must start at Y=1');
+    assert.ok(el._circuitState.inputNodes.B[0].circle.listeners.click.length > 0, 'Omitted var B must still get click handler');
+    const wrapper = el.children[0];
+    const exprDiv = wrapper.children[0];
+    assert.equal(exprDiv.innerHTML, 'Y = <span class="over">(A·B)</span>');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+/* =========================================================================
+ * 2. All 7 Logic Gates Truth Tables + Initial Outputs for 0 / 00
+ * ========================================================================= */
+
+test('All 7 logic gates truth tables and initial outputs for all-zero inputs', () => {
+  const expected2 = {
+    AND:  [0, 0, 0, 1],
+    OR:   [0, 1, 1, 1],
+    NAND: [1, 1, 1, 0],
+    NOR:  [1, 0, 0, 0],
+    XOR:  [0, 1, 1, 0],
+    XNOR: [1, 0, 0, 1]
+  };
+  const pairs = [[0, 0], [0, 1], [1, 0], [1, 1]];
+
+  // NOT (1-input)
+  assert.equal(LogicCore.computeGate('NOT', [0]), 1);
+  assert.equal(LogicCore.computeGate('NOT', [1]), 0);
+
+  // 2-input gates
+  for (const [gate, table] of Object.entries(expected2)) {
+    pairs.forEach((inp, idx) => {
+      assert.equal(LogicCore.computeGate(gate, inp), table[idx], `${gate}(${inp}) mismatch`);
+    });
+  }
+
+  // Initial output check for all-zero inputs (0 / 00)
+  assert.equal(LogicCore.computeGate('NOT', [0]), 1);
+  assert.equal(LogicCore.computeGate('NAND', [0, 0]), 1);
+  assert.equal(LogicCore.computeGate('NOR', [0, 0]), 1);
+  assert.equal(LogicCore.computeGate('XNOR', [0, 0]), 1);
+  assert.equal(LogicCore.computeGate('AND', [0, 0]), 0);
+  assert.equal(LogicCore.computeGate('OR', [0, 0]), 0);
+  assert.equal(LogicCore.computeGate('XOR', [0, 0]), 0);
+
+  // 3-input gates
+  assert.equal(LogicCore.computeGate('AND', [1, 1, 1]), 1);
+  assert.equal(LogicCore.computeGate('AND', [1, 0, 1]), 0);
+  assert.equal(LogicCore.computeGate('NAND', [1, 1, 1]), 0);
+  assert.equal(LogicCore.computeGate('NAND', [0, 0, 0]), 1);
+  assert.equal(LogicCore.computeGate('XOR', [1, 1, 1]), 1);
+  assert.equal(LogicCore.computeGate('XNOR', [1, 1, 1]), 0);
+});
+
+test('gate-simulator DOM mount sets initial output Y=1 for NOT/NAND/NOR/XNOR', () => {
+  const prevDoc = globalThis.document;
+  globalThis.document = createMiniDOM();
+  try {
+    const cases = [
+      { gate: 'NOT', inputs: 1, expected: 1 },
+      { gate: 'NAND', inputs: 2, expected: 1 },
+      { gate: 'NOR', inputs: 2, expected: 1 },
+      { gate: 'XNOR', inputs: 2, expected: 1 },
+      { gate: 'AND', inputs: 2, expected: 0 },
+      { gate: 'OR', inputs: 2, expected: 0 },
+      { gate: 'XOR', inputs: 2, expected: 0 }
+    ];
+    for (const tc of cases) {
+      const el = globalThis.document.createElement('div');
+      const ok = EduWidgets.mountElement('gate-simulator', el, { gate: tc.gate, inputs: tc.inputs });
+      assert.equal(ok, true);
+      assert.equal(el._gateState.outputLabel.textContent, String(tc.expected), `${tc.gate} initial output label`);
+      assert.equal(el._gateState.outWire.getAttribute('data-value'), String(tc.expected), `${tc.gate} initial wire`);
+      assert.equal(el._gateState.outputEl.getAttribute('class'), `output-node node-${tc.expected}`, `${tc.gate} initial node class`);
+    }
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+/* =========================================================================
+ * 3. Quine-McCluskey Exact minimalCover vs Brute-Force (500 random 3-4 var)
+ * ========================================================================= */
+
+test('QuineMcCluskey exact minimalCover vs brute-force across 500 random 3-4 variable functions', () => {
+  const rand = mulberry32(20261204);
+
+  // Known cyclic-core torture cases first
+  const fixedCases = [
+    { vars: 4, ones: [0, 1, 2, 5, 6, 7, 8, 9, 10, 14], dcs: [] },
+    { vars: 4, ones: [0, 1, 3, 7, 15, 14, 12, 8], dcs: [] }, // 8-cycle
+    { vars: 4, ones: [0, 1, 2, 5, 6, 7, 8, 9, 10, 11, 14], dcs: [3, 4] },
+    { vars: 3, ones: [1, 2, 3, 4, 5, 6], dcs: [] }, // 3-var 6-cycle
+    { vars: 4, ones: [1, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15], dcs: [] }
+  ];
+
+  const cases = [...fixedCases];
+  for (let i = 0; i < 500; i++) {
+    const vars = i < 180 ? 3 : 4;
+    const total = 1 << vars;
+    const ones = [];
+    const dcs = [];
+    const pOne = 0.2 + rand() * 0.6;
+    const pDc = rand() < 0.5 ? 0 : rand() * 0.25;
+    for (let m = 0; m < total; m++) {
+      const r = rand();
+      if (r < pOne) ones.push(m);
+      else if (r < pOne + pDc) dcs.push(m);
+    }
+    cases.push({ vars, ones, dcs });
+  }
+
+  let functionalErrors = 0;
+  let suboptimalCount = 0;
+
+  for (const tc of cases) {
+    const { vars, ones, dcs } = tc;
+    const total = 1 << vars;
+    const onesSet = new Set(ones);
+    const dcsSet = new Set(dcs);
+
+    const pis = QuineMcCluskey.findPrimeImplicants(ones.concat(dcs), vars);
+    const cover = QuineMcCluskey.minimalCover(pis, ones);
+
+    // 1. Functional correctness check across all 2^vars truth-table rows
+    for (let m = 0; m < total; m++) {
+      const covered = cover.some((pi) => QuineMcCluskey.covers(pi, m));
+      if (onesSet.has(m) && !covered) functionalErrors++;
+      if (!onesSet.has(m) && !dcsSet.has(m) && covered) functionalErrors++;
+    }
+
+    // 2. Exact optimality check against independent brute-force
+    const brute = bruteForceMinimalCover(pis, ones, vars);
+    const coverLits = cover.reduce((acc, pi) => acc + (vars - popcount32(pi.mask)), 0);
+    if (cover.length !== brute.termCount || coverLits !== brute.totalLiterals) {
+      suboptimalCount++;
+    }
+  }
+
+  assert.equal(functionalErrors, 0, 'Expected 0 functional errors across 500+ functions');
+  assert.equal(suboptimalCount, 0, 'Expected 0 suboptimal covers across 500+ functions');
+});
+
+/* =========================================================================
+ * 4. K-Map SOP & POS Equivalence (200 random + bai-2-2 POS + edge cases)
+ * ========================================================================= */
+
+test('K-Map bai-2-2 POS case: vars=3, maxterms=[3,6], dontCares=[1] -> (A + C\')·(A\' + B\' + C)', () => {
+  const res = QuineMcCluskey.solvePOS([3, 6], [1], 3, ['A', 'B', 'C']);
+  assert.equal(res.isConst, false);
+  assert.equal(res.terms.length, 2);
+
+  // Expected clauses with overlines
+  const expectedClauses = new Set([
+    '(A + <span class="over">C</span>)',
+    '(<span class="over">A</span> + <span class="over">B</span> + C)'
+  ]);
+  assert.deepEqual(new Set(res.terms), expectedClauses);
+
+  // Ensure it NEVER produces broken SOP-wrapped clauses
+  assert.ok(!res.html.includes('(<span class="over">A</span><span class="over">C</span>)'));
+  assert.ok(res.html.includes(' · '));
+
+  // Verify functional truth table for all 8 inputs (0 on 3,6; 1 on 0,2,4,5,7; dc on 1)
+  const ast = LogicCore.parseBooleanExpr(res.expr);
+  for (let m = 0; m < 8; m++) {
+    const env = { A: (m >> 2) & 1, B: (m >> 1) & 1, C: m & 1 };
+    const val = LogicCore.evalBooleanAst(ast, env);
+    if (m === 3 || m === 6) assert.equal(val, 0, `maxterm ${m} must evaluate to 0`);
+    else if (m !== 1) assert.equal(val, 1, `non-maxterm ${m} must evaluate to 1`);
+  }
+});
+
+test('K-Map all-0 and all-1 edge cases in BOTH SOP and POS modes', () => {
+  // All 0s (3 vars)
+  assert.equal(QuineMcCluskey.solveSOP([], [], 3).html, '0');
+  assert.equal(QuineMcCluskey.solvePOS([0, 1, 2, 3, 4, 5, 6, 7], [], 3).html, '0');
+
+  // Zeros + don't-cares with 0 ones -> Y = 0 in BOTH modes
+  assert.equal(QuineMcCluskey.solveSOP([], [1, 5], 3).html, '0');
+  assert.equal(QuineMcCluskey.solvePOS([0, 2, 3, 4, 6, 7], [1, 5], 3).html, '0');
+
+  // All 1s (3 vars)
+  assert.equal(QuineMcCluskey.solveSOP([0, 1, 2, 3, 4, 5, 6, 7], [], 3).html, '1');
+  assert.equal(QuineMcCluskey.solvePOS([], [], 3).html, '1');
+
+  // Ones + don't-cares with 0 zeros -> Y = 1 in BOTH modes
+  assert.equal(QuineMcCluskey.solveSOP([0, 2, 3, 4, 6, 7], [1, 5], 3).html, '1');
+  assert.equal(QuineMcCluskey.solvePOS([], [1, 5], 3).html, '1');
+});
+
+test('K-Map SOP & POS brute-force equivalence across 200 random 2-4 variable functions', () => {
+  const rand = mulberry32(987654321);
+  const names4 = ['A', 'B', 'C', 'D'];
+
+  for (let i = 0; i < 200; i++) {
+    const vars = i < 40 ? 2 : (i < 120 ? 3 : 4);
+    const total = 1 << vars;
+    const varNames = names4.slice(0, vars);
+    const ones = [];
+    const zeros = [];
+    const dcs = [];
+
+    const pOne = rand();
+    const pDc = rand() < 0.5 ? 0 : rand() * 0.25;
+    for (let m = 0; m < total; m++) {
+      const r = rand();
+      if (r < pDc) dcs.push(m);
+      else if (rand() < pOne) ones.push(m);
+      else zeros.push(m);
+    }
+
+    const sop = QuineMcCluskey.solveSOP(ones, dcs, vars, varNames);
+    const pos = QuineMcCluskey.solvePOS(zeros, dcs, vars, varNames);
+
+    const sopAst = LogicCore.parseBooleanExpr(sop.expr);
+    const posAst = LogicCore.parseBooleanExpr(pos.expr);
+
+    for (let m = 0; m < total; m++) {
+      const env = {};
+      for (let b = 0; b < vars; b++) {
+        env[varNames[b]] = (m >> (vars - 1 - b)) & 1;
+      }
+      const vSop = LogicCore.evalBooleanAst(sopAst, env);
+      const vPos = LogicCore.evalBooleanAst(posAst, env);
+
+      if (ones.includes(m)) {
+        assert.equal(vSop, 1, `SOP failed on one-minterm ${m} (case ${i}, expr=${sop.expr})`);
+        assert.equal(vPos, 1, `POS failed on one-minterm ${m} (case ${i}, expr=${pos.expr})`);
+      } else if (zeros.includes(m)) {
+        assert.equal(vSop, 0, `SOP failed on zero-maxterm ${m} (case ${i}, expr=${sop.expr})`);
+        assert.equal(vPos, 0, `POS failed on zero-maxterm ${m} (case ${i}, expr=${pos.expr})`);
+      }
+    }
+  }
+});
+
+/* =========================================================================
+ * 5. BCD / Excess-3 / Gray Code Conversions
+ * ========================================================================= */
+
+test('BCD and Excess-3 conversions for all integers 0..99', () => {
+  assert.equal(LogicCore.toBCD(0), '0000');
+  assert.equal(LogicCore.toBCD(9), '1001');
+  assert.equal(LogicCore.toBCD(25), '0010 0101');
+  assert.equal(LogicCore.toBCD(99), '1001 1001');
+
+  assert.equal(LogicCore.toXS3(0), '0011');
+  assert.equal(LogicCore.toXS3(9), '1100');
+  assert.equal(LogicCore.toXS3(25), '0101 1000');
+  assert.equal(LogicCore.toXS3(99), '1100 1100');
+
+  for (let n = 0; n <= 99; n++) {
+    const digits = String(n).split('').map(Number);
+    const expectedBCD = digits.map((d) => d.toString(2).padStart(4, '0')).join(' ');
+    const expectedXS3 = digits.map((d) => (d + 3).toString(2).padStart(4, '0')).join(' ');
+    assert.equal(LogicCore.toBCD(n), expectedBCD, `toBCD(${n})`);
+    assert.equal(LogicCore.toXS3(n), expectedXS3, `toXS3(${n})`);
+  }
+});
+
+test('Gray code 4-bit cyclic adjacency (0..15) and binToGray/grayToBin round-trip', () => {
+  const grays = [];
+  for (let n = 0; n < 16; n++) {
+    const g = LogicCore.toGray(n);
+    assert.equal(g.length, 4, `toGray(${n}) must be 4 bits`);
+    grays.push(g);
+  }
+  assert.equal(new Set(grays).size, 16, 'All 16 4-bit Gray codes must be unique');
+
+  // Check Hamming distance === 1 for every adjacent pair (including 15 -> 0 wrap)
+  for (let i = 0; i < 16; i++) {
+    const a = grays[i];
+    const b = grays[(i + 1) % 16];
+    let diff = 0;
+    for (let k = 0; k < 4; k++) {
+      if (a[k] !== b[k]) diff++;
+    }
+    assert.equal(diff, 1, `Gray(${i})=${a} and Gray(${(i + 1) % 16})=${b} must differ by 1 bit`);
+  }
+
+  // Round-trip binToGray <-> grayToBin on all 6-bit binary numbers
+  for (let n = 0; n < 64; n++) {
+    const bin = n.toString(2).padStart(6, '0');
+    const gray = LogicCore.binToGray(bin);
+    const back = LogicCore.grayToBin(gray);
+    assert.equal(back, bin, `Round-trip failed for ${bin} -> ${gray} -> ${back}`);
+  }
+
+  // Slide examples from bai-2-1
+  assert.equal(LogicCore.binToGray('110100'), '101110');
+  assert.equal(LogicCore.binToGray('10111'), '11100');
+  assert.equal(LogicCore.grayToBin('10110'), '11011');
+  assert.equal(LogicCore.grayToBin('11001'), '10001');
+});
+
+/* =========================================================================
+ * 6. Boolean AST Parser, Evaluator, HTML Renderer & Variable Extractor
+ * ========================================================================= */
+
+test('Boolean AST parser, evaluator, HTML renderer and variable extraction', () => {
+  // !(A*B) -> <span class="over">(A·B)</span>
+  const nandAst = LogicCore.parseBooleanExpr('!(A*B)');
+  assert.equal(LogicCore.astToHTML(nandAst), '<span class="over">(A·B)</span>');
+  assert.deepEqual(LogicCore.extractVars(nandAst), ['A', 'B']);
+  assert.equal(LogicCore.evalBooleanAst(nandAst, { A: 0, B: 0 }), 1);
+  assert.equal(LogicCore.evalBooleanAst(nandAst, { A: 0, B: 1 }), 1);
+  assert.equal(LogicCore.evalBooleanAst(nandAst, { A: 1, B: 0 }), 1);
+  assert.equal(LogicCore.evalBooleanAst(nandAst, { A: 1, B: 1 }), 0);
+
+  // !(A+B) -> <span class="over">(A + B)</span>
+  const norAst = LogicCore.parseBooleanExpr('!(A+B)');
+  assert.equal(LogicCore.astToHTML(norAst), '<span class="over">(A + B)</span>');
+  assert.equal(LogicCore.evalBooleanAst(norAst, { A: 0, B: 0 }), 1);
+  assert.equal(LogicCore.evalBooleanAst(norAst, { A: 0, B: 1 }), 0);
+  assert.equal(LogicCore.evalBooleanAst(norAst, { A: 1, B: 0 }), 0);
+  assert.equal(LogicCore.evalBooleanAst(norAst, { A: 1, B: 1 }), 0);
+
+  // !A*B+A*!B (XOR)
+  const xorAst = LogicCore.parseBooleanExpr('!A*B+A*!B');
+  assert.equal(LogicCore.astToHTML(xorAst), '<span class="over">A</span>·B + A·<span class="over">B</span>');
+  assert.equal(LogicCore.evalBooleanAst(xorAst, { A: 0, B: 0 }), 0);
+  assert.equal(LogicCore.evalBooleanAst(xorAst, { A: 0, B: 1 }), 1);
+  assert.equal(LogicCore.evalBooleanAst(xorAst, { A: 1, B: 0 }), 1);
+  assert.equal(LogicCore.evalBooleanAst(xorAst, { A: 1, B: 1 }), 0);
+
+  // Combining overline X̄
+  const xBarAst = LogicCore.parseBooleanExpr('X\u0304');
+  assert.equal(LogicCore.astToHTML(xBarAst), '<span class="over">X</span>');
+  assert.deepEqual(LogicCore.extractVars(xBarAst), ['X']);
+  assert.equal(LogicCore.evalBooleanAst(xBarAst, { X: 0 }), 1);
+  assert.equal(LogicCore.evalBooleanAst(xBarAst, { X: 1 }), 0);
+
+  // Multi-variable expression extraction
+  const multiAst = LogicCore.parseBooleanExpr('!(C*A) + D*!B');
+  assert.deepEqual(LogicCore.extractVars(multiAst), ['A', 'B', 'C', 'D']);
+});
+
+/* =========================================================================
+ * 7. All 5 Flip-Flop Types (RS-NOR, RS-NAND, D, JK, T)
+ * ========================================================================= */
+
+test('All 5 Flip-Flop types across every input and current-state combination', () => {
+  // 1. RS-NOR (active-high)
+  for (const Q of [0, 1]) {
+    const hold = FFLogic.step('RS-NOR', { Q }, { S: 0, R: 0 });
+    assert.equal(hold.Q, Q);
+    assert.equal(hold.Qn, 1 - Q);
+    assert.equal(hold.invalid, false);
+    assert.equal(hold.code, 'hold');
+
+    const reset = FFLogic.step('RS-NOR', { Q }, { S: 0, R: 1 });
+    assert.equal(reset.Q, 0);
+    assert.equal(reset.Qn, 1);
+    assert.equal(reset.invalid, false);
+    assert.equal(reset.code, 'reset');
+
+    const set = FFLogic.step('RS-NOR', { Q }, { S: 1, R: 0 });
+    assert.equal(set.Q, 1);
+    assert.equal(set.Qn, 0);
+    assert.equal(set.invalid, false);
+    assert.equal(set.code, 'set');
+
+    const forb = FFLogic.step('RS-NOR', { Q }, { S: 1, R: 1 });
+    assert.equal(forb.invalid, true);
+    assert.equal(forb.Q, 0);
+    assert.equal(forb.Qn, 0);
+    assert.equal(forb.code, 'forbidden');
+  }
+
+  // 2. RS-NAND (active-low S̄, R̄)
+  for (const Q of [0, 1]) {
+    const forb = FFLogic.step('RS-NAND', { Q }, { Sn: 0, Rn: 0 });
+    assert.equal(forb.invalid, true);
+    assert.equal(forb.Q, 1);
+    assert.equal(forb.Qn, 1);
+    assert.equal(forb.code, 'forbidden');
+
+    const set = FFLogic.step('RS-NAND', { Q }, { Sn: 0, Rn: 1 });
+    assert.equal(set.Q, 1);
+    assert.equal(set.Qn, 0);
+    assert.equal(set.invalid, false);
+    assert.equal(set.code, 'set');
+
+    const reset = FFLogic.step('RS-NAND', { Q }, { Sn: 1, Rn: 0 });
+    assert.equal(reset.Q, 0);
+    assert.equal(reset.Qn, 1);
+    assert.equal(reset.invalid, false);
+    assert.equal(reset.code, 'reset');
+
+    const hold = FFLogic.step('RS-NAND', { Q }, { Sn: 1, Rn: 1 });
+    assert.equal(hold.Q, Q);
+    assert.equal(hold.Qn, 1 - Q);
+    assert.equal(hold.invalid, false);
+    assert.equal(hold.code, 'hold');
+  }
+
+  // 3. D Flip-Flop
+  for (const Q of [0, 1]) {
+    for (const D of [0, 1]) {
+      const res = FFLogic.step('D', { Q }, { D });
+      assert.equal(res.Q, D);
+      assert.equal(res.Qn, 1 - D);
+      assert.equal(res.invalid, false);
+    }
+  }
+
+  // 4. JK Flip-Flop: Q_{n+1} = J*!Q + !K*Q
+  for (const Q of [0, 1]) {
+    for (const J of [0, 1]) {
+      for (const K of [0, 1]) {
+        const res = FFLogic.step('JK', { Q }, { J, K });
+        const expectedQ = (J & (1 - Q)) | ((1 - K) & Q);
+        assert.equal(res.Q, expectedQ, `JK(Q=${Q},J=${J},K=${K})`);
+        assert.equal(res.Qn, 1 - expectedQ);
+        assert.equal(res.invalid, false);
+      }
+    }
+  }
+
+  // 5. T Flip-Flop: Q_{n+1} = T XOR Q
+  for (const Q of [0, 1]) {
+    for (const T of [0, 1]) {
+      const res = FFLogic.step('T', { Q }, { T });
+      assert.equal(res.Q, T ^ Q, `T(Q=${Q},T=${T})`);
+      assert.equal(res.Qn, 1 - (T ^ Q));
+      assert.equal(res.invalid, false);
+    }
+  }
+});
+
+/* =========================================================================
+ * 8. Counter Sequences (Mod-4 up, Mod-8 up, Mod-10 BCD up, 5->0 down)
+ * ========================================================================= */
+
+test('Counter sequences: mod-4 up, mod-8 up, mod-10 BCD up, and 5->0 down', () => {
+  // Mod-4 up (2-bit)
+  const mod4 = { bits: 2, direction: 'up', modulus: 4 };
+  assert.deepEqual(CounterLogic.sequence(mod4, 6), [0, 1, 2, 3, 0, 1, 2]);
+  assert.equal(CounterLogic.step(mod4, 3), 0);
+
+  // Mod-8 up (3-bit)
+  const mod8 = { bits: 3, direction: 'up', modulus: 8 };
+  assert.deepEqual(CounterLogic.sequence(mod8, 9), [0, 1, 2, 3, 4, 5, 6, 7, 0, 1]);
+  assert.equal(CounterLogic.step(mod8, 7), 0);
+
+  // Mod-10 BCD up (4-bit)
+  const mod10 = { bits: 4, direction: 'up', modulus: 10 };
+  assert.deepEqual(CounterLogic.sequence(mod10, 11), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1]);
+  assert.equal(CounterLogic.step(mod10, 9), 0);
+
+  // 5 -> 0 down counter (3-bit)
+  const down50 = { bits: 3, direction: 'down', start: 5, end: 0 };
+  assert.equal(CounterLogic.initialValue(down50), 5);
+  assert.deepEqual(CounterLogic.sequence(down50, 8), [5, 4, 3, 2, 1, 0, 5, 4, 3]);
+  assert.equal(CounterLogic.step(down50, 0), 5);
+  assert.equal(CounterLogic.step(down50, 5), 4);
+
+  // Bit decomposition helper [Q0, Q1, Q2, ...]
+  assert.deepEqual(CounterLogic.toBits(5, 3), [1, 0, 1]);
+  assert.deepEqual(CounterLogic.toBits(9, 4), [1, 0, 0, 1]);
+});
+
+/* =========================================================================
+ * 9. All 17 Widgets Mount Smoke Test + Drag-Drop Cleanup Regression Test
+ * ========================================================================= */
+
+test('All 17 dtso widgets mount cleanly with their meta.configExample and drag-drop cleans up state', () => {
+  const prevDoc = globalThis.document;
+  const dom = createMiniDOM();
+  // Add querySelectorAll support for code-converter 7-seg lookup
+  const origCreate = dom.createElementNS;
+  dom.createElementNS = (ns, tag) => {
+    const el = origCreate(ns, tag);
+    el.querySelectorAll = (sel) => {
+      if (sel === '.cc-segment') return el.children.filter((c) => c.classList.contains('cc-segment'));
+      return [];
+    };
+    return el;
+  };
+  globalThis.document = dom;
+  try {
+    for (const name of EduWidgets.list()) {
+      const meta = EduWidgets.getMeta(name);
+      if (!meta || meta.group !== 'dtso') continue;
+      const el = globalThis.document.createElement('div');
+      const ok = EduWidgets.mountElement(name, el, meta.configExample || {});
+      assert.equal(ok, true, `Widget "${name}" failed to mount with configExample`);
+    }
+
+    // Verify conversion-exercise dragend clears wrapper._dragChip & drop ignores placed chips
+    const ceEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('conversion-exercise', ceEl, { type: 'bin2hex', value: '10101111', mode: 'drag' }), true);
+    const ceWrap = ceEl.children[0];
+    // Find chip and drop zone recursively
+    function findByClass(node, cls, acc = []) {
+      if (node.classList && node.classList.contains(cls)) acc.push(node);
+      for (const ch of (node.children || [])) findByClass(ch, cls, acc);
+      return acc;
+    }
+    const ceChips = findByClass(ceWrap, 'ce-chip');
+    const ceDzs = findByClass(ceWrap, 'ce-drop-zone');
+    assert.ok(ceChips.length > 0 && ceDzs.length > 0);
+    const fakeEvt = { preventDefault() {}, stopPropagation() {}, dataTransfer: { setData() {} } };
+    // Simulate dragstart -> dragend without drop
+    ceChips[0].listeners.dragstart[0](fakeEvt);
+    assert.equal(ceWrap._dragChip, ceChips[0]);
+    ceChips[0].listeners.dragend[0](fakeEvt);
+    assert.equal(ceWrap._dragChip, null, 'conversion-exercise dragend must clear wrapper._dragChip');
+    // Simulate placing chip 0, then trying to drop already-placed chip 0 onto dz[1]
+    ceChips[0].listeners.dragstart[0](fakeEvt);
+    ceDzs[0].listeners.drop[0](fakeEvt);
+    assert.equal(ceChips[0].classList.contains('ce-chip-placed'), true);
+    ceWrap._dragChip = ceChips[0]; // force stale ref
+    ceDzs[1].listeners.drop[0](fakeEvt);
+    assert.equal(ceDzs[1]._placedChip || null, null, 'drop must ignore already-placed chip');
+
+    // Verify gate-exercise dragend clears wrapper._dragChip & drop ignores placed chips
+    const geEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('tt-exercise', geEl, { gate: 'AND' }), true);
+    const geWrap = geEl.children[0];
+    const geChips = findByClass(geWrap, 'ge-chip');
+    const geDzs = findByClass(geWrap, 'ge-drop');
+    assert.ok(geChips.length > 0 && geDzs.length > 0);
+    geChips[0].listeners.dragstart[0](fakeEvt);
+    assert.equal(geWrap._dragChip, geChips[0]);
+    geChips[0].listeners.dragend[0](fakeEvt);
+    assert.equal(geWrap._dragChip, null, 'gate-exercise dragend must clear wrapper._dragChip');
+    geChips[0].listeners.dragstart[0](fakeEvt);
+    geDzs[0].listeners.drop[0](fakeEvt);
+    assert.equal(geChips[0].classList.contains('ge-chip-placed'), true);
+    geWrap._dragChip = geChips[0];
+    geDzs[1].listeners.drop[0](fakeEvt);
+    assert.equal(geDzs[1]._placedChip || null, null, 'gate-exercise drop must ignore already-placed chip');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+

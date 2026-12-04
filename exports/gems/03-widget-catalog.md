@@ -1,0 +1,63 @@
+# EduWidgets Catalog (v5 — Auto-Generated)
+
+> Nguồn chân lý duy nhất sinh tự động bởi `node scripts/build.mjs --generate-catalog`. Không sửa tay.
+
+## Cú pháp chuẩn duy nhất
+
+```html
+<div data-widget="<id>" data-config='{"key":"value"}'></div>
+```
+
+- Giá trị `data-config` phải là **JSON hợp lệ** (dùng dấu nháy kép cho key/string; bọc thuộc tính bằng dấu nháy đơn `'...'`).
+- Tối đa **1 bài tập tương tác** (`conversion-exercise`, `tt-exercise`, `td-exercise`) trên mỗi `<section>`.
+
+## Bảng tổng hợp (19 widgets)
+
+| ID (`data-widget`) | Nhóm | Tên hiển thị | Mô tả ngắn |
+|---|---|---|---|
+| `quiz` | `core` | Quiz Engine (MCQ / Đúng-Sai / Điền khuyết) | Câu hỏi tương tác có kiểm tra ngay, giải thích chi tiết và nút làm lại. |
+| `random-picker` | `core` | Quay số chọn học viên | Chọn ngẫu nhiên học viên kiểm tra bài cũ, không lặp lại số đã quay (mặc định sĩ số 23, chỉnh sửa được). |
+| `boolean-demo` | `dtso` | Thẻ định luật Đại số Boolean | Hiển thị các định luật đại số Boolean (Giao hoán, Kết hợp, Phân bố, Hấp thụ, Nuốt, De Morgan), click để lật vế phải. |
+| `boolean-steps` | `dtso` | Rút gọn biểu thức Boolean từng bước | Trình bày các bước biến đổi đại số kèm nhãn định luật áp dụng (có sẵn ví dụ 1–3 hoặc tự truyền steps). |
+| `circuit-builder` | `dtso` | Trình dựng mạch từ biểu thức Boolean | Tự động phân tích biểu thức Boolean thành sơ đồ cổng logic SVG tương tác, hỗ trợ dấu đảo nhóm !(A*B). |
+| `code-converter` | `dtso` | Chuyển đổi mã (BCD / XS3 / Gray) + LED 7 đoạn | Hiển thị đồng thời mã nhị phân, BCD 8421, Excess-3, Gray và LED 7 đoạn nhiều chữ số. |
+| `combined-circuit` | `dtso` | Mạch tổ hợp mẫu Y = (A·B) + C̄ | Mô phỏng mạch kết hợp gồm cổng AND, NOT, OR với hiển thị giá trị trung gian theo thời gian thực. |
+| `conversion-exercise` | `dtso` | Bài tập chuyển đổi hệ đếm & mã Gray | Bài tập tự điền hoặc kéo-thả thẻ đáp án cho bin2oct, oct2bin, bin2hex, hex2bin, bin2gray, gray2bin. |
+| `counter-simulator` | `dtso` | Mô phỏng bộ đếm nhị phân / Mod-N | Mô phỏng bộ đếm lên/xuống 2–4 bit tùy chỉnh modulus hoặc dải đếm, có LED bit Q và giản đồ sóng đa kênh. |
+| `ff-simulator` | `dtso` | Mô phỏng Flip-Flop (RS-NOR, RS-NAND, D, JK, T) | Mô phỏng tương tác 5 loại Flip-Flop chuẩn với nút cấp xung CLK, trạng thái Q/Q̄ và giản đồ sóng đa kênh. |
+| `gate-conversion` | `dtso` | Chuyển đổi cổng vạn năng (NAND / NOR) | Minh họa sơ đồ tạo cổng NOT, AND, OR chỉ từ cổng NAND hoặc chỉ từ cổng NOR. |
+| `gate-simulator` | `dtso` | Mô phỏng cổng logic (IEEE SVG) | Mô phỏng tương tác 7 cổng logic (NOT, AND, NAND, OR, NOR, XOR, XNOR) với tín hiệu màu theo thời gian thực. |
+| `ic-pinout` | `dtso` | Sơ đồ chân IC số họ 74xx | Hiển thị vỏ DIP 14 chân của IC 7400/7402/7404/7408/7432/7486; rê chuột xem chức năng chân, click để tô sáng cổng. |
+| `kmap` | `dtso` | Bìa Karnaugh (K-Map SOP/POS) | Bìa Karnaugh tương tác 2–4 biến, tự động nhóm tối ưu chính xác cả dạng chuẩn tắc tuyển (SOP) và hội (POS). |
+| `number-converter` | `dtso` | Chuyển đổi hệ đếm (2 / 8 / 10 / 16 / BCD) | Nhập số thập phân và xem kết quả quy đổi tức thời sang nhị phân, bát phân, thập lục phân và BCD 8421. |
+| `td-exercise` | `dtso` | Bài tập giản đồ xung cổng logic | Kéo thả thẻ 0/1 theo từng chu kỳ để vẽ dạng sóng ngõ ra Y của cổng logic. |
+| `timing-diagram` | `dtso` | Giản đồ xung cổng logic | Hiển thị giản đồ thời gian chạy từng bước (mặc định 900ms/bước), bắt đầu ở trạng thái Đặt lại. |
+| `truth-table` | `dtso` | Bảng trạng thái cổng logic | Bảng chân trị đồng bộ với gate-simulator, mặc định ẩn sau nút bật/tắt để hỗ trợ giảng dạy. |
+| `tt-exercise` | `dtso` | Bài tập bảng trạng thái cổng logic | Kéo thả thẻ 0/1 hoàn thành cột ngõ ra Y của bảng chân trị cổng logic. |
+
+## Ví dụ cấu hình JSON (`data-config`)
+
+### Nhóm `core`
+
+- **`quiz`** — `<div data-widget="quiz" data-config='{"type":"mcq","question":"Cổng NAND cho ngõ ra Y = 0 khi nào?","options":["A = 0, B = 0","A = 0, B = 1","A = 1, B = 0","A = 1, B = 1"],"correct":3,"explanation":"NAND là đảo của AND nên chỉ bằng 0 khi mọi đầu vào bằng 1."}'></div>`
+- **`random-picker`** — `<div data-widget="random-picker" data-config='{"max":23}'></div>`
+
+### Nhóm `dtso`
+
+- **`boolean-demo`** — `<div data-widget="boolean-demo" data-config='{"law":"all"}'></div>`
+- **`boolean-steps`** — `<div data-widget="boolean-steps" data-config='{"example":1}'></div>`
+- **`circuit-builder`** — `<div data-widget="circuit-builder" data-config='{"expr":"!(A*B)","inputs":["A","B"]}'></div>`
+- **`code-converter`** — `<div data-widget="code-converter" data-config='{"max":99,"initial":25}'></div>`
+- **`combined-circuit`** — `<div data-widget="combined-circuit" data-config='{}'></div>`
+- **`conversion-exercise`** — `<div data-widget="conversion-exercise" data-config='{"type":"bin2hex","value":"101111001010","mode":"drag"}'></div>`
+- **`counter-simulator`** — `<div data-widget="counter-simulator" data-config='{"bits":3,"direction":"up","modulus":8}'></div>`
+- **`ff-simulator`** — `<div data-widget="ff-simulator" data-config='{"type":"JK"}'></div>`
+- **`gate-conversion`** — `<div data-widget="gate-conversion" data-config='{"from":"NAND"}'></div>`
+- **`gate-simulator`** — `<div data-widget="gate-simulator" data-config='{"gate":"NAND","inputs":2}'></div>`
+- **`ic-pinout`** — `<div data-widget="ic-pinout" data-config='{"ic":"7400"}'></div>`
+- **`kmap`** — `<div data-widget="kmap" data-config='{"vars":3,"mode":"pos","maxterms":[3,6],"dontCares":[1]}'></div>`
+- **`number-converter`** — `<div data-widget="number-converter" data-config='{"max":255,"initial":42}'></div>`
+- **`td-exercise`** — `<div data-widget="td-exercise" data-config='{"gate":"OR"}'></div>`
+- **`timing-diagram`** — `<div data-widget="timing-diagram" data-config='{"gate":"AND","speedMs":900}'></div>`
+- **`truth-table`** — `<div data-widget="truth-table" data-config='{"gate":"NAND","inputs":2}'></div>`
+- **`tt-exercise`** — `<div data-widget="tt-exercise" data-config='{"gate":"NAND"}'></div>`
