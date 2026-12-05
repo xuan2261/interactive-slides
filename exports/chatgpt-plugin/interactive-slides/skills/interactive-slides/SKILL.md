@@ -1,60 +1,64 @@
 ---
 name: interactive-slides
-description: "Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes into offline interactive HTML5 Reveal.js slides for digital electronics and academy courses (chuyển giáo án PPTX/PDF/MD thành bài giảng HTML5 offline Điện tử số với 19 widget, KaTeX và quiz). Not for exporting .pptx files, Google Slides, Word reports, or marketing decks."
+description: "Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes for any subject (STEM, Economics, Law, History, Medicine, Languages, Military, or Digital Electronics) into offline interactive HTML5 Reveal.js slides with quizzes, KaTeX math, chalkboard, and optional domain widget packs (chuyển giáo án PPTX/PDF/MD mọi môn học thành bài giảng HTML5 offline). Not for exporting .pptx files, Google Slides, Word reports, or marketing decks."
 license: ISC
 metadata:
-  version: "5.2.1"
+  version: "5.3.0"
 ---
 
-# Interactive Slides HVHQ (v5.2.1 — ChatGPT Web Plugin & Codex)
+# Interactive Slides (v5.3.0 — ChatGPT Web Plugin & Codex)
 
-Chuyển giáo án PPTX/PDF/Markdown (Điện tử số & học phần Học viện Hải quân) thành **1 tệp HTML5 Reveal.js 5.2 offline 100%** kèm Chalkboard (`B`/`C`), KaTeX, Toolbar 20–56px, quay số, quiz và 17 mô phỏng Điện tử số.
+Convert PPTX, PDF, or Markdown lecture notes for **any subject** (STEM, Economics, Law, History, Medicine, Languages, Military, Digital Electronics) into **1 self-contained offline HTML5 Reveal.js 5.2 deck** with Chalkboard (`B`/`C`), Menu (`M`), Speaker Notes (`S`), A+/A- scaling (20–56px), bilingual UI (`vi`/`en`), quizzes, random picker, optional KaTeX, and optional subject packs.
 
-## Tài liệu & công cụ đi kèm
+## Progressive Disclosure References
 
-- `references/authoring-contract.md`: hợp đồng 3 marker, `.diagram-img`, `truth-table.hidden`, `kmap.indexing`.
-- `references/slide-patterns.md`: 12 mẫu `<section>` chuẩn HVHQ (Bìa, KTBC, công thức, mô phỏng, bài tập, tổng kết).
-- `references/pedagogy-hvhq.md`: chuẩn sư phạm HVHQ, thuật ngữ Điện tử số Tiếng Việt, bảo toàn GIF động Proteus.
-- `references/widget-catalog.md`: schema JSON đủ 19 widget tương tác.
-- `scripts/build_web.py` & `assets/TEMPLATE-offline.html`: trình build Python 3 stdlib và khung runtime offline.
+Load only what the current lesson needs:
+- `references/authoring-contract.md`: 4-marker format (`@@META@@`, `@@TITLE@@`, `@@THEME_OVERRIDE@@`, `@@SLIDES@@`), widget contract, `.diagram-img`.
+- `references/slide-patterns.md`: reusable `<section>` layout patterns (cover, columns, visuals, quizzes, summary).
+- `references/pedagogy-general.md`: default universal classroom pedagogy (all subjects, `vi`/`en`).
+- `references/widget-catalog.md`: JSON schemas for core & domain widgets.
+- `references/pedagogy-hvhq.md`: load **only** for Học viện Hải quân (HVHQ) or Digital Electronics (DTSo).
+- `scripts/build_web.py` & `assets/TEMPLATE-offline.html`: Python 3 stdlib builder (Linux/macOS/Windows) & offline runtime.
 
-## Quy trình 2 bước (ChatGPT Web / Code Interpreter)
+## 2-Step Workflow (ChatGPT Web / Code Interpreter)
 
-1. **Dàn ý (Checkpoint):** Phân tích tệp đính kèm (`/mnt/data/*.pptx`, `.pdf`, `.md`) hoặc chủ đề → trình bày danh sách slide + phân bổ widget/quiz chờ duyệt nhanh (bỏ qua nếu yêu cầu xuất ngay).
-2. **Ghi `content.md` & xuất thẳng tệp `.html` tải về:**
-   - Viết `content.md` gồm 3 marker (`@@TITLE@@`, `@@THEME_OVERRIDE@@` tùy chọn, `@@SLIDES@@`), giữ ảnh bằng `<img class="diagram-img" src="image1.png" alt="Mô tả rõ">` (hoặc `slide-01-img-01.png`).
-   - Chạy trực tiếp trong Code Interpreter / Python sandbox:
+1. **Outline Checkpoint:** Inspect attached files (`/mnt/data/*.pptx`, `.pdf`, `.md`) or topic → propose slide list + quiz/widget plan for approval (skip if asked to build immediately).
+2. **Write `content.md` & Build Downloadable `.html`:**
+   - Write `content.md` with `@@META@@` (optional), `@@TITLE@@`, `@@THEME_OVERRIDE@@`, `@@SLIDES@@`, keeping PPTX images as `<img class="diagram-img" src="image1.png" alt="Description">`.
+   - Run in Code Interpreter / Python sandbox:
      ```bash
-     python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --pptx /mnt/data/<file>.pptx --out /mnt/data/<slug>-offline.html
+     python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --pptx auto --out /mnt/data/<slug>-offline.html
      ```
-     (Hỗ trợ `--pptx auto` tự tìm `.pptx` trong `/mnt/data` hoặc CWD; giữ nguyên GIF động Proteus. Bỏ `--pptx` nếu không có PowerPoint.)
-   - Xác nhận JSON trả về (`ok: true`, 0 marker thừa, 0 URL ngoài, 0 ảnh chưa tìm thấy) rồi trả trực tiếp **link tải `/mnt/data/<slug>-offline.html`**.
-   - **Dự phòng (không có Code Interpreter):** xuất khối văn bản thuần 3 marker để giảng viên dán vào `merge.html` (+ kéo thả `.pptx`).
+     Flags: `--profile general|hvhq`, `--pack auto|none|dtso`, `--logo auto|none|hvhq|<path>`, `--lang <bcp47>`, `--no-katex` (omit `--pptx` if no PowerPoint). Unused KaTeX, DTSo pack & HVHQ logo are auto-stripped.
+   - Verify JSON summary (`ok: true`, 0 leftover markers, 0 external URLs, 0 invalid widget JSON, 0 unresolved images) and return `/mnt/data/<slug>-offline.html`.
+   - **Fallback (no Code Interpreter):** output plain-text markers for `merge.html` (+ drag-drop `.pptx`).
 
-## Định dạng 3 marker chuẩn
+## 4-Marker Format (`@@META@@` Optional)
 
 ```html
+@@META@@
+{"lang":"vi","profile":"general","packs":["auto"],"logo":"none"}
 @@TITLE@@
-Tên bài giảng ngắn gọn
+Concise Lecture Title
 @@THEME_OVERRIDE@@
-/* Tùy chọn: chỉ ghi đè biến màu :root nếu cần */
+/* Optional :root CSS token overrides */
 @@SLIDES@@
 <section class="slide-center">
-  <h1>TIÊU ĐỀ BÀI GIẢNG</h1>
-  <p class="subtitle">Học phần • Chương / Bài</p>
-  <aside class="notes">Lời dẫn mở đầu cho giảng viên.</aside>
+  <h1>LECTURE TITLE</h1>
+  <p class="subtitle">Subject • Module</p>
+  <aside class="notes">Opening speaker cues.</aside>
 </section>
 ```
 
-## Hợp đồng 19 widget (`data-widget` + `data-config`)
+## Widget Contract (`data-widget` + `data-config`)
 
-Dùng duy nhất `<div data-widget="<id>" data-config='{...}'></div>` (nháy đơn ngoài, JSON nháy kép trong):
-- **Core (2):** `quiz` (`mcq`/`tf`/`fill`, `correct` nguyên 0-based cho MCQ, bắt buộc `explanation`), `random-picker` (`{"max":23}`).
-- **Điện tử số (17):** `gate-simulator`, `truth-table`, `timing-diagram`, `circuit-builder`, `combined-circuit`, `kmap`, `number-converter`, `code-converter`, `boolean-demo`, `boolean-steps`, `ic-pinout`, `gate-conversion`, `conversion-exercise`, `tt-exercise`, `td-exercise`, `ff-simulator`, `counter-simulator`.
+Use `<div data-widget="<id>" data-config='{...}'></div>` (single quotes outside, valid JSON inside):
+- **Core:** `quiz` (`mcq` 0-based `correct`, `tf`, `fill` + optional numeric `tolerance`; require `explanation`), `random-picker` (`{"max":30}` or `{"items":["Team A","Team B"]}`).
+- **DTSo Pack (17, auto-loaded only when used):** `gate-simulator`, `truth-table`, `timing-diagram`, `circuit-builder`, `combined-circuit`, `kmap`, `number-converter`, `code-converter`, `boolean-demo`, `boolean-steps`, `ic-pinout`, `gate-conversion`, `conversion-exercise`, `tt-exercise`, `td-exercise`, `ff-simulator`, `counter-simulator`.
 
-## Quy tắc & Tiêu chí hoàn thành
+## Guardrails & Verification
 
-1. **Offline 100%:** Cấm `http(s)://` trong `<script>/<link>/<img>`; không xuất `<script src>`, `Reveal.initialize()` hay `@@QUIZ_ENGINE@@`.
-2. **CSS token:** Không hardcode mã màu hex trong inline `style="..."` (trừ `<svg>`); dùng `var(--accent)`, `var(--bg-card)`, `var(--signal-0)`, `var(--signal-1)`.
-3. **Sư phạm HVHQ:** Đủ Bìa (`<h1>`), KTBC (`random-picker`), ≥ 3 quiz, Tổng kết; **≤ 1 bài tập tương tác**/slide; mỗi `<section>` có `<aside class="notes">`; mọi `<img>` có `alt`; không lặp logo HVHQ.
-4. **Kiểm chứng & Môi trường:** `scripts/build_web.py` dùng Python 3 stdlib (chạy trên Linux, macOS, Windows và Code Interpreter; đã được kiểm thử đơn vị trong kho mã nguồn gốc — chạy độc lập trong gói xuất nên không đính kèm thư mục test). Hoàn thành khi báo cáo JSON đạt `ok: true` (0 marker thừa, 0 URL ngoài, 0 ảnh lỗi) và đáp án toán học đã xác minh.
+1. **100% Offline:** No `http(s)://` in `<script>/<link>/<img>/CSS`; no inline `<script>`, `<iframe>`, `on*=`, `Reveal.initialize()`, or `@@QUIZ_ENGINE@@`.
+2. **Theme Tokens:** No hardcoded hex in inline `style="..."` (except `<svg>`); use `var(--accent)`, `var(--bg-card)`, `var(--text-primary)`, `var(--border-color)`.
+3. **Pedagogy:** Cover `<h1>`, progressive `fragment fade-up`, ≥ 2–3 quizzes (≤ 1 exercise/slide), Summary slide, `<aside class="notes">` on every slide, `alt` on every `<img>`.
+4. **Done Criteria:** Confirm `build_web.py` returns `ok: true` before returning `/mnt/data/<slug>-offline.html`.

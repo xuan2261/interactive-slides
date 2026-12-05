@@ -5,10 +5,10 @@
  *
  * Modes:
  *   1. Content markers -> offline HTML:
- *      node scripts/build.mjs --content <file.txt|md> --out <out.html> [--no-logo] [--no-katex|--auto-katex|--force-katex] [--assets-dir <dir>] [--allow-missing]
+ *      node scripts/build.mjs --content <file.txt|md> --out <out.html> [--profile auto|general|hvhq] [--pack auto|all|none|dtso] [--logo none|hvhq|<path>] [--logo-alt <text>] [--lang <bcp47>] [--no-logo] [--no-katex|--auto-katex|--force-katex] [--assets-dir <dir>] [--allow-missing]
  *   2. Standalone HTML -> offline HTML:
  *      node scripts/build.mjs --src <slide.html> --out <out.html> [--no-katex|--auto-katex] [--assets-dir <dir>] [--allow-missing]
- *   3. Offline pre-inlined template (for GPTs/Gems):
+ *   3. Offline pre-inlined template (for GPTs/Gems/Web Skills):
  *      node scripts/build.mjs --template-out <TEMPLATE-offline.html> [--no-logo] [--allow-missing]
  *   4. Auto-generate references/widget-catalog.md from live EduWidgets registry:
  *      node scripts/build.mjs --generate-catalog [--out <references/widget-catalog.md>]
@@ -19,6 +19,14 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { OPEN_TAG_RE, parseTagAttrs } from './validate.mjs';
+import {
+  loadPacksConfig,
+  detectUsedPacks,
+  detectHvhqContext,
+  stripSentinelBlock,
+  parseMetaBlock,
+  isValidBcp47Lang
+} from './packs.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -75,7 +83,7 @@ function unwrapOuterCodeFence(raw) {
     const lastFence = trimmed.lastIndexOf('```');
     if (firstNl !== -1 && lastFence > firstNl) {
       const inner = trimmed.slice(firstNl + 1, lastFence);
-      if (/@@(?:TITLE|THEME_OVERRIDE|SLIDES)@@/.test(inner)) {
+      if (/@@(?:META|TITLE|THEME_OVERRIDE|SLIDES)@@/.test(inner)) {
         return inner;
       }
     }
@@ -84,12 +92,13 @@ function unwrapOuterCodeFence(raw) {
 }
 
 /**
- * Single-pass, order-independent marker parser for @@TITLE@@, @@THEME_OVERRIDE@@, @@SLIDES@@.
- * Missing optional markers are safe; missing or empty @@SLIDES@@ throws an Error.
+ * Single-pass, order-independent marker parser for optional @@META@@, @@TITLE@@,
+ * @@THEME_OVERRIDE@@, and required @@SLIDES@@.
+ * Missing optional markers are safe (`meta` defaults to `{}`); missing or empty @@SLIDES@@ throws an Error.
  */
 export function parseMarkers(rawContent) {
   const text = unwrapOuterCodeFence(rawContent);
-  const markerRe = /@@(TITLE|THEME_OVERRIDE|SLIDES)@@/g;
+  const markerRe = /@@(META|TITLE|THEME_OVERRIDE|SLIDES)@@/g;
   const matches = [];
   let m;
   while ((m = markerRe.exec(text)) !== null) {
@@ -97,6 +106,7 @@ export function parseMarkers(rawContent) {
   }
 
   const sections = {
+    META: '',
     TITLE: '',
     THEME_OVERRIDE: '',
     SLIDES: ''
@@ -115,6 +125,8 @@ export function parseMarkers(rawContent) {
     throw new Error('Missing required @@SLIDES@@ marker (or empty slide content).');
   }
 
+  const meta = found.has('META') ? parseMetaBlock(sections.META) : {};
+
   if (!sections.TITLE) {
     const h1Match = sections.SLIDES.match(/<h1\b(?:"[^"]*"|'[^']*'|[^>"'])*>([\s\S]*?)<\/h1\s*>/i);
     sections.TITLE = h1Match
@@ -123,12 +135,16 @@ export function parseMarkers(rawContent) {
   }
 
   return {
+    meta,
     title: sections.TITLE,
     themeOverride: sections.THEME_OVERRIDE,
     slides: sections.SLIDES,
     foundMarkers: Array.from(found)
   };
 }
+
+/** Alias for parseMarkers */
+export const parseContentMarkers = parseMarkers;
 
 /**
  * Detect whether slide/body HTML uses KaTeX math delimiters or data-katex markers.
@@ -147,7 +163,7 @@ export function hasMathContent(html) {
 /** Single-pass placeholder injection preventing cascading replacement & $$ corruption */
 export function applyTemplate(templateHtml, values) {
   return templateHtml.replace(
-    /\{\{(TITLE|THEME_OVERRIDE|LOGO_HTML|SLIDES)\}\}/g,
+    /\{\{(LANG|BODY_CLASS|TITLE|THEME_OVERRIDE|LOGO_HTML|SLIDES)\}\}/g,
     (full, key) => (Object.prototype.hasOwnProperty.call(values, key) ? values[key] : full)
   );
 }
@@ -421,6 +437,58 @@ export function inlineHtmlAssets(htmlInput, options = {}) {
   return { html, missing, stats };
 }
 
+const VALID_PROFILES = new Set(['auto', 'general', 'hvhq']);
+const VALID_PACK_MODES = new Set(['auto', 'all', 'none', 'dtso']);
+
+/** Update `<html ... lang="...">` when a template does not use `{{LANG}}` */
+function ensureHtmlLang(html, lang) {
+  return String(html || '').replace(/<html\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/i, (full, attrStr) => {
+    const attrs = parseTagAttrs(attrStr);
+    if (Object.prototype.hasOwnProperty.call(attrs, 'lang')) {
+      return replaceHtmlAttr(full, 'lang', escapeHtml(lang));
+    }
+    return `<html lang="${escapeHtml(lang)}"${attrStr}>`;
+  });
+}
+
+/** Add `bodyClass` onto `<body ...>` when a template does not use `{{BODY_CLASS}}` */
+function ensureBodyClass(html, bodyClass) {
+  if (!bodyClass) return html;
+  return String(html || '').replace(/<body\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/i, (full, attrStr) => {
+    const attrs = parseTagAttrs(attrStr);
+    if (Object.prototype.hasOwnProperty.call(attrs, 'class')) {
+      const existing = (attrs.class || '').split(/\s+/).filter(Boolean);
+      const merged = Array.from(new Set([...existing, ...bodyClass.split(/\s+/).filter(Boolean)])).join(' ');
+      return replaceHtmlAttr(full, 'class', escapeHtml(merged));
+    }
+    return `<body class="${escapeHtml(bodyClass)}"${attrStr}>`;
+  });
+}
+
+/** Resolve whether DTSo pack assets should be included based on CLI `--pack`, `meta.packs`, and auto-detection */
+function resolveIncludeDtso(packOption, metaPacks, usedPacks) {
+  const packMode = String(packOption || 'auto').toLowerCase().trim();
+  if (!VALID_PACK_MODES.has(packMode)) {
+    throw new Error(`Invalid --pack value "${packOption}": expected auto, all, none, or dtso.`);
+  }
+
+  if (packMode === 'all' || packMode === 'dtso') return true;
+  if (packMode === 'none') return false;
+
+  // packMode === 'auto': check @@META@@ `packs` if supplied
+  if (metaPacks !== undefined && metaPacks !== null) {
+    const normalizedList = (Array.isArray(metaPacks) ? metaPacks : [metaPacks])
+      .map((p) => String(p || '').toLowerCase().trim())
+      .filter(Boolean);
+    if (normalizedList.includes('all') || normalizedList.includes('dtso')) return true;
+    if (normalizedList.includes('none') || (Array.isArray(metaPacks) && normalizedList.length === 0)) return false;
+    if (normalizedList.includes('auto')) return usedPacks.has('dtso');
+    return false;
+  }
+
+  return usedPacks.has('dtso');
+}
+
 /** Build a deck from a marker content file (--content mode) */
 export function buildFromContent(options) {
   const {
@@ -433,35 +501,149 @@ export function buildFromContent(options) {
     autoKatex = true,
     assetsDir = null,
     allowMissing = false,
-    allowExternalPaths = false
+    allowExternalPaths = false,
+    profile = 'auto',
+    pack = 'auto',
+    logo = undefined,
+    logoAlt = undefined,
+    lang = undefined
   } = options;
 
   const rawContent = fs.readFileSync(contentPath, 'utf8');
   const parsed = parseMarkers(rawContent);
+  const meta = parsed.meta || {};
   let templateHtml = fs.readFileSync(templatePath, 'utf8');
 
-  const keepKatex = !noKatex && (forceKatex || !autoKatex || hasMathContent(parsed.slides));
-  if (!keepKatex) {
-    templateHtml = stripKatexAssets(templateHtml);
+  // 1. Validate & resolve language (BCP-47)
+  const rawLang =
+    lang !== undefined && lang !== null && String(lang).trim() !== ''
+      ? String(lang).trim()
+      : (meta.lang !== undefined && meta.lang !== null && String(meta.lang).trim() !== ''
+          ? String(meta.lang).trim()
+          : 'vi');
+  if (!isValidBcp47Lang(rawLang)) {
+    throw new Error(`Invalid BCP-47 language tag "${rawLang}" (expected e.g. "vi", "en", "en-US").`);
+  }
+  const effectiveLang = rawLang;
+
+  // 2. Detect used subject packs & resolve DTSo inclusion
+  const usedPacks = detectUsedPacks(parsed.slides, PROJECT_ROOT);
+  const includeDtso = resolveIncludeDtso(pack, meta.packs, usedPacks);
+
+  // 3. Validate & resolve profile
+  const cliProfile = String(profile || 'auto').toLowerCase().trim();
+  if (!VALID_PROFILES.has(cliProfile)) {
+    throw new Error(`Invalid --profile value "${profile}": expected auto, general, or hvhq.`);
+  }
+  const metaProfile =
+    meta.profile !== undefined && meta.profile !== null && String(meta.profile).trim() !== ''
+      ? String(meta.profile).toLowerCase().trim()
+      : 'auto';
+  if (!VALID_PROFILES.has(metaProfile)) {
+    throw new Error(`Invalid @@META@@ profile "${meta.profile}": expected auto, general, or hvhq.`);
   }
 
-  const logoHtml = noLogo
-    ? ''
-    : '<img class="hvhq-logo" src="../runtime/vendor/logo-hvhq.png" alt="Logo Học viện Hải quân">';
+  const cliLogoTrim = logo !== undefined && logo !== null && String(logo).trim() !== '' ? String(logo).trim() : null;
+  const metaLogoTrim =
+    meta.logo !== undefined && meta.logo !== null && String(meta.logo).trim() !== ''
+      ? String(meta.logo).trim()
+      : null;
 
-  const composed = applyTemplate(templateHtml, {
-    TITLE: escapeHtml(parsed.title),
-    THEME_OVERRIDE: escapeInlineStyle(parsed.themeOverride),
-    LOGO_HTML: logoHtml,
-    SLIDES: parsed.slides
-  });
+  let effectiveProfile;
+  if (cliProfile !== 'auto') {
+    effectiveProfile = cliProfile;
+  } else if (metaProfile !== 'auto') {
+    effectiveProfile = metaProfile;
+  } else if (noLogo || (cliLogoTrim && cliLogoTrim.toLowerCase() === 'none')) {
+    effectiveProfile = 'general';
+  } else if (usedPacks.has('dtso') || detectHvhqContext(parsed.title, parsed.slides)) {
+    effectiveProfile = 'hvhq';
+  } else {
+    effectiveProfile = 'general';
+  }
 
+  // 4. Prepare search directories & allowed roots before resolving custom logo
   const contentDir = path.dirname(path.resolve(contentPath));
   const templateDir = path.dirname(path.resolve(templatePath));
   const resolvedAssetsDir = assetsDir ? path.resolve(assetsDir) : null;
 
   const searchDirs = [resolvedAssetsDir, contentDir, templateDir, PROJECT_ROOT].filter(Boolean);
   const allowedRoots = [resolvedAssetsDir, contentDir, templateDir, PROJECT_ROOT].filter(Boolean);
+
+  // 5. Resolve logoHtml & bodyClass
+  const logoSpec = noLogo ? 'none' : (cliLogoTrim !== null ? cliLogoTrim : metaLogoTrim);
+  const logoSpecLower = logoSpec ? logoSpec.toLowerCase() : null;
+  const effectiveLogoAlt =
+    (logoAlt !== undefined && logoAlt !== null && String(logoAlt).trim()) ||
+    (meta.logoAlt !== undefined && meta.logoAlt !== null && String(meta.logoAlt).trim()) ||
+    '';
+
+  let logoHtml = '';
+  let bodyClass = '';
+
+  if (logoSpecLower === 'none') {
+    logoHtml = '';
+    bodyClass = '';
+  } else if (logoSpec && logoSpecLower !== 'hvhq') {
+    // Custom logo path (must resolve safely within allowedRoots unless allowExternalPaths)
+    if (/^(?:https?:)?\/\//i.test(logoSpec)) {
+      throw new Error(`External logo URL forbidden (offline-first): "${logoSpec}"`);
+    }
+    const resolvedLogo = resolveAssetPath(logoSpec, searchDirs, { allowedRoots, allowExternalPaths });
+    if (!resolvedLogo) {
+      if (!allowMissing) {
+        const err = new Error(`Build aborted: 1 missing asset(s):\n  - [logo] ${logoSpec}`);
+        err.missing = [{ type: 'logo', ref: logoSpec }];
+        throw err;
+      }
+      logoHtml = '';
+      bodyClass = '';
+    } else {
+      const altText = effectiveLogoAlt || 'Logo';
+      logoHtml = `<img class="deck-logo" src="${escapeHtml(resolvedLogo)}" alt="${escapeHtml(altText)}">`;
+      bodyClass = 'has-deck-logo';
+    }
+  } else if (effectiveProfile === 'hvhq' || logoSpecLower === 'hvhq') {
+    const altText = effectiveLogoAlt || 'Logo Học viện Hải quân';
+    logoHtml = `<img class="deck-logo hvhq-logo" src="../runtime/vendor/logo-hvhq.png" alt="${escapeHtml(altText)}">`;
+    bodyClass = 'has-deck-logo';
+  } else {
+    logoHtml = '';
+    bodyClass = '';
+  }
+
+  // 6. Strip unused sentinel blocks BEFORE inlineHtmlAssets() to avoid inlining unused assets
+  const keepKatex = !noKatex && (forceKatex || !autoKatex || hasMathContent(parsed.slides));
+  if (!keepKatex) {
+    templateHtml = stripSentinelBlock(templateHtml, 'ASSET', 'katex');
+    templateHtml = stripKatexAssets(templateHtml);
+  }
+  if (!includeDtso) {
+    templateHtml = stripSentinelBlock(templateHtml, 'PACK', 'dtso');
+  }
+  if (logoHtml === '') {
+    templateHtml = stripSentinelBlock(templateHtml, 'PROFILE', 'logo');
+  }
+
+  // 7. Single-pass template composition (+ fallback for legacy templates without {{LANG}}/{{BODY_CLASS}})
+  const hasLangPlaceholder = templateHtml.includes('{{LANG}}');
+  const hasBodyClassPlaceholder = templateHtml.includes('{{BODY_CLASS}}');
+
+  let composed = applyTemplate(templateHtml, {
+    LANG: escapeHtml(effectiveLang),
+    BODY_CLASS: escapeHtml(bodyClass),
+    TITLE: escapeHtml(parsed.title),
+    THEME_OVERRIDE: escapeInlineStyle(parsed.themeOverride),
+    LOGO_HTML: logoHtml,
+    SLIDES: parsed.slides
+  });
+
+  if (!hasLangPlaceholder) {
+    composed = ensureHtmlLang(composed, effectiveLang);
+  }
+  if (!hasBodyClassPlaceholder && bodyClass) {
+    composed = ensureBodyClass(composed, bodyClass);
+  }
 
   const result = inlineHtmlAssets(composed, {
     baseDir: templateDir,
@@ -485,7 +667,15 @@ export function buildFromContent(options) {
     fs.writeFileSync(outPath, result.html, 'utf8');
   }
 
-  return { ...result, parsed, keepKatex };
+  return {
+    ...result,
+    parsed,
+    keepKatex,
+    includeDtso,
+    profile: effectiveProfile,
+    lang: effectiveLang,
+    usedPacks: Array.from(usedPacks)
+  };
 }
 
 /** Build an offline deck from a standalone HTML source file (--src mode) */
@@ -495,6 +685,7 @@ export function buildFromSrc(options) {
     outPath,
     noKatex = false,
     autoKatex = false,
+    pack = 'all',
     assetsDir = null,
     allowMissing = false,
     allowExternalPaths = false
@@ -503,7 +694,14 @@ export function buildFromSrc(options) {
   let html = fs.readFileSync(srcPath, 'utf8');
   const keepKatex = !noKatex && (!autoKatex || hasMathContent(html));
   if (!keepKatex) {
+    html = stripSentinelBlock(html, 'ASSET', 'katex');
     html = stripKatexAssets(html);
+  }
+
+  const usedPacks = detectUsedPacks(html, PROJECT_ROOT);
+  const includeDtso = resolveIncludeDtso(pack, undefined, usedPacks);
+  if (!includeDtso) {
+    html = stripSentinelBlock(html, 'PACK', 'dtso');
   }
 
   const srcDir = path.dirname(path.resolve(srcPath));
@@ -533,29 +731,54 @@ export function buildFromSrc(options) {
     fs.writeFileSync(outPath, result.html, 'utf8');
   }
 
-  return { ...result, keepKatex };
+  return { ...result, keepKatex, includeDtso };
 }
 
 /**
  * Build a pre-inlined self-contained offline template (--template-out mode).
- * Embeds ALL CSS/JS/KaTeX/Logo while keeping {{TITLE}}, {{THEME_OVERRIDE}}, {{SLIDES}} intact.
+ * Embeds ALL CSS/JS/KaTeX/Logo while keeping {{TITLE}}, {{THEME_OVERRIDE}}, {{SLIDES}}
+ * AND all sentinel comments (ASSET:katex, PACK:dtso, PROFILE:logo) intact so web builders
+ * (build_web.py / merge.html) can strip packs/KaTeX/logo and swap lang/body class at merge time.
  */
 export function buildOfflineTemplate(options) {
   const {
     templatePath = DEFAULT_TEMPLATE,
     outPath,
     noLogo = false,
+    lang = 'vi',
     allowMissing = false,
     allowExternalPaths = false
   } = options;
 
+  const effectiveLang = String(lang || 'vi').trim();
+  if (!isValidBcp47Lang(effectiveLang)) {
+    throw new Error(`Invalid BCP-47 language tag "${lang}" (expected e.g. "vi", "en", "en-US").`);
+  }
+
   const templateHtml = fs.readFileSync(templatePath, 'utf8');
   const logoHtml = noLogo
     ? ''
-    : '<img class="hvhq-logo" src="../runtime/vendor/logo-hvhq.png" alt="Logo Học viện Hải quân">';
+    : '<img class="deck-logo hvhq-logo" src="../runtime/vendor/logo-hvhq.png" alt="Logo Học viện Hải quân">';
+  const bodyClass = noLogo ? '' : 'has-deck-logo';
 
-  // Substitute ONLY {{LOGO_HTML}}, preserving {{TITLE}}, {{THEME_OVERRIDE}}, {{SLIDES}}
-  const prepared = templateHtml.replace(/\{\{LOGO_HTML\}\}/g, () => logoHtml);
+  // Substitute ONLY {{LANG}}, {{BODY_CLASS}}, and {{LOGO_HTML}},
+  // preserving {{TITLE}}, {{THEME_OVERRIDE}}, {{SLIDES}} and all sentinel comments intact!
+  const hasLangPlaceholder = templateHtml.includes('{{LANG}}');
+  const hasBodyClassPlaceholder = templateHtml.includes('{{BODY_CLASS}}');
+
+  let prepared = applyTemplate(templateHtml, {
+    LANG: escapeHtml(effectiveLang),
+    BODY_CLASS: escapeHtml(bodyClass),
+    LOGO_HTML: logoHtml
+  });
+
+  if (!hasLangPlaceholder) {
+    prepared = ensureHtmlLang(prepared, effectiveLang);
+  }
+  if (!hasBodyClassPlaceholder && bodyClass) {
+    prepared = ensureBodyClass(prepared, bodyClass);
+  }
+
   const templateDir = path.dirname(path.resolve(templatePath));
 
   const result = inlineHtmlAssets(prepared, {
@@ -718,6 +941,16 @@ export function generateCatalog(outPath = DEFAULT_CATALOG_OUT) {
     path.join(dtsoDir, 'quine-mccluskey.js')
   ];
 
+  // Append non-core pack JS files declared in runtime/packs.json (if any)
+  const packsCfg = loadPacksConfig(PROJECT_ROOT);
+  for (const [packId, packDef] of Object.entries(packsCfg.packs || {})) {
+    if (packId === 'core' || !packDef || !Array.isArray(packDef.files)) continue;
+    for (const relFile of packDef.files) {
+      const absFile = path.resolve(PROJECT_ROOT, relFile);
+      if (!orderedFiles.includes(absFile)) orderedFiles.push(absFile);
+    }
+  }
+
   if (fs.existsSync(dtsoDir)) {
     const dtsoFiles = fs.readdirSync(dtsoDir)
       .filter((f) => f.endsWith('.js'))
@@ -834,26 +1067,31 @@ export function generateCatalog(outPath = DEFAULT_CATALOG_OUT) {
   return { markdown, count: entries.length, lineCount: markdown.split('\n').length, loaded, loadErrors };
 }
 
-/** Simple CLI flag parser (zero deps) */
+/** Simple CLI flag parser (zero deps, supports both --flag value and --flag=value) */
 function parseArgs(argv) {
   const args = { _: [] };
+  const boolFlags = new Set([
+    'no-logo',
+    'no-katex',
+    'auto-katex',
+    'force-katex',
+    'allow-missing',
+    'allow-external-paths',
+    'generate-catalog',
+    'help'
+  ]);
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i];
     if (token.startsWith('--')) {
+      const eqIdx = token.indexOf('=');
+      if (eqIdx !== -1) {
+        const key = token.slice(2, eqIdx);
+        args[key] = token.slice(eqIdx + 1);
+        continue;
+      }
       const key = token.slice(2);
       const next = argv[i + 1];
-      if (
-        [
-          'no-logo',
-          'no-katex',
-          'auto-katex',
-          'force-katex',
-          'allow-missing',
-          'allow-external-paths',
-          'generate-catalog',
-          'help'
-        ].includes(key)
-      ) {
+      if (boolFlags.has(key)) {
         args[key] = true;
       } else if (next !== undefined && !next.startsWith('--')) {
         args[key] = next;
@@ -870,9 +1108,9 @@ function parseArgs(argv) {
 
 function printUsage() {
   console.log(`Usage:
-  node scripts/build.mjs --content <file.txt|md> --out <out.html> [--no-logo] [--no-katex|--auto-katex|--force-katex] [--assets-dir <dir>] [--allow-missing] [--allow-external-paths]
-  node scripts/build.mjs --src <slide.html> --out <out.html> [--no-katex|--auto-katex] [--assets-dir <dir>] [--allow-missing] [--allow-external-paths]
-  node scripts/build.mjs --template-out <TEMPLATE-offline.html> [--no-logo] [--allow-missing] [--allow-external-paths]
+  node scripts/build.mjs --content <file.txt|md> --out <out.html> [--profile auto|general|hvhq] [--pack auto|all|none|dtso] [--logo none|hvhq|<path>] [--logo-alt <text>] [--lang <bcp47>] [--no-logo] [--no-katex|--auto-katex|--force-katex] [--assets-dir <dir>] [--allow-missing] [--allow-external-paths]
+  node scripts/build.mjs --src <slide.html> --out <out.html> [--pack auto|all|none|dtso] [--no-katex|--auto-katex] [--assets-dir <dir>] [--allow-missing] [--allow-external-paths]
+  node scripts/build.mjs --template-out <TEMPLATE-offline.html> [--lang <bcp47>] [--no-logo] [--allow-missing] [--allow-external-paths]
   node scripts/build.mjs --generate-catalog [--out <references/widget-catalog.md>]`);
 }
 
@@ -902,6 +1140,7 @@ async function runCli() {
         templatePath: args.template ? path.resolve(args.template) : DEFAULT_TEMPLATE,
         outPath,
         noLogo: Boolean(args['no-logo']),
+        lang: args.lang || 'vi',
         allowMissing: Boolean(args['allow-missing']),
         allowExternalPaths: Boolean(args['allow-external-paths'])
       });
@@ -920,6 +1159,11 @@ async function runCli() {
         templatePath: args.template ? path.resolve(args.template) : DEFAULT_TEMPLATE,
         outPath,
         noLogo: Boolean(args['no-logo']),
+        logo: args.logo,
+        logoAlt: args['logo-alt'],
+        profile: args.profile || 'auto',
+        pack: args.pack || 'auto',
+        lang: args.lang,
         noKatex: Boolean(args['no-katex']),
         forceKatex: Boolean(args['force-katex']),
         autoKatex: args['force-katex'] ? false : true,
@@ -929,7 +1173,7 @@ async function runCli() {
       });
       const sizeKB = (Buffer.byteLength(res.html, 'utf8') / 1024).toFixed(1);
       console.log(
-        `Built deck: ${outPath} (${sizeKB} KB | KaTeX:${res.keepKatex ? 'on' : 'off'} | CSS:${res.stats.cssInlined} JS:${res.stats.jsInlined} IMG:${res.stats.imgInlined})`
+        `Built deck: ${outPath} (${sizeKB} KB | Profile:${res.profile} | Lang:${res.lang} | DTSo:${res.includeDtso ? 'on' : 'off'} | KaTeX:${res.keepKatex ? 'on' : 'off'} | CSS:${res.stats.cssInlined} JS:${res.stats.jsInlined} IMG:${res.stats.imgInlined})`
       );
       return;
     }
@@ -940,6 +1184,7 @@ async function runCli() {
       const res = buildFromSrc({
         srcPath: path.resolve(args.src),
         outPath,
+        pack: args.pack || 'all',
         noKatex: Boolean(args['no-katex']),
         autoKatex: Boolean(args['auto-katex']),
         assetsDir: args['assets-dir'] || null,
@@ -948,7 +1193,7 @@ async function runCli() {
       });
       const sizeKB = (Buffer.byteLength(res.html, 'utf8') / 1024).toFixed(1);
       console.log(
-        `Built deck from src: ${outPath} (${sizeKB} KB | KaTeX:${res.keepKatex ? 'on' : 'off'} | CSS:${res.stats.cssInlined} JS:${res.stats.jsInlined} IMG:${res.stats.imgInlined})`
+        `Built deck from src: ${outPath} (${sizeKB} KB | DTSo:${res.includeDtso ? 'on' : 'off'} | KaTeX:${res.keepKatex ? 'on' : 'off'} | CSS:${res.stats.cssInlined} JS:${res.stats.jsInlined} IMG:${res.stats.imgInlined})`
       );
       return;
     }

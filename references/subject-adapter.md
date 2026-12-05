@@ -1,48 +1,80 @@
-# Mở rộng theo Môn học (Subject Adapter Seam)
+# Mở rộng theo Môn học (Subject Pack & Adapter Architecture)
 
-Kiến trúc v5 tách biệt phần lõi trình chiếu (`runtime/js/core/`) khỏi các widget chuyên ngành (`runtime/js/widgets/<subject>/`). Nhờ ranh giới này, giảng viên hoặc kỹ sư có thể bổ sung môn học mới (Vật lý, Giải tích, Tin học, Điều khiển tự động) mà không cần sửa `runtime/js/core/` hay `scripts/build.mjs`.
+Kiến trúc `v5.3.0` tách runtime thành **3 lớp độc lập** khai báo tập trung tại `runtime/packs.json` và điều phối bởi `scripts/packs.mjs`:
 
-## 1. Cấu trúc thư mục theo môn
+1. **Core (`core`):** Reveal.js 5.2, Chalkboard, CustomControls, Menu, Notes, `runtime/css/theme.css`, `runtime/css/components-core.css`, `runtime/js/core/` (`registry`, `i18n`, `reveal-init`, `menu-patch`, `quiz-engine`, `random-picker`, `toolbar`).
+2. **Optional Math (`katex`):** KaTeX offline, tự động giữ lại khi phát hiện delimiter toán học (`\(`, `\[`, `$$`) hoặc chỉ định `--pack katex`.
+3. **Subject Packs (`dtso`, `physics`, `economics`, ...):** thư mục widget `runtime/js/widgets/<pack>/`, CSS riêng `runtime/css/components-<pack>.css` và trình kiểm chứng tùy chọn `scripts/verifiers/<pack>.mjs`. Khi build với `--pack auto`, các pack không xuất hiện trong `@@SLIDES@@` bị cắt gọn hoàn toàn (tree-shaking qua sentinel blocks).
+
+## 1. Sơ đồ tệp cho một Subject Pack
 
 ```text
-runtime/js/
-├── core/                  # Giữ nguyên: registry, reveal-init, menu-patch, quiz-engine, random-picker, toolbar
-└── widgets/
-    ├── dtso/              # 17 widget môn Điện tử số (mặc định)
-    ├── physics/           # Ví dụ mở rộng: định luật Ohm, dao động điều hòa, mạch RLC
-    ├── calculus/          # Ví dụ mở rộng: đồ thị đạo hàm, tích phân Riemann SVG
-    └── cs/                # Ví dụ mở rộng: mô phỏng sắp xếp, cây nhị phân
+runtime/
+├── packs.json                     # Manifest khai báo pack: css, js, widgets, auto-detect, verifier
+├── css/
+│   ├── theme.css                  # Biến màu Sáng/Tối, .deck-logo / body.has-deck-logo, .diagram-img
+│   ├── components-core.css        # CSS riêng cho toolbar, quiz, random-picker (luôn nạp)
+│   ├── components-dtso.css        # CSS riêng của pack Điện tử số (chỉ nạp khi dùng pack dtso)
+│   └── components-<pack>.css      # CSS riêng cho pack mới (dùng biến CSS, không hardcode hex)
+└── js/
+    ├── core/                      # Giữ nguyên cho mọi môn (gồm EduWidgets.i18n vi/en)
+    └── widgets/
+        ├── dtso/                  # Pack mặc định: 17 widget Điện tử số
+        └── <pack>/                # Ví dụ: physics/, economics/, law/, cs/
+
+scripts/
+├── packs.mjs                      # Đọc runtime/packs.json, dò pack tự động (--pack auto) & lọc sentinel
+├── check_logic.mjs                # Điều phối kiểm chứng logic, tự động nạp verifier theo pack
+└── verifiers/
+    ├── dtso.mjs                   # Verifier Điện tử số (cổng, K-map, hệ đếm, 5 FF, data-verify-expr)
+    └── <pack>.mjs                 # Verifier chuyên ngành tùy chọn cho pack mới
 ```
 
-## 2. Hợp đồng đăng ký `EduWidgets.register(name, spec)`
+## 2. Khai báo pack trong `runtime/packs.json`
 
-Mọi widget môn học mới đăng ký trực tiếp vào `window.EduWidgets` (định nghĩa tại `runtime/js/core/registry.js`):
+Mỗi pack mới đăng ký một mục trong `runtime/packs.json` để `scripts/packs.mjs`, `scripts/build.mjs`, `scripts/build_web.py` và `scripts/check_logic.mjs` tự nhận diện:
 
-- `name`: chuỗi kebab-case duy nhất (đặt tiền tố ngắn theo môn nếu có khả năng trùng tên, ví dụ `phy-ohm-slider`).
-- `spec.mount(el, config)`: hàm dựng DOM/SVG nội tuyến bên trong `el` từ đối tượng `config` đã giải mã từ `data-config`. Dùng biến CSS (`var(--bg-card)`, `var(--accent)`, `var(--text-primary)`) để tự thích ứng Sáng/Tối và không gửi yêu cầu mạng ngoài.
-- `spec.meta`: đối tượng `{ group, title, description, configExample }` để lệnh `node scripts/build.mjs --generate-catalog` tự tổng hợp vào `references/widget-catalog.md`.
-- **Cô lập lỗi:** `EduWidgets.mountElement` tự bọc `try/catch` quanh `mount()`; nếu JSON sai hoặc lỗi runtime, chỉ vùng widget đó hiện hộp `.widget-error`, phần còn lại của bài giảng tiếp tục chạy bình thường.
+```json
+{
+  "physics": {
+    "title": "Physics Simulations",
+    "css": ["runtime/css/components-<pack>.css"],
+    "files": ["runtime/js/widgets/<pack>/ohm-slider.js"],
+    "widgets": ["phy-ohm-slider"],
+    "exerciseWidgets": [],
+    "verifier": "scripts/verifiers/<pack>.mjs"
+  }
+}
+```
 
-## 3. Ví dụ widget môn mới (`physics/ohm-slider.js`)
+## 3. Hợp đồng đăng ký `EduWidgets.register(name, spec)`
+
+Mọi widget mới đăng ký vào `window.EduWidgets` (`runtime/js/core/registry.js`):
+
+- `name`: chuỗi kebab-case duy nhất (nên có tiền tố ngắn theo môn như `phy-ohm-slider`).
+- `spec.mount(el, config)`: dựng DOM/SVG nội tuyến từ `config`. Dùng biến CSS (`var(--bg-card)`, `var(--accent)`, `var(--text-primary)`) để thích ứng Sáng/Tối, dùng `EduWidgets.i18n` (hoặc kiểm tra `document.documentElement.lang`) để hỗ trợ song ngữ `vi`/`en`, và **không** gửi yêu cầu mạng ngoài.
+- `spec.meta`: `{ group, title, description, schema, configExample }` để `node scripts/build.mjs --generate-catalog` tự tổng hợp vào `references/widget-catalog.md`.
+- **Cô lập lỗi:** `EduWidgets.mountElement` tự bọc `try/catch`; lỗi cấu hình chỉ hiện `.widget-error` tại chỗ, không làm treo slide.
+
+### Ví dụ widget môn mới (`runtime/js/widgets/physics/ohm-slider.js`)
 
 ```javascript
-/**
- * Đặt tại: runtime/js/widgets/physics/ohm-slider.js
- * Chạy hoàn toàn offline, không phụ thuộc thư viện CDN.
- */
 (function (root) {
   'use strict';
 
   function mountOhm(el, cfg) {
+    var lang = (document.documentElement.lang || 'vi').toLowerCase().startsWith('en') ? 'en' : 'vi';
     var rVal = Number(cfg.r) > 0 ? Number(cfg.r) : 10;
     var iVal = Number(cfg.i) >= 0 ? Number(cfg.i) : 2;
+    var title = lang === 'en' ? "Ohm's Law: V = I · R" : 'Định luật Ôm: U = I · R';
+    var voltLbl = lang === 'en' ? 'Voltage:' : 'Hiệu điện thế:';
 
     el.innerHTML =
-      '<div class="seq-sim">' +
-        '<div class="seq-sim-header"><span class="seq-sim-title">Định luật Ôm: U = I · R</span></div>' +
+      '<div class="phy-card">' +
+        '<strong>' + title + '</strong><br>' +
         '<label>R (Ω): <input type="range" min="1" max="50" value="' + rVal + '" data-role="r"> <strong data-out="r"></strong></label><br>' +
         '<label>I (A): <input type="range" min="0" max="10" step="0.5" value="' + iVal + '" data-role="i"> <strong data-out="i"></strong></label>' +
-        '<p style="margin-top:0.5em;">Hiệu điện thế: <strong class="fg-accent" data-out="u"></strong> V</p>' +
+        '<p>' + voltLbl + ' <strong class="fg-accent" data-out="u"></strong> V</p>' +
       '</div>';
 
     var rIn = el.querySelector('[data-role="r"]');
@@ -64,8 +96,8 @@ Mọi widget môn học mới đăng ký trực tiếp vào `window.EduWidgets` 
       mount: mountOhm,
       meta: {
         group: 'physics',
-        title: 'Mô phỏng định luật Ôm',
-        description: 'Kéo thanh trượt điện trở R và dòng điện I để quan sát hiệu điện thế U = I·R.',
+        title: "Ohm's Law Slider / Mô phỏng định luật Ôm",
+        description: 'Interactive V = I·R slider / Kéo thanh trượt R và I để quan sát U = I·R.',
         configExample: { r: 10, i: 2 }
       }
     });
@@ -73,19 +105,10 @@ Mọi widget môn học mới đăng ký trực tiếp vào `window.EduWidgets` 
 })(typeof window !== 'undefined' ? window : globalThis);
 ```
 
-Cách sử dụng trong khối `@@SLIDES@@` giữ nguyên hợp đồng chuẩn:
+## 4. Quy trình 5 bước tích hợp pack môn mới
 
-```html
-<section>
-  <h2>Khảo sát định luật Ôm</h2>
-  <div data-widget="phy-ohm-slider" data-config='{"r": 10, "i": 2}'></div>
-  <aside class="notes">Cho học viên dự đoán U khi tăng gấp đôi R rồi kéo thanh trượt đối chiếu.</aside>
-</section>
-```
-
-## 4. Quy trình 4 bước tích hợp môn học mới
-
-1. **Tạo widget:** thêm tệp JS vào `runtime/js/widgets/<subject>/` và (nếu cần) quy tắc CSS dùng biến chủ đề vào `runtime/css/components.css`.
-2. **Tái sinh danh mục & gói phân phối:** chạy `npm run catalog && npm run export` để tự động cập nhật `references/widget-catalog.md`, `TEMPLATE-offline.html`, `merge.html` và các gói Gemini/ChatGPT từ `spec.meta`.
-3. **Bổ sung & chạy kiểm thử:** viết bài test xác thực hàm tính và DOM trong `scripts/tests/` (có thể bổ sung trình kiểm tra chuyên môn mới cho `scripts/check_logic.mjs`) rồi chạy `npm test`.
-4. **Kiểm chứng đầu cuối:** build một bài giảng mẫu của môn mới và chạy đủ 3 cổng `scripts/validate.mjs --strict`, `scripts/check_logic.mjs` và `scripts/qa.py` trong môi trường chặn mạng ngoài.
+1. **Tạo widget & CSS riêng:** viết JS vào `runtime/js/widgets/<pack>/` và CSS (chỉ dùng biến chủ đề, tách khỏi `runtime/css/components-core.css`) vào `runtime/css/components-<pack>.css`.
+2. **Đăng ký vào `runtime/packs.json`:** thêm khai báo pack (CSS, JS, danh sách widget, đường dẫn verifier nếu có) và gắn khối sentinel tương ứng trong `templates/deck.html` để `scripts/packs.mjs` tự động cắt gọn khi `--pack auto`.
+3. **Bổ sung verifier chuyên môn (tùy chọn):** tạo mô-đun `scripts/verifiers/<pack>.mjs` xuất hàm kiểm chứng cho các widget hoặc `quiz.verify` của môn đó để `scripts/check_logic.mjs` tự nạp khi deck chứa widget thuộc pack.
+4. **Tái sinh danh mục & gói web:** chạy `npm run catalog && npm run export` để cập nhật `references/widget-catalog.md`, `TEMPLATE-offline.html`, `merge.html` và gói Gemini/ChatGPT.
+5. **Kiểm thử & QA đầu cuối:** thêm unit test vào `scripts/tests/`, chạy `npm test`, build bài mẫu với `--profile general --pack auto` và kiểm chứng đủ 3 cổng (`validate.mjs --strict`, `check_logic.mjs`, `qa.py` 28px & 56px).

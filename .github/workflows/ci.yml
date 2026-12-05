@@ -44,7 +44,7 @@ jobs:
       - name: Run Node & Python test suite
         run: npm test
 
-      - name: Validate & logic-check eval decks
+      - name: Validate & logic-check eval decks (DTSo + Multi-Subject)
         run: |
           for deck in \
             evals/decks/bai-2-1-v5.html \
@@ -52,6 +52,16 @@ jobs:
             evals/decks/bai-2-5-v5.html; do
             node scripts/validate.mjs "$deck" --strict
             node scripts/check_logic.mjs "$deck"
+          done
+          for demo in demo-physics-en demo-history-vi; do
+            node scripts/build.mjs --content "evals/cases/${demo}.content.md" --out "/tmp/${demo}-cli.html"
+            node scripts/validate.mjs "/tmp/${demo}-cli.html" --strict --profile general
+            node scripts/check_logic.mjs "/tmp/${demo}-cli.html"
+            python exports/gemini-skill/interactive-slides/scripts/build_web.py \
+              --content "evals/cases/${demo}.content.md" \
+              --out "/tmp/${demo}-web.html" --strict
+            node scripts/validate.mjs "/tmp/${demo}-web.html" --strict --profile general
+            node scripts/check_logic.mjs "/tmp/${demo}-web.html"
           done
 
       - name: Verify exported bundles & manifests

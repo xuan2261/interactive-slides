@@ -5,12 +5,21 @@
 (function (root) {
   'use strict';
 
-  var STORAGE_KEY = 'cdso-theme';
+  var STORAGE_KEY = 'edu-slides-theme';
+  var LEGACY_STORAGE_KEY = 'cdso-theme';
   var FONT_MIN = 20;
   var FONT_MAX = 56;
   var initialized = false;
   var revealHooked = false;
   var resizeHooked = false;
+
+  function t(key, fallback) {
+    if (root.EduWidgets && typeof root.EduWidgets.t === 'function') {
+      var res = root.EduWidgets.t(key);
+      if (res !== key) return res;
+    }
+    return fallback;
+  }
 
   function checkSlideOverflow() {
     var current = document.querySelector('.reveal .slides > section.present') ||
@@ -59,7 +68,7 @@
 
     var themeBtn = document.createElement('button');
     themeBtn.type = 'button';
-    themeBtn.title = 'Chuyển sáng/tối';
+    themeBtn.title = t('toolbar.theme', 'Chuyển sáng/tối');
     themeBtn.setAttribute('aria-label', themeBtn.title);
     themeBtn.textContent = '☀';
     themeBtn.addEventListener('click', function () { toggleTheme(themeBtn); });
@@ -67,7 +76,7 @@
 
     var fsBtn = document.createElement('button');
     fsBtn.type = 'button';
-    fsBtn.title = 'Toàn màn hình';
+    fsBtn.title = t('toolbar.fullscreen', 'Toàn màn hình');
     fsBtn.setAttribute('aria-label', fsBtn.title);
     fsBtn.textContent = '⛶';
     fsBtn.addEventListener('click', function () {
@@ -81,7 +90,7 @@
 
     var fontUpBtn = document.createElement('button');
     fontUpBtn.type = 'button';
-    fontUpBtn.title = 'Tăng cỡ chữ (tối đa 56px)';
+    fontUpBtn.title = t('toolbar.fontUp', 'Tăng cỡ chữ (tối đa 56px)');
     fontUpBtn.setAttribute('aria-label', fontUpBtn.title);
     fontUpBtn.textContent = 'A+';
     fontUpBtn.style.fontSize = '13px';
@@ -90,7 +99,7 @@
 
     var fontDownBtn = document.createElement('button');
     fontDownBtn.type = 'button';
-    fontDownBtn.title = 'Giảm cỡ chữ (tối thiểu 20px)';
+    fontDownBtn.title = t('toolbar.fontDown', 'Giảm cỡ chữ (tối thiểu 20px)');
     fontDownBtn.setAttribute('aria-label', fontDownBtn.title);
     fontDownBtn.textContent = 'A−';
     fontDownBtn.style.fontSize = '13px';
@@ -100,7 +109,9 @@
     document.body.appendChild(toolbar);
 
     var saved = null;
-    try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+    try {
+      saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+    } catch (e) {}
     if (saved === 'light') {
       document.documentElement.setAttribute('data-theme', 'light');
       themeBtn.textContent = '☾';

@@ -1,23 +1,30 @@
-# Authoring Contract & Slide Patterns (v5.2.1)
+# Authoring Contract & Slide Patterns (v5.3.0)
 
-> Tự động đóng gói từ nguồn chuẩn Interactive Slides v5.2.1. Không chỉnh sửa tay.
+> Tự động đóng gói từ nguồn chuẩn Interactive Slides v5.3.0. Không chỉnh sửa tay.
 ---
 
 # Hợp đồng soạn thảo nội dung (Authoring Contract)
 
 Tài liệu này quy định cấu trúc tệp nội dung đầu vào cho trình ghép slide (`merge.html` / `TEMPLATE-offline.html`), cú pháp widget hợp nhất, hợp đồng tự kiểm chứng toán học, công thức toán, hình ảnh, CSS token và yêu cầu trợ năng.
 
-## 1. Cấu trúc marker 3 phần chuẩn
+## 1. Cấu trúc marker chuẩn (3–4 phần)
 
-Bộ build đọc một tệp nội dung gồm tối đa 3 marker và ghép vào khung `TEMPLATE-offline.html`:
+Bộ build đọc một tệp nội dung gồm tối đa 4 marker và ghép vào khung `TEMPLATE-offline.html`:
 
+- `@@META@@` (tùy chọn): đối tượng JSON cấu hình ngôn ngữ, hồ sơ sư phạm, gói widget và logo đơn vị:
+  - `lang`: `"vi"` (mặc định) hoặc `"en"` — gắn vào `<html lang="...">` để `EduWidgets.i18n` tự động Việt hóa/Anh hóa giao diện thanh công cụ, nhãn `quiz`, đáp án mặc định `tf` (`Đúng`/`Sai` vs `True`/`False`) và `random-picker`.
+  - `profile`: `"general"` (đa môn phổ quát) hoặc `"hvhq"` (chuẩn 8 chặng Học viện Hải quân).
+  - `packs`: `["auto"]` (mặc định tự động cắt gọn KaTeX và pack chuyên ngành theo nội dung) hoặc danh sách tường minh như `["core"]`, `["core", "katex"]`, `["core", "katex", "dtso"]`.
+  - `logo`: `"none"` (không hiện logo góc trái, tiêu đề `<h2>` trải rộng toàn khung), `"hvhq"` (logo HVHQ mặc định), hoặc đường dẫn tệp ảnh logo cục bộ.
 - `@@TITLE@@` (bắt buộc): tiêu đề bài giảng đưa vào thẻ `<title>`.
-- `@@THEME_OVERRIDE@@` (tùy chọn): đoạn CSS chỉ ghi đè biến màu thực sự tồn tại trong giao diện chuẩn HVHQ (ví dụ `--accent`, `--bg-primary`), giữ nguyên độ tương phản WCAG giữa nền và chữ.
+- `@@THEME_OVERRIDE@@` (tùy chọn): đoạn CSS chỉ ghi đè biến màu thực sự tồn tại trong bộ CSS giao diện chuẩn của template (ví dụ `--accent`, `--bg-primary`), giữ nguyên độ tương phản WCAG giữa nền và chữ.
 - `@@SLIDES@@` (bắt buộc): danh sách các thẻ `<section>...</section>` của bài giảng.
 
-Không khai báo `@@QUIZ_ENGINE@@` và không chèn `<script>`, `<iframe>`, thuộc tính sự kiện `on*=` hoặc URL `http://`/`https://` (kể cả trong CSS `url(...)`) vì `TEMPLATE-offline.html` đã nhúng sẵn toàn bộ runtime offline (Reveal.js 5.2, Chalkboard, CustomControls, Menu, Notes, KaTeX, biểu tượng SVG nội tuyến, Toolbar, QuizEngine, RandomPicker và 17 widget Điện tử số); các thẻ/URL cấm sẽ bị chặn bởi kiểm định chất lượng slide, `build_web.py` và `merge.html`.
+Không khai báo `@@QUIZ_ENGINE@@` và không chèn `<script>`, `<iframe>`, thuộc tính sự kiện `on*=` hoặc URL `http://`/`https://` (kể cả trong CSS `url(...)`) vì `TEMPLATE-offline.html` đã nhúng sẵn runtime offline (Reveal.js 5.2, Chalkboard, CustomControls, Menu, Notes, biểu tượng SVG nội tuyến, Toolbar, `EduWidgets.i18n`, QuizEngine, RandomPicker cùng các gói KaTeX và widget chuyên ngành được tự động cắt gọn khi không sử dụng); các thẻ/URL cấm sẽ bị chặn bởi kiểm định chất lượng slide, `build_web.py` và `merge.html`.
 
 ```html
+@@META@@
+{"lang": "vi", "profile": "general", "packs": ["auto"], "logo": "none"}
 @@TITLE@@
 Bài 2.1 — Đại số Logic & Các phần tử cơ bản
 @@THEME_OVERRIDE@@
@@ -58,10 +65,11 @@ Xem đầy đủ schema JSON và ví dụ cấu hình của 19 widget tại `03-
 |---|---|---|---|
 | `type` | `"mcq" \| "tf" \| "fill"` | Tất cả | Loại câu hỏi — mặc định `"mcq"` nếu bỏ qua, nhưng khuyến nghị ghi tường minh `"type": "mcq"\|"tf"\|"fill"` |
 | `question` | `string` | Tất cả | Nội dung câu hỏi (hỗ trợ `.over` và KaTeX) |
-| `options` | `string[]` | `mcq`, `tf` | Danh sách lựa chọn (`tf` mặc định `["Đúng", "Sai"]`) |
-| `correct` | `number \| boolean \| string` | Tất cả | Chỉ số `0`-based cho `mcq`/`tf` (hoặc `true`/`false`), chuỗi đáp án chuẩn cho `fill` |
+| `options` | `string[]` | `mcq`, `tf` | Danh sách lựa chọn (`tf` tự mặc định `["Đúng", "Sai"]` khi `lang="vi"` hoặc `["True", "False"]` khi `lang="en"`) |
+| `correct` | `number \| boolean \| string` | Tất cả | Chỉ số `0`-based cho `mcq`/`tf` (hoặc `true`/`false`), chuỗi/số đáp án chuẩn cho `fill` |
 | `answers` | `string[]` | `fill` | Danh sách các biến thể đáp án đúng (không phân biệt hoa/thường và khoảng trắng thừa) |
-| `placeholder` | `string` | `fill` | Gợi ý trong ô nhập (mặc định `"Nhập đáp án..."`) |
+| `tolerance` | `number` (tùy chọn) | `fill` | Sai số số học cho phép (`\|x - correct\| <= tolerance`), ví dụ `0.05` cho bài toán Vật lý, Kinh tế, Kỹ thuật |
+| `placeholder` | `string` | `fill` | Gợi ý trong ô nhập (tự mặc định theo `<html lang>`: `"Nhập đáp án..."` / `"Enter answer..."`) |
 | `explanation` | `string` | Tất cả | Giải thích ngắn hiển thị sau khi trả lời |
 | `verify` | `object` (tùy chọn) | Tất cả | Metadata tùy chọn hỗ trợ kiểm chứng toán học đáp án (`kind`: `gate`, `radix`, `expr`, `kmap`, `ff`) |
 
@@ -84,14 +92,15 @@ Xem đầy đủ schema JSON và ví dụ cấu hình của 19 widget tại `03-
   "explanation": "Ở chốt RS-NAND, trạng thái giữ nguyên là (1,1) và trạng thái cấm là (0,0)."
 }'></div>
 
-<!-- Điền đáp án (fill) kèm verify:radix -->
+<!-- Điền đáp án số kèm sai số tolerance (Vật lý / Kinh tế / Kỹ thuật) -->
 <div data-widget="quiz" data-config='{
   "type": "fill",
-  "question": "Chuyển số nhị phân 10110 sang mã Gray:",
-  "answers": ["11101", "11101(Gray)"],
-  "placeholder": "Nhập chuỗi 5 bit...",
-  "explanation": "Giữ MSB = 1, sau đó XOR từng cặp bit kề: 1, 1⊕0=1, 0⊕1=1, 1⊕1=0, 1⊕0=1.",
-  "verify": {"kind": "radix", "from": "bin", "to": "gray", "value": "10110"}
+  "question": "Calculate the period \\(T = 2\\pi\\sqrt{m/k}\\) for \\(m = 1\\text{ kg}, k = 16\\text{ N/m}\\) (in s):",
+  "correct": "1.57",
+  "answers": ["1.57", "1.571", "1.57 s"],
+  "tolerance": 0.05,
+  "placeholder": "e.g. 1.57",
+  "explanation": "Angular frequency \\(\\omega = 4\\text{ rad/s}\\), so \\(T = 2\\pi / 4 \\approx 1.57\\text{ s}\\)."
 }'></div>
 ```
 
@@ -115,21 +124,30 @@ Xem đầy đủ schema JSON và ví dụ cấu hình của 19 widget tại `03-
 </table>
 ```
 
-### Widget `random-picker`
+### Widget `random-picker` & Giao diện song ngữ (`vi` / `en`)
+
+Hỗ trợ hai chế độ chọn ngẫu nhiên **không lặp lại** cho tới khi bấm **Đặt lại / Reset**:
 
 ```html
+<!-- Chế độ 1: Quay số theo sĩ số (mặc định max = 23, chỉnh trực tiếp trên slide) -->
 <div data-widget="random-picker" data-config='{"max": 23}'></div>
+
+<!-- Chế độ 2: Chọn ngẫu nhiên theo danh sách nhóm / chủ đề / học viên (items[] + label) -->
+<div data-widget="random-picker" data-config='{
+  "items": ["Nhóm 1", "Nhóm 2", "Nhóm 3", "Nhóm 4"],
+  "label": "Chọn nhóm trình bày thảo luận"
+}'></div>
 ```
 
-Sĩ số mặc định là `23` (giảng viên sửa trực tiếp trên ô nhập). Danh sách số đã chọn được lưu trong tập không giới hạn nên không lặp lại cho tới khi bấm **Đặt lại**.
+Toàn bộ nhãn giao diện (nút quay số/đặt lại, nút kiểm tra/làm lại quiz, huy hiệu đúng/sai, thanh công cụ `A+`/`A−`/Sáng-Tối) tự động đồng bộ Tiếng Việt (`lang="vi"`) hoặc Tiếng Anh (`lang="en"`) qua `EduWidgets.i18n` dựa trên `<html lang>` (khai báo ở `@@META@@`).
 
 ## 4. Công thức toán (KaTeX offline) & dấu đảo Boolean
 
-- KaTeX đã nhúng offline trong `TEMPLATE-offline.html`, tự render delimiter nội tuyến `\( ... \)` và khối `$$ ... $$`.
+- KaTeX đã nhúng offline trong `TEMPLATE-offline.html`, tự render delimiter nội tuyến `\( ... \)` và khối `$$ ... $$` (và được tự động cắt bỏ hoàn toàn với các bài giảng không dùng công thức toán để giữ tệp nhỏ gọn).
 - Bên trong chuỗi JSON `data-config`, nhân đôi dấu gạch chéo ngược (`\\(`, `\\bar{A}`) để JSON hợp lệ sau khi parse.
 - Với biểu thức Boolean ngắn trong HTML thuần, dùng `<span class="over">A</span>` (lớp `.over` có `line-height: 1.35` giúp gạch phủ định không đè lên dòng trên).
 
-## 5. Nhúng hình ảnh, `.diagram-img`, `replaced-image` & Logo học viện
+## 5. Nhúng hình ảnh, `.diagram-img`, `replaced-image` & Logo đơn vị (`.deck-logo`)
 
 - Khi bài gốc `.pptx` có hình ảnh, giữ nguyên tên tệp ảnh (ví dụ `image1.png` hoặc `slide-01-img-01.png`) trong `<img class="diagram-img" src="image1.png" alt="...">` để `build_web.py` (Python sandbox) hoặc `merge.html` tự nhúng base64 khi xuất.
 - Không tự gõ tay chuỗi base64 trong tệp nội dung vì dễ cắt cụt hoặc sai mã hóa; không dùng URL `http://`/`https://` vì máy chiếu không có Internet.
@@ -145,7 +163,7 @@ Sĩ số mặc định là `23` (giảng viên sửa trực tiếp trên ô nh�
 <!-- replaced-image: slide-08-img-01.png (thay bảng chân lý tĩnh bằng widget truth-table + gate-simulator NAND) -->
 ```
 
-- Logo HVHQ (`.hvhq-logo`, cố định góc trên trái, cao 52px) đã có sẵn trong `TEMPLATE-offline.html`; không lặp lại logo trong từng `<section>`.
+- **Logo đơn vị (`.deck-logo`, tương thích ngược `.hvhq-logo`):** cố định góc trên trái (cao `52px`), chỉ hiển thị và dành vùng đệm tiêu đề `<h2>` khi kích hoạt `body.has-deck-logo` (qua `"logo": "hvhq"` hoặc đường dẫn ảnh trong `@@META@@`); khi `"logo": "none"`, tiêu đề `<h2>` tự mở rộng sát lề trái. Không lặp lại thẻ logo trong từng `<section>`.
 
 ## 6. Bảng CSS Token (không hardcode mã màu hex)
 

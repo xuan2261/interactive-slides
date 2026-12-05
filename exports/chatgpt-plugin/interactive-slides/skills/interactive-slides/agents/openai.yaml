@@ -1,6 +1,6 @@
 interface:
-  display_name: "Interactive Slides HVHQ"
-  short_description: "Tạo bài giảng tương tác HTML5 offline (Reveal.js + 19 widget Điện tử số)"
-  default_prompt: "Sử dụng $interactive-slides để chuyển tài liệu đính kèm thành bài giảng HTML5 offline hoàn chỉnh theo chuẩn Học viện Hải quân."
+  display_name: "Interactive Slides"
+  short_description: "Create 100% offline interactive HTML5 Reveal.js lectures for any subject from PPTX/PDF/MD"
+  default_prompt: "Sử dụng $interactive-slides để chuyển tài liệu đính kèm thành bài giảng tương tác HTML5 offline hoàn chỉnh cho môn học này."
 policy:
   allow_implicit_invocation: true

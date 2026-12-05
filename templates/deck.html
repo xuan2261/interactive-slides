@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="{{LANG}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -12,15 +12,20 @@
   <link rel="stylesheet" href="../runtime/vendor/customcontrols/style.css">
   <link rel="stylesheet" href="../runtime/vendor/menu/menu.css">
   <link rel="stylesheet" href="../runtime/vendor/fontawesome/fa-solid-inline.css">
+  <!-- ASSET:katex:START -->
   <link rel="stylesheet" data-katex-asset="true" href="../runtime/vendor/katex/katex-inline.css">
+  <!-- ASSET:katex:END -->
 
   <!-- Interactive Slides v5 Theme & Components -->
   <link rel="stylesheet" href="../runtime/css/theme.css">
-  <link rel="stylesheet" href="../runtime/css/components.css">
+  <link rel="stylesheet" href="../runtime/css/components-core.css">
+  <!-- PACK:dtso:START -->
+  <link rel="stylesheet" href="../runtime/css/components-dtso.css">
+  <!-- PACK:dtso:END -->
   <style id="theme-override">{{THEME_OVERRIDE}}</style>
 </head>
-<body>
-  {{LOGO_HTML}}
+<body class="{{BODY_CLASS}}">
+  <!-- PROFILE:logo:START -->{{LOGO_HTML}}<!-- PROFILE:logo:END -->
 
   <div class="reveal">
     <div class="slides">
@@ -36,9 +41,11 @@
   <script src="../runtime/vendor/menu/menu.js"></script>
   <script src="../runtime/js/core/menu-patch.js"></script>
 
+  <!-- ASSET:katex:START -->
   <!-- KaTeX Offline Math Renderer -->
   <script data-katex-asset="true" src="../runtime/vendor/katex/katex.min.js"></script>
   <script data-katex-asset="true" src="../runtime/vendor/katex/auto-render.min.js"></script>
+  <!-- ASSET:katex:END -->
 
   <!-- EduWidgets Core -->
   <script src="../runtime/js/core/registry.js"></script>
@@ -46,6 +53,7 @@
   <script src="../runtime/js/core/quiz-engine.js"></script>
   <script src="../runtime/js/core/random-picker.js"></script>
 
+  <!-- PACK:dtso:START -->
   <!-- Digital Electronics (DTSO) Interactive Widgets -->
   <script src="../runtime/js/widgets/dtso/logic-core.js"></script>
   <script src="../runtime/js/widgets/dtso/quine-mccluskey.js"></script>
@@ -63,6 +71,7 @@
   <script src="../runtime/js/widgets/dtso/gate-exercise.js"></script>
   <script src="../runtime/js/widgets/dtso/ff-simulator.js"></script>
   <script src="../runtime/js/widgets/dtso/counter-simulator.js"></script>
+  <!-- PACK:dtso:END -->
 
   <!-- Unified Reveal Initialization -->
   <script src="../runtime/js/core/reveal-init.js"></script>

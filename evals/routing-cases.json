@@ -1,7 +1,7 @@
 {
   "skill": "interactive-slides",
-  "version": "5.1.0",
-  "description": "10 routing evaluation cases (5 positive VI/EN classroom lecture conversion prompts, 5 near-miss negative boundary prompts).",
+  "version": "5.3.0",
+  "description": "15 routing evaluation cases (10 positive VI/EN multi-subject classroom lecture conversion prompts across Digital Electronics, Physics, Economics, History/Military, Civil Law, and Medicine; 5 near-miss negative boundary prompts).",
   "cases": [
     {
       "id": "pos-01-pptx-dtso-vi",
@@ -112,6 +112,61 @@
       "expected_skill": null,
       "boundary_tag": "marketing-pitch-deck",
       "rationale": "Near-miss interactive HTML deck request, but marketing/sales pitch decks are explicitly excluded from interactive-slides."
+    },
+    {
+      "id": "pos-06-physics-shm-en",
+      "polarity": "positive",
+      "language": "en",
+      "source_format": "markdown",
+      "prompt": "Convert my Markdown Physics 101 lecture notes on Simple Harmonic Motion (spring-mass oscillation) into a single-file offline HTML5 Reveal.js deck in English with KaTeX equations, a numeric fill-in quiz with tolerance, a group discussion picker, and speaker notes.",
+      "expected_trigger": true,
+      "expected_skill": "interactive-slides",
+      "boundary_tag": "english-markdown-physics-shm",
+      "rationale": "Multi-subject STEM (Physics) English lecture conversion requiring KaTeX, numeric tolerance fill quiz, group random-picker, and offline HTML5 output."
+    },
+    {
+      "id": "pos-07-microeconomics-supply-demand-vi",
+      "polarity": "positive",
+      "language": "vi",
+      "source_format": "pptx",
+      "prompt": "Chuyển bộ slide PowerPoint môn Kinh tế vi mô bài Cung – Cầu và Giá cân bằng thị trường thành bài giảng HTML5 tương tác chạy offline không cần Internet, có câu hỏi trắc nghiệm, bài tập tính độ co giãn cầu điền số chấp nhận sai số và chọn ngẫu nhiên nhóm thảo luận.",
+      "expected_trigger": true,
+      "expected_skill": "interactive-slides",
+      "boundary_tag": "pptx-microeconomics-offline",
+      "rationale": "Multi-subject Economics PowerPoint lecture conversion into an offline interactive HTML5 Reveal.js deck with quizzes, numeric tolerance, and group picker."
+    },
+    {
+      "id": "pos-08-history-military-campaign-vi",
+      "polarity": "positive",
+      "language": "vi",
+      "source_format": "pdf",
+      "prompt": "Từ tài liệu PDF bài giảng Lịch sử Quân sự về Chiến dịch Điện Biên Phủ năm 1954, hãy tạo 1 tệp slide HTML5 tương tác offline gọn nhẹ không cần KaTeX, có hiệu ứng trình chiếu 3 đợt tiến công, chọn tiểu đội thảo luận và câu hỏi trắc nghiệm Đúng/Sai.",
+      "expected_trigger": true,
+      "expected_skill": "interactive-slides",
+      "boundary_tag": "pdf-history-military-lightweight",
+      "rationale": "Non-STEM History/Military PDF lecture conversion into a compact offline HTML5 deck without KaTeX, featuring fragments, squad picker, and quizzes."
+    },
+    {
+      "id": "pos-09-civil-law-case-study-vi",
+      "polarity": "positive",
+      "language": "vi",
+      "source_format": "pptx",
+      "prompt": "Chuyển giáo án PowerPoint môn Luật Dân sự (chuyên đề Hợp đồng và bồi thường thiệt hại ngoài hợp đồng) sang bài giảng Reveal.js 1 file chạy offline trên giảng đường, có tình huống tranh luận nhóm, câu hỏi Đúng/Sai theo điều luật và ghi chú giảng viên.",
+      "expected_trigger": true,
+      "expected_skill": "interactive-slides",
+      "boundary_tag": "pptx-civil-law-case-study",
+      "rationale": "Multi-subject Law PowerPoint lecture conversion into an offline interactive HTML5 deck with case-study quizzes, group discussion, and speaker notes."
+    },
+    {
+      "id": "pos-10-medicine-cardiology-en",
+      "polarity": "positive",
+      "language": "en",
+      "source_format": "pdf",
+      "prompt": "Turn this medical school PDF handout on Cardiovascular Physiology and ECG interpretation into an offline interactive HTML5 classroom presentation with case-based MCQ quizzes, 56px lecture-hall font scaling, chalkboard annotation, and presenter notes.",
+      "expected_trigger": true,
+      "expected_skill": "interactive-slides",
+      "boundary_tag": "english-pdf-medicine-classroom",
+      "rationale": "Multi-subject Medicine PDF classroom conversion needing offline HTML5 presentation, interactive diagnostic quizzes, chalkboard, and 56px readability."
     }
   ]
 }

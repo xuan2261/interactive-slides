@@ -1,9 +1,9 @@
 {
   "name": "interactive-slides",
-  "version": "5.2.1",
+  "version": "5.3.0",
   "private": true,
   "type": "module",
-  "description": "Offline-first interactive Reveal.js v5 slide authoring, validation, logic verification, QA, and Gemini Skill / ChatGPT Plugin export toolkit.",
+  "description": "Multi-subject offline-first interactive HTML5 Reveal.js v5 slide authoring, validation, logic verification, QA, and Gemini Skill / ChatGPT Plugin export toolkit.",
   "repository": {
     "type": "git",
     "url": "https://github.com/xuan2261/interactive-slides.git"

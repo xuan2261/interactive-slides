@@ -1419,4 +1419,229 @@ test('Core widgets v5.1: random-picker 23 non-repeating spins + reset, quiz-engi
   }
 });
 
+/* =========================================================================
+ * 11. v5.3.0 Multi-Subject Core Tests: i18n, Quiz Tolerance & Picker Items
+ * ========================================================================= */
+
+test('EduWidgets.i18n v5.3: lang="en" renders English UI on quiz & random-picker while lang="vi" keeps exact Vietnamese strings', () => {
+  const prevDoc = globalThis.document;
+  const origSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn) => { fn(); return 0; };
+
+  function makeLangDoc(langCode) {
+    const dom = createMiniDOM();
+    dom.documentElement = {
+      lang: langCode,
+      getAttribute: (k) => (k === 'lang' ? dom.documentElement.lang : null)
+    };
+    return dom;
+  }
+
+  try {
+    // 1. English (lang="en")
+    globalThis.document = makeLangDoc('en');
+    assert.equal(EduWidgets.getLang(), 'en');
+
+    const enQuizEl = globalThis.document.createElement('div');
+    assert.equal(
+      EduWidgets.mountElement('quiz', enQuizEl, {
+        type: 'fill',
+        question: 'Capital of France?',
+        answers: ['Paris'],
+        explanation: 'Paris is the capital of France.'
+      }),
+      true
+    );
+    const enSubmit = enQuizEl.querySelector('.quiz-fill-submit');
+    const enInput = enQuizEl.querySelector('.quiz-fill-input');
+    assert.equal(enSubmit.textContent, 'Check');
+
+    // Wrong answer -> Retry button in English
+    enInput.value = 'Lyon';
+    enSubmit.listeners.click[0]();
+    const enWrongBadge = enQuizEl.querySelector('.quiz-badge-wrong');
+    const enRetryBtn = enQuizEl.querySelector('.quiz-retry-btn');
+    assert.ok(enWrongBadge && enWrongBadge.textContent.includes('✗ Incorrect!'));
+    assert.ok(enRetryBtn && enRetryBtn.textContent.includes('Retry'));
+
+    // Click Retry -> re-renders -> enter correct answer -> "✓ Correct!"
+    enRetryBtn.listeners.click[0]();
+    const enInput2 = enQuizEl.querySelector('.quiz-fill-input');
+    const enSubmit2 = enQuizEl.querySelector('.quiz-fill-submit');
+    enInput2.value = 'Paris';
+    enSubmit2.listeners.click[0]();
+    const enOkBadge = enQuizEl.querySelector('.quiz-badge-correct');
+    assert.equal(enOkBadge.textContent, '✓ Correct!');
+
+    // TF default options in English
+    const enTfEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('quiz', enTfEl, { type: 'tf', question: 'Earth orbits the Sun.', correct: true, explanation: 'True.' }), true);
+    const enTfOpts = enTfEl.querySelectorAll('.quiz-option');
+    assert.ok(enTfOpts[0].children[1].innerHTML.includes('True'));
+    assert.ok(enTfOpts[1].children[1].innerHTML.includes('False'));
+
+    // random-picker in English
+    const enPickerEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('random-picker', enPickerEl, { max: 12 }), true);
+    assert.ok(enPickerEl.querySelector('.rp-spin-btn').textContent.includes('PICK'));
+    assert.ok(enPickerEl.querySelector('.rp-reset-btn').textContent.includes('Reset'));
+
+    // 2. Vietnamese (lang="vi") keeps exact Vietnamese strings
+    globalThis.document = makeLangDoc('vi');
+    assert.equal(EduWidgets.getLang(), 'vi');
+
+    const viQuizEl = globalThis.document.createElement('div');
+    assert.equal(
+      EduWidgets.mountElement('quiz', viQuizEl, {
+        type: 'fill',
+        question: 'Thủ đô Việt Nam?',
+        answers: ['Hà Nội'],
+        explanation: 'Hà Nội là thủ đô.'
+      }),
+      true
+    );
+    const viSubmit = viQuizEl.querySelector('.quiz-fill-submit');
+    const viInput = viQuizEl.querySelector('.quiz-fill-input');
+    assert.equal(viSubmit.textContent, 'Kiểm tra');
+
+    viInput.value = 'Sai';
+    viSubmit.listeners.click[0]();
+    assert.ok(viQuizEl.querySelector('.quiz-badge-wrong').textContent.includes('✗ Chưa đúng!'));
+    const viRetry = viQuizEl.querySelector('.quiz-retry-btn');
+    assert.equal(viRetry.textContent, '↻ Làm lại');
+
+    viRetry.listeners.click[0]();
+    viQuizEl.querySelector('.quiz-fill-input').value = 'Hà Nội';
+    viQuizEl.querySelector('.quiz-fill-submit').listeners.click[0]();
+    assert.equal(viQuizEl.querySelector('.quiz-badge-correct').textContent, '✓ Chính xác!');
+
+    const viPickerEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('random-picker', viPickerEl, { max: 23 }), true);
+    assert.equal(viPickerEl.querySelector('.rp-spin-btn').textContent, '🎲 QUAY SỐ');
+    assert.equal(viPickerEl.querySelector('.rp-reset-btn').textContent, '↺ Đặt lại');
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.document = prevDoc;
+  }
+});
+
+test('quiz v5.3: numeric fill tolerance accepts values within |x - expected| <= tolerance and rejects outside or non-numeric', () => {
+  const prevDoc = globalThis.document;
+  const origSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn) => { fn(); return 0; };
+  const dom = createMiniDOM();
+  dom.documentElement = { lang: 'en', getAttribute: (k) => (k === 'lang' ? 'en' : null) };
+  globalThis.document = dom;
+
+  try {
+    function runFillAttempt(userVal) {
+      const el = globalThis.document.createElement('div');
+      assert.equal(
+        EduWidgets.mountElement('quiz', el, {
+          type: 'fill',
+          question: 'Standard gravity g (m/s^2):',
+          answers: ['9.81'],
+          tolerance: 0.05,
+          explanation: 'g = 9.81 m/s^2.'
+        }),
+        true
+      );
+      const input = el.querySelector('.quiz-fill-input');
+      const btn = el.querySelector('.quiz-fill-submit');
+      input.value = userVal;
+      btn.listeners.click[0]();
+      return {
+        correct: input.classList.contains('correct'),
+        wrong: input.classList.contains('wrong'),
+        hasRetry: Boolean(el.querySelector('.quiz-retry-btn'))
+      };
+    }
+
+    // Accepted: exact, within tolerance, exact boundary, and decimal-comma notation
+    assert.deepEqual(runFillAttempt('9.81'), { correct: true, wrong: false, hasRetry: false });
+    assert.deepEqual(runFillAttempt('9.84'), { correct: true, wrong: false, hasRetry: false });
+    assert.deepEqual(runFillAttempt('9.76'), { correct: true, wrong: false, hasRetry: false });
+    assert.deepEqual(runFillAttempt('9,80'), { correct: true, wrong: false, hasRetry: false });
+
+    // Rejected: outside tolerance and non-numeric
+    assert.deepEqual(runFillAttempt('9.90'), { correct: false, wrong: true, hasRetry: true });
+    assert.deepEqual(runFillAttempt('9.70'), { correct: false, wrong: true, hasRetry: true });
+    assert.deepEqual(runFillAttempt('not-a-number'), { correct: false, wrong: true, hasRetry: true });
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.document = prevDoc;
+  }
+});
+
+test('random-picker v5.3: custom items ["Team A", "Team B", "Team C"] non-repeating spin, exhaustion, and reset', () => {
+  const prevDoc = globalThis.document;
+  const origSetInterval = globalThis.setInterval;
+  const origClearInterval = globalThis.clearInterval;
+  const dom = createMiniDOM();
+  dom.documentElement = { lang: 'en', getAttribute: (k) => (k === 'lang' ? 'en' : null) };
+  globalThis.document = dom;
+
+  const timers = new Map();
+  let nextId = 1;
+  globalThis.setInterval = (fn) => {
+    const id = nextId++;
+    timers.set(id, fn);
+    return id;
+  };
+  globalThis.clearInterval = (id) => { timers.delete(id); };
+
+  try {
+    const teams = ['Team A', 'Team B', 'Team C'];
+    const rpEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('random-picker', rpEl, { items: teams }), true);
+
+    assert.equal(rpEl.querySelector('.rp-max-input'), null, 'Items mode should not render numeric max input');
+    const spinBtn = rpEl.querySelector('.rp-spin-btn');
+    const resetBtn = rpEl.querySelector('.rp-reset-btn');
+    const display = rpEl.querySelector('.rp-display');
+    assert.ok(display.classList.contains('rp-display-text'));
+    assert.ok(spinBtn.textContent.includes('PICK'));
+    assert.ok(resetBtn.textContent.includes('Reset'));
+
+    const seen = new Set();
+    for (let i = 0; i < teams.length; i++) {
+      spinBtn.listeners.click[0]();
+      let guard = 0;
+      while (timers.size > 0 && guard++ < 50) {
+        for (const [id, fn] of [...timers.entries()]) {
+          if (timers.has(id)) fn();
+        }
+      }
+      const picked = display.textContent;
+      assert.ok(teams.includes(picked), `Unexpected picked item: ${picked}`);
+      assert.equal(seen.has(picked), false, `Duplicate item picked before reset: ${picked}`);
+      seen.add(picked);
+    }
+    assert.equal(seen.size, 3, 'Must pick all 3 unique teams without repeating');
+
+    // 4th spin -> exhausted state
+    spinBtn.listeners.click[0]();
+    assert.equal(display.textContent, '✓ Done!');
+
+    // Reset clears picked items and allows spinning again
+    resetBtn.listeners.click[0]();
+    assert.equal(display.textContent, '?');
+    assert.equal(rpEl.querySelector('.rp-history').textContent, '');
+
+    spinBtn.listeners.click[0]();
+    let guard = 0;
+    while (timers.size > 0 && guard++ < 50) {
+      for (const [id, fn] of [...timers.entries()]) {
+        if (timers.has(id)) fn();
+      }
+    }
+    assert.ok(teams.includes(display.textContent), 'Spin after reset must pick a valid team');
+  } finally {
+    globalThis.setInterval = origSetInterval;
+    globalThis.clearInterval = origClearInterval;
+    globalThis.document = prevDoc;
+  }
+});
+
+
 

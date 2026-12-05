@@ -133,9 +133,11 @@
   border-left: 4px solid var(--accent);
 }
 
-/* Logo safe zone: reserve space for fixed top-left .hvhq-logo (52px tall at top:10px; left:14px) */
-.reveal .slides section:not(.slide-center):not(:first-child) > h2,
-.reveal .slides > section.stack:not(:first-child) > section:not(.slide-center) > h2 {
+/* Logo safe zone: reserve space for fixed top-left .deck-logo / .hvhq-logo (52px tall at top:10px; left:14px) */
+body.has-deck-logo .reveal .slides section:not(.slide-center):not(:first-child) > h2,
+body.has-deck-logo .reveal .slides > section.stack:not(:first-child) > section:not(.slide-center) > h2,
+body:has(.deck-logo, .hvhq-logo) .reveal .slides section:not(.slide-center):not(:first-child) > h2,
+body:has(.deck-logo, .hvhq-logo) .reveal .slides > section.stack:not(:first-child) > section:not(.slide-center) > h2 {
   margin-left: 62px;
 }
 
@@ -425,7 +427,8 @@
   border-left-color: var(--accent);
 }
 
-/* -- v5 Core Utilities (HVHQ Pedagogy & Accessibility) -- */
+/* -- v5 Core Utilities (Deck Logo, Diagrams & Accessibility) -- */
+.deck-logo,
 .hvhq-logo {
   position: fixed;
   top: 10px;

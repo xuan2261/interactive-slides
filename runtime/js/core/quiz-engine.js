@@ -13,6 +13,25 @@
     return String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' ');
   }
 
+  function parseStrictNumber(v) {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+    var s = String(v == null ? '' : v).trim();
+    if (!s) return NaN;
+    if (s.indexOf('.') === -1 && s.indexOf(',') !== -1 && s.indexOf(',') === s.lastIndexOf(',')) {
+      s = s.replace(',', '.');
+    }
+    var num = Number(s);
+    return Number.isFinite(num) ? num : NaN;
+  }
+
+  function t(key, vars, fallback) {
+    if (root.EduWidgets && typeof root.EduWidgets.t === 'function') {
+      var res = root.EduWidgets.t(key, vars);
+      if (res !== key) return res;
+    }
+    return fallback != null ? fallback : key;
+  }
+
   function sanitize(html) {
     if (root.EduWidgets && typeof root.EduWidgets.sanitizeRichHTML === 'function') {
       return root.EduWidgets.sanitizeRichHTML(html);
@@ -65,22 +84,32 @@
     if (options !== undefined) {
       cfg.options = options;
     }
+    if (el.dataset.tolerance != null && el.dataset.tolerance !== '') {
+      var tol = parseStrictNumber(el.dataset.tolerance);
+      if (Number.isFinite(tol) && tol >= 0) {
+        cfg.tolerance = tol;
+      }
+    }
     return cfg;
   }
 
   function mountQuiz(el, rawCfg) {
     var type = (rawCfg.type || 'mcq').toLowerCase();
-    var defaultOptions = type === 'tf' ? ['Đúng', 'Sai'] : [];
+    var defaultOptions = type === 'tf' ? [t('quiz.true', null, 'Đúng'), t('quiz.false', null, 'Sai')] : [];
     var resolvedOptions = Array.isArray(rawCfg.options) && (rawCfg.options.length > 0 || type !== 'tf')
       ? rawCfg.options
       : defaultOptions;
+    var resolvedTolerance = (typeof rawCfg.tolerance === 'number' && Number.isFinite(rawCfg.tolerance) && rawCfg.tolerance >= 0)
+      ? rawCfg.tolerance
+      : null;
     var cfg = {
       type: type,
       question: rawCfg.question || '',
       options: resolvedOptions,
       correct: rawCfg.correct,
       answers: Array.isArray(rawCfg.answers) ? rawCfg.answers : null,
-      placeholder: rawCfg.placeholder || 'Nhập đáp án...',
+      tolerance: resolvedTolerance,
+      placeholder: rawCfg.placeholder || t('quiz.placeholder', null, 'Nhập đáp án...'),
       explanation: rawCfg.explanation || '',
       mode: rawCfg.mode || 'click'
     };
@@ -207,14 +236,19 @@
     input.type = 'text';
     input.className = 'quiz-fill-input';
     input.placeholder = cfg.placeholder;
-    input.setAttribute('aria-label', 'Nhập câu trả lời');
+    input.setAttribute('aria-label', t('quiz.inputAria', null, 'Nhập câu trả lời'));
 
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'quiz-fill-submit';
-    btn.textContent = 'Kiểm tra';
+    btn.textContent = t('quiz.check', null, 'Kiểm tra');
 
-    var accepted = (cfg.answers || [cfg.correct]).map(normalizeText).filter(Boolean);
+    var rawAccepted = cfg.answers || (cfg.correct !== undefined && cfg.correct !== null ? [cfg.correct] : []);
+    var accepted = rawAccepted.map(normalizeText).filter(Boolean);
+    var hasTolerance = typeof cfg.tolerance === 'number' && Number.isFinite(cfg.tolerance) && cfg.tolerance >= 0;
+    var acceptedNums = hasTolerance
+      ? rawAccepted.map(parseStrictNumber).filter(function (n) { return Number.isFinite(n); })
+      : [];
 
     function check() {
       if (state.revealed) return;
@@ -223,10 +257,25 @@
       state.revealed = true;
       state.attempts++;
       var ok = accepted.indexOf(val) !== -1;
+      if (!ok && hasTolerance && acceptedNums.length > 0) {
+        var userNum = parseStrictNumber(input.value);
+        if (Number.isFinite(userNum)) {
+          for (var k = 0; k < acceptedNums.length; k++) {
+            if (Math.abs(userNum - acceptedNums[k]) <= cfg.tolerance + 1e-12) {
+              ok = true;
+              break;
+            }
+          }
+        }
+      }
       input.disabled = true;
       btn.disabled = true;
       input.classList.add(ok ? 'correct' : 'wrong');
-      showFeedback(el, cfg, ok, rerender, !ok ? ' (Đáp án: ' + (cfg.answers ? cfg.answers[0] : cfg.correct) + ')' : '');
+      var displayAns = cfg.answers && cfg.answers.length > 0 ? cfg.answers[0] : cfg.correct;
+      var suffix = !ok
+        ? t('quiz.answerSuffix', { answer: displayAns }, ' (Đáp án: ' + displayAns + ')')
+        : '';
+      showFeedback(el, cfg, ok, rerender, suffix);
     }
 
     btn.addEventListener('click', check);
@@ -242,7 +291,7 @@
   function showFeedback(el, cfg, isCorrect, rerender, suffix) {
     var badge = document.createElement('div');
     badge.className = isCorrect ? 'quiz-badge quiz-badge-correct' : 'quiz-badge quiz-badge-wrong';
-    badge.textContent = (isCorrect ? '✓ Chính xác!' : '✗ Chưa đúng!') + (suffix || '');
+    badge.textContent = (isCorrect ? t('quiz.correct', null, '✓ Chính xác!') : t('quiz.wrong', null, '✗ Chưa đúng!')) + (suffix || '');
     el.appendChild(badge);
 
     var exp = el.querySelector('.quiz-explanation');
@@ -254,7 +303,7 @@
       var retry = document.createElement('button');
       retry.type = 'button';
       retry.className = 'quiz-retry-btn';
-      retry.textContent = '↻ Làm lại';
+      retry.textContent = t('quiz.retry', null, '↻ Làm lại');
       retry.addEventListener('click', rerender);
       el.appendChild(retry);
     }
@@ -298,17 +347,22 @@
           options: {
             type: 'array',
             items: 'string',
-            description: 'Danh sách phương án cho mcq/tf (tf mặc định ["Đúng", "Sai"]).'
+            description: 'Danh sách phương án cho mcq/tf (tf mặc định ["Đúng", "Sai"] theo ngôn ngữ trang).'
           },
           correct: {
             type: 'number|boolean|string',
             required: true,
-            description: 'Chỉ số đáp án đúng (0-based cho mcq/tf), boolean cho tf (true=0, false=1), hoặc đáp án chuỗi cho fill.'
+            description: 'Chỉ số đáp án đúng (0-based cho mcq/tf), boolean cho tf (true=0, false=1), hoặc đáp án chuỗi/số cho fill.'
           },
           answers: {
             type: 'array',
-            items: 'string',
-            description: 'Danh sách các chuỗi đáp án được chấp nhận cho loại fill (không phân biệt hoa/thường và khoảng trắng thừa).'
+            items: 'string|number',
+            description: 'Danh sách các đáp án được chấp nhận cho loại fill (không phân biệt hoa/thường và khoảng trắng thừa).'
+          },
+          tolerance: {
+            type: 'number',
+            min: 0,
+            description: 'Sai số số học cho phép (>= 0) đối với câu hỏi fill có đáp án dạng số (|user - expected| <= tolerance).'
           },
           placeholder: {
             type: 'string',
@@ -322,7 +376,7 @@
           },
           verify: {
             type: 'object',
-            description: 'Metadata tuỳ chọn cho check_logic.mjs tự kiểm chứng đáp án (kind: "gate"|"radix"|"expr"|"kmap"|"ff").'
+            description: 'Metadata tuỳ chọn cho bộ kiểm chứng tự động (ví dụ dtso: kind="gate"|"radix"|"expr"|"kmap"|"ff").'
           }
         },
         configExample: {

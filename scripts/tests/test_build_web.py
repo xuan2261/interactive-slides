@@ -878,6 +878,261 @@ class TestBuildWeb(unittest.TestCase):
             self.assertIn(base64.b64encode(png_nfd).decode("ascii"), out_html)
             self.assertNotIn(base64.b64encode(png_secret).decode("ascii"), out_html)
 
+    def _make_sentinel_template(self) -> str:
+        katex_pad = "/* katex-font-data */" + ("x" * 20_000)
+        dtso_pad = "/* dtso-widget-bundle */" + ("y" * 15_000)
+        return (
+            "<!doctype html>\n"
+            '<html lang="vi">\n'
+            "<head>\n"
+            '  <meta charset="utf-8">\n'
+            "  <title>{{TITLE}}</title>\n"
+            "  <!-- ASSET:katex:START -->\n"
+            f"  <style>.katex-display {{ font-size: 1em; }} {katex_pad}</style>\n"
+            "  <!-- ASSET:katex:END -->\n"
+            "  <!-- PACK:dtso:START -->\n"
+            f"  <style>.kmap-table {{ border: 1px solid; }} {dtso_pad}</style>\n"
+            "  <!-- PACK:dtso:END -->\n"
+            '  <style id="theme-override">{{THEME_OVERRIDE}}</style>\n'
+            "</head>\n"
+            '<body class="has-deck-logo">\n'
+            '  <!-- PROFILE:logo:START --><img class="deck-logo hvhq-logo" src="data:image/png;base64,AAAA" alt="Logo HVHQ"><!-- PROFILE:logo:END -->\n'
+            '  <div class="reveal"><div class="slides">\n'
+            "{{SLIDES}}\n"
+            "  </div></div>\n"
+            "  <!-- ASSET:katex:START -->\n"
+            "  <script>window.katex = {}; window.renderMathInElement = function(){};</script>\n"
+            "  <!-- ASSET:katex:END -->\n"
+            "  <!-- PACK:dtso:START -->\n"
+            "  <script>window.QuineMcCluskey = {}; window.FFLogic = {};</script>\n"
+            "  <!-- PACK:dtso:END -->\n"
+            "</body>\n"
+            "</html>\n"
+        )
+
+    def test_meta_marker_parsing_and_invalid_json_rejected(self) -> None:
+        # 1. Valid @@META@@ JSON object
+        raw_meta = (
+            "@@META@@\n"
+            '{"lang":"en","profile":"general","packs":["auto"],"logo":"none"}\n'
+            "@@TITLE@@\n"
+            "Macroeconomics 101\n"
+            "@@SLIDES@@\n"
+            "<section><h1>Macroeconomics 101</h1></section>\n"
+        )
+        parsed = BUILD_WEB.parse_markers(raw_meta)
+        self.assertEqual(
+            parsed["meta"],
+            {"lang": "en", "profile": "general", "packs": ["auto"], "logo": "none"},
+        )
+        self.assertEqual(parsed["title"], "Macroeconomics 101")
+
+        # 2. 3-marker file without @@META@@ defaults to {}
+        parsed_legacy = BUILD_WEB.parse_markers("@@TITLE@@\nLegacy\n@@SLIDES@@\n<section><h1>Legacy</h1></section>")
+        self.assertEqual(parsed_legacy["meta"], {})
+
+        # 3. Malformed JSON in @@META@@ raises clear ValueError
+        with self.assertRaises(ValueError) as ctx_bad:
+            BUILD_WEB.parse_markers("@@META@@\n{broken json}\n@@SLIDES@@\n<section><h1>X</h1></section>")
+        self.assertIn("@@META@@", str(ctx_bad.exception))
+
+        # 4. Non-object JSON in @@META@@ raises clear ValueError
+        with self.assertRaises(ValueError) as ctx_arr:
+            BUILD_WEB.parse_markers("@@META@@\n[1, 2, 3]\n@@SLIDES@@\n<section><h1>X</h1></section>")
+        self.assertIn("JSON object", str(ctx_arr.exception))
+
+    def test_auto_strip_katex_dtso_logo_on_non_stem_and_preserve_dtso_when_used(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tpl_html = self._make_sentinel_template()
+            tpl_path = root / "TEMPLATE-offline.html"
+            tpl_path.write_text(tpl_html, encoding="utf-8")
+
+            # A. Non-STEM general deck -> auto-strips KaTeX, DTSo pack, and HVHQ logo
+            econ_md = root / "econ.md"
+            econ_md.write_text(
+                "@@META@@\n"
+                '{"lang":"en","profile":"general","packs":["auto"],"logo":"none"}\n'
+                "@@TITLE@@\n"
+                "Supply and Demand\n"
+                "@@SLIDES@@\n"
+                "<section>\n"
+                "  <h1>Supply and Demand</h1>\n"
+                '  <div data-widget="quiz" data-config=\'{"type":"tf","question":"Price clears the market.","correct":true,"explanation":"Yes."}\'></div>\n'
+                '  <aside class="notes">Economics intro.</aside>\n'
+                "</section>\n",
+                encoding="utf-8",
+            )
+            econ_out = root / "econ.html"
+            proc_econ = self._run_cli(
+                "--content", str(econ_md),
+                "--template", str(tpl_path),
+                "--out", str(econ_out),
+                "--strict",
+            )
+            self.assertEqual(proc_econ.returncode, 0, msg=proc_econ.stderr)
+            econ_summary = json.loads(proc_econ.stdout)
+            self.assertTrue(econ_summary["ok"], msg=econ_summary)
+            self.assertEqual(econ_summary["lang"], "en")
+            self.assertEqual(econ_summary["profile"], "general")
+            self.assertFalse(econ_summary["keep_katex"])
+            self.assertFalse(econ_summary["keep_dtso"])
+            self.assertEqual(econ_summary["logo_mode"], "none")
+            # Significant size drop vs full sentinel template
+            self.assertLess(econ_summary["out_size_bytes"], len(tpl_html.encode("utf-8")) - 30_000)
+
+            econ_html = econ_out.read_text(encoding="utf-8")
+            self.assertIn('<html lang="en">', econ_html)
+            self.assertIn('<body class="">', econ_html)
+            self.assertNotIn("PACK:dtso", econ_html)
+            self.assertNotIn("QuineMcCluskey", econ_html)
+            self.assertNotIn(".kmap-table", econ_html)
+            self.assertNotIn("ASSET:katex", econ_html)
+            self.assertNotIn("window.katex", econ_html)
+            self.assertNotIn("hvhq-logo", econ_html)
+            self.assertNotIn("has-deck-logo", econ_html)
+
+            # B. DTSo deck -> preserves DTSo pack, KaTeX (math present), and HVHQ logo automatically
+            dtso_md = root / "dtso.md"
+            dtso_md.write_text(
+                "@@TITLE@@\n"
+                "Bìa Karnaugh 3 biến\n"
+                "@@SLIDES@@\n"
+                "<section>\n"
+                "  <h1>Bìa Karnaugh</h1>\n"
+                "  <p>Hàm \\(Y = A + B\\)</p>\n"
+                '  <div data-widget="kmap" data-config=\'{"vars":3,"minterms":[1,3,5,7]}\'></div>\n'
+                '  <aside class="notes">Minh họa rút gọn K-map.</aside>\n'
+                "</section>\n",
+                encoding="utf-8",
+            )
+            dtso_out = root / "dtso.html"
+            proc_dtso = self._run_cli(
+                "--content", str(dtso_md),
+                "--template", str(tpl_path),
+                "--out", str(dtso_out),
+                "--strict",
+            )
+            self.assertEqual(proc_dtso.returncode, 0, msg=proc_dtso.stderr)
+            dtso_summary = json.loads(proc_dtso.stdout)
+            self.assertTrue(dtso_summary["ok"], msg=dtso_summary)
+            self.assertTrue(dtso_summary["keep_dtso"])
+            self.assertTrue(dtso_summary["keep_katex"])
+            self.assertEqual(dtso_summary["profile"], "hvhq")
+            self.assertEqual(dtso_summary["logo_mode"], "hvhq")
+
+            dtso_html = dtso_out.read_text(encoding="utf-8")
+            self.assertIn("QuineMcCluskey", dtso_html)
+            self.assertIn("window.katex", dtso_html)
+            self.assertIn("hvhq-logo", dtso_html)
+            self.assertIn("has-deck-logo", dtso_html)
+            self.assertGreater(dtso_summary["out_size_bytes"], econ_summary["out_size_bytes"] + 30_000)
+
+            # Legacy DTSo class detection check
+            self.assertTrue(BUILD_WEB.uses_dtso_pack('<section><div class="karnaugh-map"></div></section>'))
+            self.assertFalse(BUILD_WEB.uses_dtso_pack('<section><div data-widget="quiz" data-config="{}"></div></section>'))
+
+    def test_cli_lang_en_logo_none_custom_logo_and_no_katex(self) -> None:
+        png_logo = _make_png_bytes((12, 34, 56, 255))
+        expected_logo_uri = "data:image/png;base64," + base64.b64encode(png_logo).decode("ascii")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tpl_path = root / "TEMPLATE-offline.html"
+            tpl_path.write_text(self._make_sentinel_template(), encoding="utf-8")
+            logo_file = root / "uni-logo.png"
+            logo_file.write_bytes(png_logo)
+
+            md_path = root / "physics.md"
+            md_path.write_text(
+                "@@TITLE@@\n"
+                "Bài giảng Học viện Hải quân — Cơ học\n"
+                "@@SLIDES@@\n"
+                "<section><h1>Kinematics</h1><p>$$F = m \\cdot a$$</p></section>\n",
+                encoding="utf-8",
+            )
+
+            # 1. --lang en --logo none --no-katex overrides auto-detection
+            out_none = root / "out-none.html"
+            proc1 = self._run_cli(
+                "--content", str(md_path),
+                "--template", str(tpl_path),
+                "--out", str(out_none),
+                "--lang", "en",
+                "--logo", "none",
+                "--no-katex",
+                "--strict",
+            )
+            self.assertEqual(proc1.returncode, 0, msg=proc1.stderr)
+            s1 = json.loads(proc1.stdout)
+            self.assertEqual(s1["lang"], "en")
+            self.assertEqual(s1["logo_mode"], "none")
+            self.assertFalse(s1["keep_katex"])
+            html1 = out_none.read_text(encoding="utf-8")
+            self.assertIn('<html lang="en">', html1)
+            self.assertIn('<body class="">', html1)
+            self.assertNotIn("hvhq-logo", html1)
+            self.assertNotIn("window.katex", html1)
+
+            # 2. --logo <custom.png> embeds base64 deck-logo and sets has-deck-logo
+            out_custom = root / "out-custom.html"
+            proc2 = self._run_cli(
+                "--content", str(md_path),
+                "--template", str(tpl_path),
+                "--out", str(out_custom),
+                "--lang", "en-US",
+                "--logo", str(logo_file),
+                "--strict",
+            )
+            self.assertEqual(proc2.returncode, 0, msg=proc2.stderr)
+            s2 = json.loads(proc2.stdout)
+            self.assertEqual(s2["lang"], "en-US")
+            self.assertEqual(s2["logo_mode"], "custom")
+            html2 = out_custom.read_text(encoding="utf-8")
+            self.assertIn('<html lang="en-US">', html2)
+            self.assertIn('<body class="has-deck-logo">', html2)
+            self.assertIn(f'<img class="deck-logo" src="{expected_logo_uri}" alt="Logo">', html2)
+            self.assertNotIn("hvhq-logo", html2)
+
+            # 3. Invalid BCP-47 --lang exits 1
+            proc_bad_lang = self._run_cli(
+                "--content", str(md_path),
+                "--template", str(tpl_path),
+                "--out", str(root / "bad-lang.html"),
+                "--lang", "invalid lang!",
+            )
+            self.assertEqual(proc_bad_lang.returncode, 1)
+            self.assertIn("BCP-47", proc_bad_lang.stderr)
+
+    def test_self_check_catches_malformed_widget_data_config_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tpl_path = root / "TEMPLATE-offline.html"
+            tpl_path.write_text(MINIMAL_TEMPLATE, encoding="utf-8")
+
+            bad_json_md = root / "bad-widget.md"
+            bad_json_md.write_text(
+                "@@TITLE@@\nMalformed Widget JSON\n@@SLIDES@@\n"
+                "<section>\n"
+                "  <h1>Broken Quiz</h1>\n"
+                '  <div data-widget="quiz" data-config=\'{"type":"mcq", broken_key}\'></div>\n'
+                "</section>\n",
+                encoding="utf-8",
+            )
+            out_path = root / "bad-widget.html"
+            proc = self._run_cli(
+                "--content", str(bad_json_md),
+                "--template", str(tpl_path),
+                "--out", str(out_path),
+                "--strict",
+            )
+            self.assertEqual(proc.returncode, 1)
+            summary = json.loads(proc.stdout)
+            self.assertFalse(summary["ok"])
+            self.assertEqual(len(summary["invalid_widget_configs"]), 1, msg=summary)
+            self.assertIn("quiz", summary["invalid_widget_configs"][0])
+            self.assertIn("WARNING", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,16 +1,23 @@
-# Interactive Slides v5.2.1 — Hệ thống Bài giảng Tương tác HTML5 Offline
+# Interactive Slides v5.3.0 — Hệ thống Bài giảng Tương tác HTML5 Offline Đa môn học
 
 [![CI](https://github.com/xuan2261/interactive-slides/actions/workflows/ci.yml/badge.svg)](https://github.com/xuan2261/interactive-slides/actions/workflows/ci.yml)
-**Phiên bản:** `v5.2.1` · **Mã nguồn:** [github.com/xuan2261/interactive-slides](https://github.com/xuan2261/interactive-slides)
+**Phiên bản:** `v5.3.0` · **Mã nguồn:** [github.com/xuan2261/interactive-slides](https://github.com/xuan2261/interactive-slides)
 
-Bộ kỹ năng và chuỗi công cụ chuyển đổi giáo án (PowerPoint/PPTX, PDF, Markdown) thành **1 tệp HTML5 Reveal.js chạy ngoại tuyến hoàn toàn** cho môn **Điện tử số** và các học phần học viện — tích hợp sẵn 19 widget tương tác (2 core + 17 mô phỏng mạch số), KaTeX offline, bảng đen Chalkboard, Menu mục lục và bộ kiểm chứng chất lượng 3 cổng.
+Bộ kỹ năng và chuỗi công cụ chuyển đổi giáo án (PowerPoint/PPTX, PDF, Markdown) cho **mọi môn học** (STEM: Vật lý, Toán, Hóa học, Tin học, Điện tử số; Khoa học Xã hội & Ứng dụng: Kinh tế, Luật, Lịch sử, Y học, Ngoại ngữ, Quân sự) thành **1 tệp HTML5 Reveal.js chạy ngoại tuyến hoàn toàn** — tích hợp giao diện song ngữ `vi`/`en`, bảng đen Chalkboard, Menu mục lục, Toolbar 20–56px, widget `quiz` (`mcq`/`tf`/`fill` + sai số số học `tolerance`), `random-picker` (sĩ số `max` hoặc danh sách nhóm `items[]`), và cơ chế **tự động cắt gọn (auto tree-shaking)** qua `--pack auto` giúp bài giảng phi-STEM gọn nhẹ **≤ 450 KB**, đồng thời tương thích 100% với **Điện tử số** (17 widget `dtso` + kiểm chứng logic) và chuẩn **Học viện Hải quân (`--profile hvhq`)**.
+
+## Điểm mới nổi bật ở `v5.3.0`
+
+- **Kiến trúc 3 lớp tách rời (`runtime/packs.json` & `scripts/packs.mjs`):** tách riêng lõi `core` (`components-core.css` + `quiz`/`random-picker`/`EduWidgets.i18n`), toán học `katex` và các gói chuyên ngành (`dtso` + `components-dtso.css` + `scripts/verifiers/dtso.mjs`).
+- **Tự động cắt gọn xuyên suốt (`--pack auto`):** `build.mjs`, `build_web.py` và `merge.html` cùng cắt bỏ khối sentinel của KaTeX và pack không dùng — bài giảng Lịch sử/Luật/Kinh tế không cần KaTeX chỉ còn **≤ 450 KB**.
+- **Cấu hình linh hoạt qua `@@META@@` & cờ CLI:** hỗ trợ `@@META@@` (`{"lang":"vi"|"en","profile":"general"|"hvhq","packs":["auto"],"logo":"none"}`), `--profile general|hvhq`, `--pack auto`, `--logo none|hvhq|<path>`, `--lang vi|en`, tự động bản địa hóa UI và tự bỏ vùng đệm logo (`body.has-deck-logo`) khi không dùng logo góc trái.
+- **Tương thích 100% Điện tử số & HVHQ:** mọi giáo án Bài 2.1, 2.2, 2.5, 17 widget `dtso`, `.hvhq-logo` và quy chuẩn 8 chặng HVHQ hoạt động nguyên vẹn với `--profile hvhq`.
 
 ## Cài đặt theo nền tảng (2026)
 
 | Nền tảng | Gói sử dụng & Cách cài đặt |
 |---|---|
 | **Claude Code / Gemini CLI / Codex CLI** | Clone kho nguồn `git clone https://github.com/xuan2261/interactive-slides.git` (dùng trực tiếp thư mục gốc chuẩn Agent Skills `SKILL.md` + `references/` + `scripts/`).<br>• **Gemini CLI:** `gemini skills install https://github.com/xuan2261/interactive-slides` (hoặc trỏ tới `exports/gemini-skill/interactive-slides`).<br>• **Codex CLI:** `codex plugin marketplace add xuan2261/interactive-slides` (tự đọc `.agents/plugins/marketplace.json`). |
-| **Gemini Web** (`gemini.google.com` — Skills thay Gems từ 17/11/2026) | Tải lên `exports/gemini-skill/interactive-slides-gemini-skill.zip` (hoặc thư mục `exports/gemini-skill/interactive-slides/`) trong mục **Skills**; mở `merge.html` (hỗ trợ kéo-thả `.pptx`, khớp cả tên tệp gốc & alias `slide-NN-img-MM`) nếu không dùng Python sandbox. |
+| **Gemini Web** (`gemini.google.com` — Skills thay Gems từ 17/11/2026) | Tải lên `exports/gemini-skill/interactive-slides-gemini-skill.zip` (hoặc thư mục `exports/gemini-skill/interactive-slides/`) trong mục **Skills**; mở `merge.html` (hỗ trợ kéo-thả `.pptx`, khớp cả tên tệp gốc & alias `slide-NN-img-MM`, tự cắt gọn pack theo `@@META@@`) nếu không dùng Python sandbox. |
 | **ChatGPT Web** (`chatgpt.com` — Plugins & Skills thay Custom GPTs từ 11/12/2026) | • **Workspace / Admin:** vào **Admin → Plugins → Import from GitHub** với URL `https://github.com/xuan2261/interactive-slides`.<br>• **Cài thủ công / `@plugin-creator`:** dùng `exports/chatgpt-plugin/interactive-slides-chatgpt-plugin.zip` (chuẩn `plugin.json` + `skills/interactive-slides/` + `agents/openai.yaml` + `scripts/build_web.py` cho Code Interpreter) theo `exports/chatgpt-plugin/CHATGPT-WEB-INSTALL.md`. |
 | **Dự phòng** (Custom GPTs / Gemini Gems cũ & ChatGPT Projects) | Dùng `exports/gpts/` và `exports/gems/` (đã gắn cảnh báo chuyển đổi sang Skills/Plugins). |
 
@@ -32,52 +39,57 @@ npm test
 ## Khởi chạy nhanh (Quick Start)
 
 ```bash
-# 1. Trích xuất văn bản, dàn ý và hình ảnh (giữ nguyên GIF động Proteus)
-node scripts/run_py.mjs scripts/extract_source.py --input Bai_2_1.pptx --out-dir work/bai-2-1
+# 1. Trích xuất văn bản, dàn ý và hình ảnh (giữ nguyên ảnh động GIF)
+node scripts/run_py.mjs scripts/extract_source.py --input lecture.pptx --out-dir work/lecture
 
-# 2. Soạn tệp nội dung work/bai-2-1/content.html theo @@TITLE@@ / @@SLIDES@@
-#    rồi đóng gói thành 1 tệp HTML5 offline tự chứa:
-node scripts/build.mjs --content work/bai-2-1/content.html --assets-dir work/bai-2-1/assets --out dist/bai-2-1.html
+# 2a. Build bài giảng đa môn (VD: Vật lý tiếng Anh / Lịch sử — tự cắt gọn pack & KaTeX):
+node scripts/build.mjs --content evals/cases/demo-history-vi.content.md --profile general --pack auto --logo none --lang vi --out dist/lich-su-dbp.html
+node scripts/validate.mjs dist/lich-su-dbp.html --profile general --strict
 
-# 3. Kiểm chứng cấu trúc, hợp đồng offline, notes và độ bao phủ dàn ý/ảnh
-node scripts/validate.mjs dist/bai-2-1.html --outline work/bai-2-1/outline.json --strict
+# 2b. Build bài giảng Điện tử số chuẩn HVHQ (tự nạp pack dtso + KaTeX + logo HVHQ):
+node scripts/build.mjs --content work/bai-2-1/content.md --assets-dir work/bai-2-1/assets --profile hvhq --pack auto --out dist/bai-2-1.html
+node scripts/validate.mjs dist/bai-2-1.html --profile hvhq --outline work/bai-2-1/outline.json --strict
 
-# 4. Kiểm chứng toán học (bảng chân lý, Boolean, K-map, hệ đếm, 5 loại FF, quiz)
+# 3. Kiểm chứng logic chuyên môn (tự nạp verifier theo pack, ví dụ dtso)
 node scripts/check_logic.mjs dist/bai-2-1.html
 
-# 5. Kiểm thử trình duyệt Playwright ở chế độ chặn mạng ngoài (28px & 56px)
+# 4. Kiểm thử trình duyệt Playwright ở chế độ chặn mạng ngoài (28px & 56px)
 node scripts/run_py.mjs scripts/qa.py dist/bai-2-1.html --screenshots-dir work/bai-2-1/screenshots
 ```
 
-Mở trực tiếp `dist/bai-2-1.html` bằng bất kỳ trình duyệt hiện đại nào — không cần web server hay Internet.
+Mở trực tiếp tệp `.html` đầu ra bằng bất kỳ trình duyệt hiện đại nào — không cần web server hay Internet.
 
 ## Sơ đồ thư mục
 
 ```text
 interactive-slides/
-├── SKILL.md                             # Điểm vào kỹ năng (≤ 5 KB, nạp tài liệu theo tình huống)
-├── README.md                            # Bảng cài đặt 4 nền tảng (2026), lệnh CLI và xuất gói
+├── SKILL.md                             # Điểm vào kỹ năng đa môn (≤ 5 KB, nạp tài liệu 1 cấp)
+├── README.md                            # Giới thiệu v5.3.0, cài đặt 4 nền tảng, lệnh CLI và xuất gói
 ├── package.json                         # Tập lệnh npm (build, validate, check-logic, catalog, export, test)
 ├── requirements.txt                     # Danh sách gói Python cố định (python-pptx, Pillow, playwright)
 ├── .github/
 │   └── workflows/ci.yml                 # GitHub Actions CI (npm test, validate --strict, check_logic, exports)
 ├── .agents/
 │   └── plugins/marketplace.json         # Manifest đăng ký ChatGPT Web Plugin / Codex marketplace
-├── references/                          # 6 tài liệu quy chuẩn (nạp 1 cấp từ SKILL.md)
-│   ├── authoring-contract.md            # Marker, data-widget, quiz.verify, data-verify-expr, .diagram-img
-│   ├── widget-catalog.md                # Danh mục 19 widget (tự sinh qua build.mjs --generate-catalog)
-│   ├── slide-patterns.md                # 12 mẫu <section> chuẩn sẵn dùng (kèm td-exercise)
-│   ├── pedagogy-hvhq.md                 # Chuẩn sư phạm giảng đường Học viện Hải quân
-│   ├── terminology-vi.md                # Thuật ngữ Điện tử số, CĐR1–4 và lỗi kiến thức cần tránh
-│   └── subject-adapter.md               # Hướng dẫn mở rộng widget cho môn học khác
-├── runtime/                             # CSS chủ đề (.diagram-img), 6 mô-đun lõi, 17 widget DTSo & vendor
+├── references/                          # 7 tài liệu quy chuẩn (nạp có điều kiện từ SKILL.md)
+│   ├── authoring-contract.md            # Marker (@@META@@), quiz/tolerance, random-picker items[], i18n, .deck-logo
+│   ├── widget-catalog.md                # Danh mục widget core + chuyên ngành (tự sinh qua --generate-catalog)
+│   ├── slide-patterns.md                # 12 mẫu <section> chuẩn sẵn dùng
+│   ├── pedagogy-general.md              # Chuẩn sư phạm giảng đường đa môn 5 chặng (mặc định)
+│   ├── pedagogy-hvhq.md                 # Chuẩn sư phạm 8 chặng Học viện Hải quân (nạp khi --profile hvhq)
+│   ├── terminology-vi.md                # Thuật ngữ Điện tử số & CĐR1–4 (chỉ nạp cho Điện tử số)
+│   └── subject-adapter.md               # Hướng dẫn tạo Subject Pack mới (packs.json, CSS pack, verifiers/)
+├── runtime/                             # Manifest packs.json, theme.css, components-core.css, pack CSS/JS & vendor
+│   ├── packs.json                       # Khai báo 3 lớp: core, katex, dtso (và các pack môn học mở rộng)
 │   └── vendor/THIRD_PARTY_LICENSES.txt  # Thông tin giấy phép mã nguồn mở các thư viện nhúng offline
-├── templates/                           # Khung deck.html tích hợp sẵn toàn bộ runtime
-├── scripts/                             # 8 công cụ tự động hóa và bộ test scripts/tests/
+├── templates/                           # Khung deck.html có khối sentinel cho auto tree-shaking
+├── scripts/                             # Công cụ tự động hóa, packs.mjs, verifiers/ và bộ test scripts/tests/
+│   ├── packs.mjs                        # Đọc runtime/packs.json, tự dò pack & cắt gọn sentinel blocks
+│   ├── verifiers/dtso.mjs               # Verifier chuyên ngành Điện tử số dạng plugin cho check_logic.mjs
 │   ├── run_py.mjs                       # Trình gọi Python xuyên nền tảng (Windows/macOS/Linux)
 │   └── build_web.py                     # Trình build Python thuần (zero-dep) cho Code Interpreter / Web sandbox
 ├── examples/                            # Bài giảng mẫu golden-2-1.html
-├── evals/                               # rubric.md, CHANGELOG.md, routing-cases.json, cases/, decks/, results/
+├── evals/                               # rubric.md, CHANGELOG.md, routing-cases.json, cases/ (DTSo + Physics + History)
 └── exports/                             # Gói xuất đồng bộ cho 4 nền tảng AI
     ├── gemini-skill/                    # Gói Gemini Web Skill chính thức + interactive-slides-gemini-skill.zip
     ├── chatgpt-plugin/                  # Gói ChatGPT Web Plugin chính thức + ZIP + CHATGPT-WEB-INSTALL.md
@@ -90,11 +102,11 @@ interactive-slides/
 | Script | Mục đích | Cách gọi tiêu biểu |
 |---|---|---|
 | `scripts/run_py.mjs` | Gọi Python xuyên nền tảng (tránh stub Win) | `node scripts/run_py.mjs <script.py> [args...]` |
-| `scripts/extract_source.py` | Tách chữ, dàn ý, ảnh & GIF động Proteus | `node scripts/run_py.mjs scripts/extract_source.py --input file.pptx --out-dir work` |
-| `scripts/build.mjs` | Build HTML offline hoặc tái sinh catalog | `node scripts/build.mjs --content c.html --assets-dir work/assets --out deck.html` / `--generate-catalog` |
-| `scripts/build_web.py` | Build HTML offline không cần Node.js (sandbox) | `python3 scripts/build_web.py --content c.html --pptx Bai_2_1.pptx --out deck.html --strict` |
-| `scripts/validate.mjs` | Kiểm tra hợp đồng, 0 URL ngoài, notes, dàn ý | `node scripts/validate.mjs deck.html --outline outline.json --strict` |
-| `scripts/check_logic.mjs` | Tự kiểm chứng logic mạch số, 5 FF và quiz | `node scripts/check_logic.mjs deck.html` |
+| `scripts/extract_source.py` | Tách chữ, dàn ý, ảnh & GIF động | `node scripts/run_py.mjs scripts/extract_source.py --input file.pptx --out-dir work` |
+| `scripts/build.mjs` | Build HTML offline, tree-shake pack hoặc sinh catalog | `node scripts/build.mjs --content c.md --profile general --pack auto --logo none --lang vi --out deck.html` |
+| `scripts/build_web.py` | Build HTML offline không cần Node.js (sandbox) | `python3 scripts/build_web.py --content c.md --pptx lecture.pptx --out deck.html --strict` |
+| `scripts/validate.mjs` | Kiểm tra hợp đồng, 0 URL ngoài, notes, profile, dàn ý | `node scripts/validate.mjs deck.html --profile general\|hvhq [--outline outline.json] --strict` |
+| `scripts/check_logic.mjs` | Tự kiểm chứng logic theo pack (verifier `scripts/verifiers/`) | `node scripts/check_logic.mjs deck.html` |
 | `scripts/qa.py` | QA trình duyệt ngoại tuyến (28px & 56px) | `node scripts/run_py.mjs scripts/qa.py deck.html --screenshots-dir shots` |
 | `scripts/export_bundles.mjs` | Đóng gói Gemini Skill, ChatGPT Plugin & GPTs/Gems | `node scripts/export_bundles.mjs` |
 
@@ -115,7 +127,7 @@ Hệ thống tách 2 lớp kiểm thử để vừa chạy nhanh trên CI vừa 
 
 ## Tái đóng gói đồng bộ đa nền tảng
 
-Sau khi sửa runtime, widget hoặc tài liệu trong `references/`, chạy `npm run catalog && npm run export` (tức `build.mjs --generate-catalog` và `export_bundles.mjs`) để sinh đồng bộ toàn bộ gói phân phối từ một nguồn duy nhất (`SKILL.md`, `references/`, `templates/deck.html`, `scripts/build_web.py`):
+Sau khi sửa runtime, `runtime/packs.json`, widget hoặc tài liệu trong `references/`, chạy `npm run catalog && npm run export` (tức `build.mjs --generate-catalog` và `export_bundles.mjs`) để sinh đồng bộ toàn bộ gói phân phối từ một nguồn duy nhất (`SKILL.md`, `references/`, `templates/deck.html`, `scripts/build_web.py`):
 
 - **Gemini Web Skill:** `exports/gemini-skill/interactive-slides/` và `exports/gemini-skill/interactive-slides-gemini-skill.zip`.
 - **ChatGPT Web Plugin:** `exports/chatgpt-plugin/` (gồm `plugin.json`, `.codex-plugin/plugin.json`, `skills/interactive-slides/`, `agents/openai.yaml`, `CHATGPT-WEB-INSTALL.md`), tệp nén `exports/chatgpt-plugin/interactive-slides-chatgpt-plugin.zip` và `.agents/plugins/marketplace.json`.
@@ -123,5 +135,6 @@ Sau khi sửa runtime, widget hoặc tài liệu trong `references/`, chạy `np
 
 ## Mở rộng & Đánh giá
 
-- Thêm widget cho môn học mới (Vật lý, Giải tích, Tin học): xem [references/subject-adapter.md](references/subject-adapter.md).
-- Thang chấm 7 tiêu chí (R1–R7), bộ ca đánh giá định tuyến và lịch sử kiểm chứng: xem [evals/rubric.md](evals/rubric.md), [evals/routing-cases.json](evals/routing-cases.json) và [evals/CHANGELOG.md](evals/CHANGELOG.md).
+- Thêm Subject Pack mới (Vật lý, Kinh tế, Luật, Giải tích, Tin học): xem [references/subject-adapter.md](references/subject-adapter.md).
+- Chuẩn sư phạm đa môn & chuẩn HVHQ: xem [references/pedagogy-general.md](references/pedagogy-general.md) và [references/pedagogy-hvhq.md](references/pedagogy-hvhq.md).
+- Thang chấm 7 tiêu chí (R1–R7), bộ ca đánh giá định tuyến đa môn và lịch sử phiên bản: xem [evals/rubric.md](evals/rubric.md), [evals/routing-cases.json](evals/routing-cases.json) và [evals/CHANGELOG.md](evals/CHANGELOG.md).

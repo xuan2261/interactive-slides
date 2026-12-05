@@ -1,6 +1,6 @@
-# Sư phạm HVHQ & Chuẩn thuật ngữ Điện tử số (v5.2.1)
+# Sư phạm HVHQ & Chuẩn thuật ngữ Điện tử số (v5.3.0)
 
-> Tự động đóng gói từ nguồn chuẩn Interactive Slides v5.2.1. Không chỉnh sửa tay.
+> Tự động đóng gói từ nguồn chuẩn Interactive Slides v5.3.0. Không chỉnh sửa tay.
 ---
 
 # Chuẩn Sư phạm Giảng đường (Học viện Hải quân — HVHQ)

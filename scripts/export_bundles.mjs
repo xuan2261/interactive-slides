@@ -5,7 +5,7 @@
  *   - OpenAI ChatGPT Web Plugins & Codex (exports/chatgpt-plugin/ + .agents/plugins/marketplace.json)
  *   - Legacy OpenAI Custom GPTs (exports/gpts/) & Google Gemini Gems (exports/gems/)
  *
- * Interactive Slides v5.2.0 — zero-dependency Node.js exporter.
+ * Interactive Slides v5.3.0 — zero-dependency Node.js exporter.
  *
  * CLI:
  *   node scripts/export_bundles.mjs [--allow-missing] [--out-dir <dir>]
@@ -24,14 +24,14 @@ import {
 } from './build.mjs';
 
 const PKG_JSON = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, 'package.json'), 'utf8'));
-export const PACKAGE_VERSION = String(PKG_JSON.version || '5.2.0').trim();
+export const PACKAGE_VERSION = String(PKG_JSON.version || '5.3.0').trim();
 const GPTS_MAX_CHARS = 7800;
 const SKILL_MD_MAX_LINES = 120;
 const SKILL_MD_MAX_BYTES = 4800;
 const SKILL_DESC_MAX_CHARS = 500;
 
 export const PORTABLE_SKILL_DESCRIPTION =
-  'Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes into offline interactive HTML5 Reveal.js slides for digital electronics and academy courses (chuyển giáo án PPTX/PDF/MD thành bài giảng HTML5 offline Điện tử số với 19 widget, KaTeX và quiz). Not for exporting .pptx files, Google Slides, Word reports, or marketing decks.';
+  'Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes for any subject (STEM, Economics, Law, History, Medicine, Languages, Military, or Digital Electronics) into offline interactive HTML5 Reveal.js slides with quizzes, KaTeX math, chalkboard, and optional domain widget packs (chuyển giáo án PPTX/PDF/MD mọi môn học thành bài giảng HTML5 offline). Not for exporting .pptx files, Google Slides, Word reports, or marketing decks.';
 
 /** Pure-Node IEEE 802.3 CRC-32 table for deterministic zero-dependency ZIP creation */
 const CRC32_TABLE = (() => {
@@ -169,7 +169,7 @@ export function stripCliReferences(mdText, options = {}) {
   out = out
     .replace(
       /## 1\. Cấu trúc marker cho `scripts\/build\.mjs --content`/gi,
-      '## 1. Cấu trúc marker 3 phần chuẩn'
+      '## 1. Cấu trúc marker chuẩn (3–4 phần)'
     )
     .replace(/cho `scripts\/build\.mjs`/gi, `cho ${builderLabel}`)
     .replace(
@@ -189,9 +189,9 @@ export function stripCliReferences(mdText, options = {}) {
       /dùng lớp có sẵn \*\*`\.diagram-img`\*\* trong `runtime\/css\/theme\.css` \(không viết mã màu hex trong inline `style="\.\.\."` để đạt Quy tắc #9 của `validate\.mjs`\)/gi,
       'dùng lớp có sẵn **`.diagram-img`** của template (không viết mã màu hex trong inline `style="..."` để giao diện tự thích ứng khi chuyển Sáng/Tối)'
     )
-    .replace(/tồn tại trong `runtime\/css\/theme\.css`/gi, 'tồn tại trong giao diện chuẩn HVHQ')
+    .replace(/tồn tại trong `runtime\/css\/theme\.css`/gi, 'tồn tại trong bộ CSS giao diện chuẩn của template')
     .replace(/Dùng biến CSS từ `runtime\/css\/theme\.css`/gi, 'Dùng bộ biến CSS chuẩn của template')
-    .replace(/`runtime\/css\/theme\.css`/gi, 'bộ CSS giao diện chuẩn HVHQ')
+    .replace(/`runtime\/css\/theme\.css`/gi, 'bộ CSS giao diện chuẩn của template')
     .replace(/src="work\/images\//gi, 'src="')
     .replace(/`work\/images\//gi, '`')
     .replace(
@@ -235,7 +235,7 @@ export function stripCliReferences(mdText, options = {}) {
     .replace(/^[ \t]*(?:[-*]\s*)?`?python3?\s+scripts\/(?:extract_source|qa)\.py[^\n]*$/gim, '')
     // 3. Scrub any remaining full backticked CLI spans atomically so backtick pairs never break
     .replace(
-      /`[^`\n]*\b(?:scripts\/)?(?:extract_source\.py|build\.mjs|validate\.mjs|check_logic\.mjs|qa\.py|export_bundles\.mjs|run_py\.mjs)\b[^`\n]*`/gi,
+      /`[^`\n]*\b(?:scripts\/)?(?:extract_source\.py|build\.mjs|validate\.mjs|check_logic\.mjs|packs\.mjs|qa\.py|export_bundles\.mjs|run_py\.mjs)\b[^`\n]*`/gi,
       (span) => {
         if (/check_logic\.mjs/i.test(span)) return 'kiểm chứng toán học nội bộ';
         if (/validate\.mjs/i.test(span)) return 'kiểm định chất lượng slide';
@@ -250,9 +250,10 @@ export function stripCliReferences(mdText, options = {}) {
     .replace(/\b(?:scripts\/)?check_logic\.mjs\b/gi, 'kiểm chứng toán học nội bộ')
     .replace(/\b(?:scripts\/)?validate\.mjs\b/gi, 'kiểm định chất lượng slide')
     .replace(
-      /\b(?:scripts\/)?(?:extract_source\.py|build\.mjs|qa\.py|export_bundles\.mjs|run_py\.mjs)\b/gi,
+      /\b(?:scripts\/)?(?:extract_source\.py|build\.mjs|packs\.mjs|qa\.py|export_bundles\.mjs|run_py\.mjs)\b/gi,
       fallbackTool
     )
+    .replace(/`references\/terminology-vi\.md`/g, 'chuẩn thuật ngữ Điện tử số')
     .replace(/\n{3,}/g, '\n\n');
 
   return out.trim();
@@ -475,7 +476,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
     }
     .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
     label { font-weight: 600; font-size: 0.92rem; }
-    input[type="text"] {
+    input[type="text"], select {
       flex: 1;
       min-width: 220px;
       padding: 9px 12px;
@@ -483,7 +484,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
       border: 1px solid var(--border);
       background: var(--bg);
       color: var(--text);
-      font-size: 0.95rem;
+      font-size: 0.94rem;
     }
     textarea {
       width: 100%;
@@ -587,7 +588,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
     <header>
       <div>
         <h1>Ghép Bài Giảng Tương Tác Offline</h1>
-        <p class="hint">Interactive Slides v${PACKAGE_VERSION} — Chạy trực tiếp trên trình duyệt, nén Gzip gọn nhẹ, hỗ trợ tự trích ảnh từ <code>.pptx</code></p>
+        <p class="hint">Interactive Slides v${PACKAGE_VERSION} — Đa môn học, tự cắt gọn KaTeX &amp; gói widget chưa dùng, hỗ trợ tự trích ảnh từ <code>.pptx</code></p>
       </div>
       <span class="badge">Offline 100% • Template v${PACKAGE_VERSION} (Gzip)</span>
     </header>
@@ -615,11 +616,24 @@ export function buildMergeHtml(offlineTemplateHtml) {
 
       <div class="row">
         <label for="fileName">Tên tệp HTML xuất ra:</label>
-        <input type="text" id="fileName" placeholder="Tự đặt theo @@TITLE@@ (ví dụ: bai-2-1-dai-so-logic.html)">
+        <input type="text" id="fileName" placeholder="Tự đặt theo @@TITLE@@ (ví dụ: bai-giang-tuong-tac.html)">
       </div>
 
-      <label for="contentInput">Dán nội dung 3 marker (<code>@@TITLE@@</code>, <code>@@THEME_OVERRIDE@@</code>, <code>@@SLIDES@@</code>):</label>
-      <textarea id="contentInput" placeholder="@@TITLE@@&#10;Bài 2.1 — Đại số Logic&#10;&#10;@@SLIDES@@&#10;&lt;section class=&quot;slide-center&quot;&gt;&#10;  &lt;h1&gt;Bài 2.1 — Đại số Logic&lt;/h1&gt;&#10;&lt;/section&gt;"></textarea>
+      <div class="row">
+        <label for="logoMode">Logo / Hồ sơ:</label>
+        <select id="logoMode" aria-label="Chọn chế độ Logo và Hồ sơ">
+          <option value="auto" selected>Tự động — không logo cho môn chung, logo HVHQ cho DTSo/HVHQ</option>
+          <option value="none">Không logo</option>
+          <option value="hvhq">Logo HVHQ</option>
+          <option value="custom">Logo riêng...</option>
+        </select>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnPickCustomLogo" style="display:none;">+ Chọn ảnh logo</button>
+        <span class="hint" id="customLogoStatus" style="margin:0;display:none;"></span>
+        <input type="file" id="customLogoInput" accept=".png,.svg,.jpg,.jpeg,.webp" style="display:none">
+      </div>
+
+      <label for="contentInput">Dán nội dung marker (<code>@@META@@</code> tùy chọn, <code>@@TITLE@@</code>, <code>@@THEME_OVERRIDE@@</code>, <code>@@SLIDES@@</code>):</label>
+      <textarea id="contentInput" placeholder="@@META@@&#10;{&quot;lang&quot;:&quot;vi&quot;,&quot;profile&quot;:&quot;general&quot;,&quot;packs&quot;:[&quot;auto&quot;],&quot;logo&quot;:&quot;none&quot;}&#10;@@TITLE@@&#10;Tên bài giảng&#10;&#10;@@SLIDES@@&#10;&lt;section class=&quot;slide-center&quot;&gt;&#10;  &lt;h1&gt;Tên bài giảng&lt;/h1&gt;&#10;&lt;/section&gt;"></textarea>
 
       <div class="row" style="margin-top: 14px; margin-bottom: 0;">
         <button type="button" class="btn btn-primary" id="btnMergeDownload">⬇ Ghép &amp; Tải HTML</button>
@@ -642,12 +656,15 @@ export function buildMergeHtml(offlineTemplateHtml) {
       var cachedTemplate = null;
       var attachedImages = Object.create(null); // normalized key (imageN.ext, slide-NN-img-MM.ext, media/..., img/...) -> item
       var attachedDisplay = [];
+      var customLogoDataUri = '';
+      var customLogoName = '';
 
       // ZIP-bomb safety caps (aligned with scripts/build_web.py)
       var MAX_ENTRIES = 5000;
       var MAX_TOTAL_BYTES = 200 * 1024 * 1024;
       var MAX_ENTRY_BYTES = 25 * 1024 * 1024;
       var MAX_XML_ENTRY_BYTES = 5 * 1024 * 1024;
+      var MAX_LOGO_BYTES = 10 * 1024 * 1024;
       var OOXML_REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
       var MIME_BY_EXT = {
@@ -657,6 +674,50 @@ export function buildMergeHtml(offlineTemplateHtml) {
         gif: 'image/gif',
         webp: 'image/webp',
         svg: 'image/svg+xml'
+      };
+
+      var DTSO_WIDGET_SET = {
+        'gate-simulator': 1,
+        'truth-table': 1,
+        'timing-diagram': 1,
+        'circuit-builder': 1,
+        'combined-circuit': 1,
+        'kmap': 1,
+        'number-converter': 1,
+        'code-converter': 1,
+        'boolean-demo': 1,
+        'boolean-steps': 1,
+        'ic-pinout': 1,
+        'gate-conversion': 1,
+        'conversion-exercise': 1,
+        'tt-exercise': 1,
+        'td-exercise': 1,
+        'ff-simulator': 1,
+        'counter-simulator': 1
+      };
+
+      var DTSO_LEGACY_CLASS_SET = {
+        'gate-sim': 1,
+        'truth-table-widget': 1,
+        'timing-diagram-widget': 1,
+        'timing-diagram': 1,
+        'circuit-builder': 1,
+        'circuit-demo': 1,
+        'combined-circuit': 1,
+        'karnaugh-map': 1,
+        'number-converter': 1,
+        'code-converter': 1,
+        'boolean-demo': 1,
+        'boolean-steps': 1,
+        'ic-pinout': 1,
+        'gate-conversion': 1,
+        'conversion-exercise': 1,
+        'tt-exercise': 1,
+        'td-exercise': 1,
+        'truth-table-exercise': 1,
+        'timing-diagram-exercise': 1,
+        'ff-simulator': 1,
+        'counter-simulator': 1
       };
 
       function bytesToBase64(u8) {
@@ -1094,8 +1155,166 @@ export function buildMergeHtml(offlineTemplateHtml) {
           .replace(/"/g, '&quot;');
       }
 
+      function decodeHtmlEntities(s) {
+        return String(s || '')
+          .replace(/&quot;/g, '"')
+          .replace(/&#34;/g, '"')
+          .replace(/&#39;/g, "'")
+          .replace(/&apos;/g, "'")
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&amp;/g, '&')
+          .replace(/&#(\\d+);/g, function (_, dec) { return String.fromCodePoint(parseInt(dec, 10)); })
+          .replace(/&#x([0-9a-fA-F]+);/g, function (_, hex) { return String.fromCodePoint(parseInt(hex, 16)); });
+      }
+
       function escapeInlineStyle(css) {
         return String(css || '').replace(/<\\/style/gi, '<\\\\/style');
+      }
+
+      function escapeRegExp(str) {
+        return String(str || '').replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&');
+      }
+
+      function stripSentinelBlock(htmlText, kind, name) {
+        var k = escapeRegExp(kind);
+        var n = escapeRegExp(name);
+        var core = '<!--\\\\s*' + k + ':' + n + ':START\\\\s*-->[\\\\s\\\\S]*?<!--\\\\s*' + k + ':' + n + ':END\\\\s*-->';
+        var re = new RegExp('[ \\\\t]*' + core + '[ \\\\t]*\\\\r?\\\\n?', 'g');
+        return String(htmlText || '').replace(re, '');
+      }
+
+      function replaceSentinelBlock(htmlText, kind, name, replacement) {
+        var k = escapeRegExp(kind);
+        var n = escapeRegExp(name);
+        var re = new RegExp(
+          '<!--\\\\s*' + k + ':' + n + ':START\\\\s*-->[\\\\s\\\\S]*?<!--\\\\s*' + k + ':' + n + ':END\\\\s*-->',
+          'g'
+        );
+        var count = 0;
+        var out = String(htmlText || '').replace(re, function () {
+          count++;
+          return replacement;
+        });
+        return { html: out, count: count };
+      }
+
+      function stripSkipBlocks(htmlText) {
+        return String(htmlText || '').replace(
+          /<!--[\\s\\S]*?-->|<script\\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\\s\\S]*?<\\/script\\s*>|<style\\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\\s\\S]*?<\\/style\\s*>/gi,
+          ''
+        );
+      }
+
+      function hasMathDelimiters(slidesHtml) {
+        var clean = stripSkipBlocks(slidesHtml);
+        return /(?:\\\\\\(|\\\\\\[|\\$\\$|data-katex(?!-asset)\\b)/i.test(clean);
+      }
+
+      function usesDtsoPack(slidesHtml) {
+        var clean = stripSkipBlocks(slidesHtml);
+        var tagRe = /<([a-zA-Z][a-zA-Z0-9:-]*)\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
+        var tm;
+        while ((tm = tagRe.exec(clean)) !== null) {
+          var attrs = parseAttrs(tm[2]);
+          var wId = String(attrs['data-widget'] || '').trim().toLowerCase();
+          if (wId && DTSO_WIDGET_SET[wId]) return true;
+          var clsList = String(attrs['class'] || '').split(/\\s+/);
+          for (var i = 0; i < clsList.length; i++) {
+            var c = clsList[i];
+            if (!c) continue;
+            if (DTSO_LEGACY_CLASS_SET[c]) return true;
+            if ((c === 'gate-container' || c === 'truth-table-container') &&
+                Object.prototype.hasOwnProperty.call(attrs, 'data-gate')) {
+              return true;
+            }
+          }
+        }
+        return false;
+      }
+
+      function usesHvhqContext(title, slidesHtml) {
+        var combined = String(title || '') + '\\n' + stripSkipBlocks(slidesHtml);
+        if (typeof combined.normalize === 'function') combined = combined.normalize('NFC');
+        return /học\\s+viện\\s+hải\\s+quân|\\bhvhq\\b|hvhq-logo|(?:^|[^A-Za-z0-9_])cđr\\s*1(?![0-9])/i.test(combined);
+      }
+
+      function validateLangTag(lang) {
+        var s = String(lang || '').trim();
+        if (!s || !/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/.test(s)) {
+          throw new Error('Mã ngôn ngữ BCP-47 không hợp lệ trong @@META@@.lang: "' + s + '" (ví dụ: vi, en, en-US).');
+        }
+        return s;
+      }
+
+      function setHtmlLang(htmlText, langCode) {
+        var safeLang = escapeHtml(langCode);
+        return String(htmlText || '').replace(/<html\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/i, function (full, attrStr) {
+          var found = false;
+          var updated = String(attrStr || '').replace(
+            /(\\s*)([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\\x60]+))?/g,
+            function (af, ws, name) {
+              if (!found && name.toLowerCase() === 'lang') {
+                found = true;
+                return (ws || ' ') + name + '="' + safeLang + '"';
+              }
+              return af;
+            }
+          );
+          if (!found) updated += ' lang="' + safeLang + '"';
+          return '<html' + updated + '>';
+        });
+      }
+
+      function setBodyDeckLogoClass(htmlText, enabled) {
+        var done = false;
+        var blockRe = /(<!--[\\s\\S]*?-->|<script\\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\\s\\S]*?<\\/script\\s*>|<style\\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\\s\\S]*?<\\/style\\s*>)/gi;
+        var parts = [];
+        var lastIdx = 0;
+        var bm;
+        function patchChunk(chunk) {
+          if (done) return chunk;
+          return chunk.replace(/<body\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/i, function (full, attrStr) {
+            if (done) return full;
+            done = true;
+            var attrs = parseAttrs(attrStr);
+            var hasCls = Object.prototype.hasOwnProperty.call(attrs, 'class');
+            var rawTokens = String(attrs['class'] || '').split(/\\s+/);
+            var tokens = [];
+            for (var i = 0; i < rawTokens.length; i++) {
+              var tk = rawTokens[i];
+              if (!tk || tk === '{{BODY_CLASS}}') continue;
+              if (tk === 'has-deck-logo' && !enabled) continue;
+              if (tokens.indexOf(tk) === -1) tokens.push(tk);
+            }
+            if (enabled && tokens.indexOf('has-deck-logo') === -1) {
+              tokens.push('has-deck-logo');
+            }
+            var clsVal = tokens.join(' ');
+            if (hasCls) {
+              var replacedCls = false;
+              var updatedAttrs = String(attrStr || '').replace(
+                /(\\s*)([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\\x60]+))?/g,
+                function (af, ws, name) {
+                  if (!replacedCls && name.toLowerCase() === 'class') {
+                    replacedCls = true;
+                    return (ws || ' ') + name + '="' + clsVal + '"';
+                  }
+                  return af;
+                }
+              );
+              return '<body' + updatedAttrs + '>';
+            }
+            return enabled ? ('<body' + attrStr + ' class="' + clsVal + '">') : full;
+          });
+        }
+        while ((bm = blockRe.exec(htmlText)) !== null) {
+          parts.push(patchChunk(htmlText.slice(lastIdx, bm.index)));
+          parts.push(bm[0]);
+          lastIdx = bm.index + bm[0].length;
+        }
+        parts.push(patchChunk(htmlText.slice(lastIdx)));
+        return parts.join('');
       }
 
       function unwrapCodeFence(raw) {
@@ -1106,21 +1325,44 @@ export function buildMergeHtml(offlineTemplateHtml) {
           var lastFence = t.lastIndexOf('\`\`\`');
           if (firstNl !== -1 && lastFence > firstNl) {
             var inner = t.slice(firstNl + 1, lastFence);
-            if (/@@(?:TITLE|THEME_OVERRIDE|SLIDES)@@/.test(inner)) return inner;
+            if (/@@(?:META|TITLE|THEME_OVERRIDE|SLIDES)@@/.test(inner)) return inner;
           }
         }
         return text;
       }
 
+      function parseMetaJson(rawMeta) {
+        var text = String(rawMeta || '').trim();
+        if (!text) return {};
+        if (text.startsWith('\`\`\`') && text.endsWith('\`\`\`')) {
+          var firstNl = text.indexOf('\\n');
+          var lastFence = text.lastIndexOf('\`\`\`');
+          if (firstNl !== -1 && lastFence > firstNl) {
+            text = text.slice(firstNl + 1, lastFence).trim();
+          }
+        }
+        if (!text) return {};
+        var parsed;
+        try {
+          parsed = JSON.parse(text);
+        } catch (err) {
+          throw new Error('Lỗi JSON trong marker @@META@@: ' + err.message);
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Marker @@META@@ phải là một đối tượng JSON (ví dụ: {"lang":"vi","profile":"general"}).');
+        }
+        return parsed;
+      }
+
       function parseMarkers(raw) {
         var text = unwrapCodeFence(raw);
-        var re = /@@(TITLE|THEME_OVERRIDE|SLIDES)@@/g;
+        var re = /@@(META|TITLE|THEME_OVERRIDE|SLIDES)@@/g;
         var matches = [];
         var m;
         while ((m = re.exec(text)) !== null) {
           matches.push({ name: m[1], start: m.index, end: m.index + m[0].length });
         }
-        var sections = { TITLE: '', THEME_OVERRIDE: '', SLIDES: '' };
+        var sections = { META: '', TITLE: '', THEME_OVERRIDE: '', SLIDES: '' };
         var found = {};
         for (var i = 0; i < matches.length; i++) {
           var cur = matches[i];
@@ -1131,11 +1373,13 @@ export function buildMergeHtml(offlineTemplateHtml) {
         if (!found.SLIDES || !sections.SLIDES) {
           throw new Error('Thiếu marker bắt buộc @@SLIDES@@ (hoặc nội dung slide đang trống).');
         }
+        var meta = found.META ? parseMetaJson(sections.META) : {};
         if (!sections.TITLE) {
           var h1 = sections.SLIDES.match(/<h1\\b[^>]*>([\\s\\S]*?)<\\/h1>/i);
           sections.TITLE = h1 ? h1[1].replace(/<[^>]+>/g, '').replace(/\\s+/g, ' ').trim() : 'Bài giảng tương tác';
         }
         return {
+          meta: meta,
           title: sections.TITLE,
           themeOverride: sections.THEME_OVERRIDE,
           slides: sections.SLIDES
@@ -1178,7 +1422,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
         var base = clean.split('/').pop();
         if (base && attachedImages[base]) return attachedImages[base];
         // Unambiguous image-extension fallback (e.g. CLI-exported .webp/.jpg vs raw PPTX .jpeg/.png)
-        var mExt = base && base.match(/^(.+)\.(png|jpe?g|webp|gif|svg)$/i);
+        var mExt = base && base.match(/^(.+)\\.(png|jpe?g|webp|gif|svg)$/i);
         if (mExt) {
           var stem = mExt[1];
           var altExts = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'];
@@ -1220,6 +1464,68 @@ export function buildMergeHtml(offlineTemplateHtml) {
         return { html: out, replacedCount: replacedCount, unresolved: unresolved };
       }
 
+      function resolveBuildPlan(parsed, slidesHtml, uiLogoMode) {
+        var meta = parsed.meta || {};
+        var effectiveLang = validateLangTag(meta.lang || 'vi');
+        var hasMath = hasMathDelimiters(slidesHtml);
+        var detectedDtso = usesDtsoPack(slidesHtml);
+        var detectedHvhq = usesHvhqContext(parsed.title, slidesHtml);
+
+        var metaPacks = null;
+        if (typeof meta.packs === 'string') {
+          var sPack = meta.packs.trim().toLowerCase();
+          metaPacks = sPack ? [sPack] : [];
+        } else if (Array.isArray(meta.packs)) {
+          metaPacks = [];
+          for (var pi = 0; pi < meta.packs.length; pi++) {
+            var item = String(meta.packs[pi] || '').trim().toLowerCase();
+            if (item) metaPacks.push(item);
+          }
+        }
+
+        var keepKatex;
+        if (meta.katex === false) keepKatex = false;
+        else if (meta.katex === true || (metaPacks && metaPacks.indexOf('katex') !== -1)) keepKatex = true;
+        else keepKatex = hasMath;
+
+        var keepDtso;
+        if (metaPacks !== null) {
+          if (metaPacks.indexOf('dtso') !== -1 || metaPacks.indexOf('all') !== -1) keepDtso = true;
+          else if (metaPacks.indexOf('auto') !== -1) keepDtso = detectedDtso;
+          else keepDtso = false;
+        } else {
+          keepDtso = detectedDtso;
+        }
+
+        var metaProfile = String(meta.profile || '').trim().toLowerCase();
+        var effectiveProfile = (metaProfile === 'general' || metaProfile === 'hvhq')
+          ? metaProfile
+          : ((keepDtso || detectedHvhq) ? 'hvhq' : 'general');
+
+        var selLogo = String(uiLogoMode || 'auto').trim().toLowerCase();
+        var metaLogo = String(meta.logo || '').trim().toLowerCase();
+        var effectiveLogoMode;
+        if (selLogo === 'custom') {
+          effectiveLogoMode = 'custom';
+        } else if (selLogo === 'none') {
+          effectiveLogoMode = 'none';
+        } else if (selLogo === 'hvhq') {
+          effectiveLogoMode = 'hvhq';
+        } else {
+          if (metaLogo === 'none') effectiveLogoMode = 'none';
+          else if (metaLogo === 'hvhq') effectiveLogoMode = 'hvhq';
+          else effectiveLogoMode = effectiveProfile === 'hvhq' ? 'hvhq' : 'none';
+        }
+
+        return {
+          lang: effectiveLang,
+          profile: effectiveProfile,
+          keepKatex: keepKatex,
+          keepDtso: keepDtso,
+          logoMode: effectiveLogoMode
+        };
+      }
+
       function analyzeContent(raw) {
         var p = parseMarkers(raw);
         var slidesNoComments = p.slides.replace(/<!--[\\s\\S]*?-->/g, '');
@@ -1232,6 +1538,8 @@ export function buildMergeHtml(offlineTemplateHtml) {
         var addUnique = function (arr, msg) {
           if (arr.indexOf(msg) === -1) arr.push(msg);
         };
+
+        var plan = resolveBuildPlan(p, p.slides, logoModeEl ? logoModeEl.value : 'auto');
 
         if (openSections === 0) {
           addUnique(critical, 'Không tìm thấy thẻ <section> nào trong @@SLIDES@@.');
@@ -1270,7 +1578,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
           }
         }
 
-        // Quote-aware scan of ALL opening tags in @@SLIDES@@ (catches unquoted src=https://..., <script>, <iframe>, on*=)
+        // Quote-aware scan of ALL opening tags in @@SLIDES@@ (catches <script>, <iframe>, on*=, external URLs, and malformed data-config JSON)
         var slidesNoBodies = slidesNoComments.replace(
           /<(script|style)\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>[\\s\\S]*?<\\/\\1\\s*>/gi,
           '<$1$2></$1>'
@@ -1282,6 +1590,21 @@ export function buildMergeHtml(offlineTemplateHtml) {
           var attrs = parseAttrs(tm[2]);
           if (tag === 'script' || tag === 'iframe') {
             addUnique(critical, 'Phát hiện thẻ <' + tag + '> trong @@SLIDES@@ (bị cấm để bảo mật & offline).');
+          }
+          if (Object.prototype.hasOwnProperty.call(attrs, 'data-widget') &&
+              Object.prototype.hasOwnProperty.call(attrs, 'data-config')) {
+            var wName = String(attrs['data-widget'] || '').trim() || tag;
+            var rawCfg = decodeHtmlEntities(attrs['data-config'] || '');
+            if (rawCfg.trim()) {
+              try {
+                var parsedCfg = JSON.parse(rawCfg);
+                if (!parsedCfg || typeof parsedCfg !== 'object' || Array.isArray(parsedCfg)) {
+                  addUnique(critical, 'Widget "' + wName + '" có data-config không phải JSON object hợp lệ.');
+                }
+              } catch (jsonErr) {
+                addUnique(critical, 'Lỗi cú pháp JSON trong data-config của widget "' + wName + '": ' + jsonErr.message);
+              }
+            }
           }
           for (var attrName in attrs) {
             if (!Object.prototype.hasOwnProperty.call(attrs, attrName)) continue;
@@ -1305,6 +1628,10 @@ export function buildMergeHtml(offlineTemplateHtml) {
           }
         }
 
+        if (plan.logoMode === 'custom' && !customLogoDataUri) {
+          addUnique(warns, 'Đang chọn "Logo riêng..." nhưng chưa tải ảnh logo — bấm "+ Chọn ảnh logo" ở trên.');
+        }
+
         var imgCheck = inlineAttachedImages(p.slides);
         if (imgCheck.unresolved.length > 0) {
           warns.push(
@@ -1317,6 +1644,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
 
         return {
           parsed: p,
+          plan: plan,
           openSections: openSections,
           closeSections: closeSections,
           quizCount: quizCount,
@@ -1331,7 +1659,37 @@ export function buildMergeHtml(offlineTemplateHtml) {
         if (check.critical.length > 0) {
           throw new Error('Phát hiện LỖI NGHIÊM TRỌNG:\\n- ' + check.critical.join('\\n- '));
         }
+        var plan = check.plan;
+        if (plan.logoMode === 'custom' && !customLogoDataUri) {
+          throw new Error('Vui lòng chọn tệp ảnh logo riêng (.png/.svg/.jpg/.webp) hoặc đổi chế độ Logo / Hồ sơ.');
+        }
+
         var tpl = await getTemplate();
+
+        // Strip unused optional sentinel blocks BEFORE injecting @@SLIDES@@
+        if (!plan.keepKatex) {
+          tpl = stripSentinelBlock(tpl, 'ASSET', 'katex');
+        }
+        if (!plan.keepDtso) {
+          tpl = stripSentinelBlock(tpl, 'PACK', 'dtso');
+        }
+        if (plan.logoMode === 'none') {
+          tpl = stripSentinelBlock(tpl, 'PROFILE', 'logo');
+          tpl = setBodyDeckLogoClass(tpl, false);
+        } else if (plan.logoMode === 'custom') {
+          var customImg = '<img class="deck-logo" src="' + customLogoDataUri + '" alt="Logo">';
+          var repLogo = replaceSentinelBlock(tpl, 'PROFILE', 'logo', customImg);
+          tpl = repLogo.html;
+          if (repLogo.count === 0) {
+            tpl = tpl.replace(/(<body\\b(?:"[^"]*"|'[^']*'|[^>"'])*>)/i, '$1\\n  ' + customImg);
+          }
+          tpl = setBodyDeckLogoClass(tpl, true);
+        } else {
+          tpl = setBodyDeckLogoClass(tpl, true);
+        }
+
+        tpl = setHtmlLang(tpl, plan.lang);
+
         var values = {
           TITLE: escapeHtml(check.parsed.title),
           THEME_OVERRIDE: escapeInlineStyle(check.parsed.themeOverride),
@@ -1341,7 +1699,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
         var html = tpl.replace(/\\{\\{(TITLE|THEME_OVERRIDE|SLIDES)\\}\\}/g, function (full, key) {
           return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : full;
         });
-        return { html: html, parsed: check.parsed, imgRes: check.imgCheck };
+        return { html: html, parsed: check.parsed, plan: plan, imgRes: check.imgCheck };
       }
 
       function slugify(str) {
@@ -1356,6 +1714,10 @@ export function buildMergeHtml(offlineTemplateHtml) {
 
       var contentEl = document.getElementById('contentInput');
       var fileNameEl = document.getElementById('fileName');
+      var logoModeEl = document.getElementById('logoMode');
+      var btnPickCustomLogo = document.getElementById('btnPickCustomLogo');
+      var customLogoStatus = document.getElementById('customLogoStatus');
+      var customLogoInput = document.getElementById('customLogoInput');
       var statusEl = document.getElementById('statusBox');
       var dropZone = document.getElementById('dropZone');
       var fileInput = document.getElementById('fileInput');
@@ -1370,6 +1732,45 @@ export function buildMergeHtml(offlineTemplateHtml) {
       function setStatus(kind, msg) {
         statusEl.className = 'status ' + (kind || '');
         statusEl.textContent = msg;
+      }
+
+      function syncLogoUi() {
+        var isCustom = logoModeEl && logoModeEl.value === 'custom';
+        if (btnPickCustomLogo) btnPickCustomLogo.style.display = isCustom ? '' : 'none';
+        if (customLogoStatus) {
+          customLogoStatus.style.display = isCustom ? '' : 'none';
+          customLogoStatus.textContent = customLogoDataUri
+            ? ('Logo: ' + customLogoName)
+            : 'Chưa chọn tệp (.png/.svg/.jpg/.webp)';
+        }
+      }
+
+      async function handleCustomLogoFile(file) {
+        if (!file) return;
+        try {
+          var lower = file.name.toLowerCase();
+          var m = lower.match(/\\.(png|svg|jpe?g|webp)$/);
+          if (!m) {
+            throw new Error('Chỉ hỗ trợ ảnh logo định dạng .png, .svg, .jpg, .webp.');
+          }
+          if (file.size > MAX_LOGO_BYTES) {
+            throw new Error('Ảnh logo vượt quá giới hạn 10 MB.');
+          }
+          var buf = new Uint8Array(await file.arrayBuffer());
+          if (m[1] === 'svg') {
+            var svgTxt = new TextDecoder('utf-8').decode(buf);
+            if (/<script\\b|<!\\s*(?:DOCTYPE|ENTITY)\\b/i.test(svgTxt)) {
+              throw new Error('Tệp SVG không an toàn (chứa thẻ <script> hoặc DOCTYPE/ENTITY).');
+            }
+          }
+          var mime = MIME_BY_EXT[m[1]] || 'image/png';
+          customLogoDataUri = 'data:' + mime + ';base64,' + bytesToBase64(buf);
+          customLogoName = file.name;
+          syncLogoUi();
+          inspectLive();
+        } catch (err) {
+          setStatus('err', 'Lỗi đọc logo riêng: ' + err.message);
+        }
       }
 
       function renderMediaChips() {
@@ -1460,13 +1861,18 @@ export function buildMergeHtml(offlineTemplateHtml) {
         var raw = contentEl.value;
         if (!raw.trim()) {
           btnPreview.disabled = true;
-          btnPreview.title = 'Dán nội dung 3 marker để xem thử';
+          btnPreview.title = 'Dán nội dung marker để xem thử';
           setStatus('', 'Sẵn sàng. Dán nội dung từ Gemini Skill / ChatGPT Plugin rồi bấm Ghép & Tải HTML.');
           return;
         }
         try {
           var check = analyzeContent(raw);
+          var plan = check.plan;
           var header = 'Tiêu đề: "' + check.parsed.title + '" | ' + check.openSections + ' section | ' + check.quizCount + ' quiz' +
+            ' | lang=' + plan.lang + ' | profile=' + plan.profile +
+            ' | KaTeX: ' + (plan.keepKatex ? 'bật' : 'cắt gọn') +
+            ' | DTSo: ' + (plan.keepDtso ? 'bật' : 'cắt gọn') +
+            ' | logo=' + plan.logoMode +
             (check.imgCheck.replacedCount > 0 ? ' | ' + check.imgCheck.replacedCount + ' ảnh sẽ tự nhúng' : '') + '.';
 
           if (check.critical.length > 0) {
@@ -1490,6 +1896,23 @@ export function buildMergeHtml(offlineTemplateHtml) {
       }
 
       contentEl.addEventListener('input', inspectLive);
+      if (logoModeEl) {
+        logoModeEl.addEventListener('change', function () {
+          syncLogoUi();
+          if (logoModeEl.value === 'custom' && !customLogoDataUri && customLogoInput) {
+            customLogoInput.click();
+          }
+          inspectLive();
+        });
+      }
+      if (btnPickCustomLogo && customLogoInput) {
+        btnPickCustomLogo.addEventListener('click', function () { customLogoInput.click(); });
+        customLogoInput.addEventListener('change', function () {
+          if (customLogoInput.files && customLogoInput.files[0]) {
+            handleCustomLogoFile(customLogoInput.files[0]);
+          }
+        });
+      }
 
       function loadFile(file) {
         if (!file) return;
@@ -1581,32 +2004,35 @@ export function buildMergeHtml(offlineTemplateHtml) {
 
       document.getElementById('btnSample').addEventListener('click', function () {
         contentEl.value = ${JSON.stringify([
+          '@@META@@',
+          '{"lang":"vi","profile":"general","packs":["auto"],"logo":"none"}',
+          '',
           '@@TITLE@@',
-          'Demo — Cổng Logic Cơ Bản',
+          'Demo — Bài giảng tương tác đa môn',
           '',
           '@@SLIDES@@',
           '<section class="slide-center">',
-          '  <h1>CỔNG LOGIC CƠ BẢN</h1>',
-          `  <p class="subtitle">Học phần Điện tử số • Interactive Slides v${PACKAGE_VERSION}</p>`,
-          '  <aside class="notes">Giới thiệu mục tiêu bài học.</aside>',
+          '  <h1>BÀI GIẢNG TƯƠNG TÁC OFFLINE</h1>',
+          `  <p class="subtitle">Interactive Slides v${PACKAGE_VERSION} • Chạy 100% không cần Internet</p>`,
+          '  <aside class="notes">Giới thiệu mục tiêu bài học và hướng dẫn các phím tắt M, B, C, S, R.</aside>',
           '</section>',
           '<section>',
-          '  <h2>Kiểm tra bài cũ</h2>',
-          '  <div data-widget="random-picker" data-config=\'{"max":23}\'></div>',
-          '  <aside class="notes">Quay số chọn 1 học viên lên bảng.</aside>',
+          '  <h2>Gọi nhóm / học viên thảo luận</h2>',
+          '  <div data-widget="random-picker" data-config=\'{"items":["Nhóm 1","Nhóm 2","Nhóm 3","Nhóm 4"]}\'></div>',
+          '  <aside class="notes">Quay ngẫu nhiên không lặp nhóm trình bày.</aside>',
           '</section>',
           '<section>',
           '  <h2>Câu hỏi củng cố</h2>',
-          '  <div data-widget="quiz" data-config=\'{"type":"mcq","question":"Cổng NAND cho ngõ ra Y = 0 khi nào?","options":["A=0, B=0","A=0, B=1","A=1, B=0","A=1, B=1"],"correct":3,"explanation":"NAND là đảo của AND nên chỉ bằng 0 khi mọi đầu vào bằng 1."}\'></div>',
-          '  <aside class="notes">Cho lớp thảo luận 20 giây trước khi chọn đáp án.</aside>',
+          '  <div data-widget="quiz" data-config=\'{"type":"mcq","question":"Phím tắt nào mở bảng đen Chalkboard trên slide?","options":["Phím M","Phím B","Phím S","Phím R"],"correct":1,"explanation":"Phím B bật/tắt bảng đen Chalkboard, phím C bật bút vẽ trực tiếp lên slide."}\'></div>',
+          '  <aside class="notes">Cho lớp thảo luận nhanh 20 giây trước khi chọn đáp án.</aside>',
           '</section>',
           '<section>',
           '  <h2>Tổng kết</h2>',
           '  <ul>',
-          '    <li class="fragment fade-up">Nắm vững bảng chân lý các cổng AND, OR, NOT, NAND, NOR, XOR.</li>',
+          '    <li class="fragment fade-up">Một tệp HTML5 duy nhất, tự cắt gọn KaTeX &amp; gói widget chưa dùng.</li>',
           '    <li class="fragment fade-up">Nhấn <kbd>B</kbd> bật bảng đen, <kbd>M</kbd> mở mục lục, <kbd>S</kbd> mở ghi chú giảng viên.</li>',
           '  </ul>',
-          '  <aside class="notes">Chốt kiến thức và giao bài tập về nhà.</aside>',
+          '  <aside class="notes">Chốt kiến thức và giao bài tập chuẩn bị buổi sau.</aside>',
           '</section>'
         ].join('\n')).replace(/<\/script/gi, '<\\/script')};
         inspectLive();
@@ -1618,6 +2044,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
         inspectLive();
       });
 
+      syncLogoUi();
       inspectLive();
     })();
   </script>
@@ -1671,56 +2098,60 @@ function assertSkillMdLimits(label, content) {
 export function buildGeminiSkillMd() {
   const content = `${buildPortableSkillFrontmatter()}
 
-# Interactive Slides HVHQ (v${PACKAGE_VERSION} — Gemini Web & CLI)
+# Interactive Slides (v${PACKAGE_VERSION} — Gemini Web & CLI)
 
-Chuyển giáo án PPTX/PDF/Markdown (Điện tử số & học phần Học viện Hải quân) thành **1 tệp HTML5 Reveal.js 5.2 offline 100%** kèm Chalkboard (\`B\`/\`C\`), KaTeX, Toolbar 20–56px, quay số, quiz và 17 mô phỏng Điện tử số.
+Convert PPTX, PDF, or Markdown lecture notes for **any subject** (STEM, Economics, Law, History, Medicine, Languages, Military, Digital Electronics) into **1 self-contained offline HTML5 Reveal.js 5.2 deck** with Chalkboard (\`B\`/\`C\`), Menu (\`M\`), Speaker Notes (\`S\`), A+/A- scaling (20–56px), bilingual UI (\`vi\`/\`en\`), quizzes, random picker, optional KaTeX, and optional subject packs.
 
-## Tài liệu & công cụ đi kèm
+## Progressive Disclosure References
 
-- \`references/authoring-contract.md\`: hợp đồng 3 marker, \`.diagram-img\`, \`truth-table.hidden\`, \`kmap.indexing\`.
-- \`references/slide-patterns.md\`: 12 mẫu \`<section>\` chuẩn HVHQ (Bìa, KTBC, công thức, mô phỏng, bài tập, tổng kết).
-- \`references/pedagogy-hvhq.md\`: chuẩn sư phạm HVHQ, thuật ngữ Điện tử số Tiếng Việt, bảo toàn GIF động Proteus.
-- \`references/widget-catalog.md\`: schema JSON đủ 19 widget tương tác.
-- \`scripts/build_web.py\` & \`assets/TEMPLATE-offline.html\`: trình build Python stdlib và khung runtime offline.
+Load only what the current lesson needs:
+- \`references/authoring-contract.md\`: 4-marker format (\`@@META@@\`, \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`), widget contract, \`.diagram-img\`.
+- \`references/slide-patterns.md\`: reusable \`<section>\` layout patterns (cover, columns, visuals, quizzes, summary).
+- \`references/pedagogy-general.md\`: default universal classroom pedagogy (all subjects, \`vi\`/\`en\`).
+- \`references/widget-catalog.md\`: JSON schemas for core & domain widgets.
+- \`references/pedagogy-hvhq.md\`: load **only** for Học viện Hải quân (HVHQ) or Digital Electronics (DTSo).
+- \`scripts/build_web.py\` & \`assets/TEMPLATE-offline.html\`: Python 3 stdlib builder (Linux/macOS/Windows) & offline runtime.
 
-## Quy trình 2 bước
+## 2-Step Workflow
 
-1. **Dàn ý (Checkpoint):** Phân tích mục lục, bảng, công thức, ảnh nguồn → đề xuất danh sách slide + phân bổ widget/quiz chờ duyệt nhanh (bỏ qua nếu yêu cầu xuất ngay).
-2. **Xuất bài giảng (2 cách):**
-   - **Cách 1 (tự động nếu có Python sandbox / Gemini CLI):** ghi 3 marker ra \`content.md\` rồi chạy để xuất thẳng 1 tệp \`.html\` kèm ảnh base64 (tự trích \`ppt/media/*\`, giữ nguyên GIF động Proteus):
+1. **Outline Checkpoint:** Analyze source file/topic → propose slide list + quiz/widget plan for approval (skip if asked to build immediately).
+2. **Build Offline HTML (2 paths):**
+   - **Path 1 (Python sandbox / Gemini CLI):** write markers to \`content.md\` and run:
      \`\`\`bash
-     python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --pptx <file.pptx> --out bai-giang-offline.html
+     python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --out lecture-offline.html
      \`\`\`
-     (Dùng \`--pptx auto\` nếu \`.pptx\` ở thư mục hiện hành; bỏ \`--pptx\` nếu không có PowerPoint.)
-   - **Cách 2 (luôn dùng được trên Gemini Web không cần Python):** xuất khối **văn bản thuần** 3 marker (\`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\` tùy chọn, \`@@SLIDES@@\`), giữ ảnh bằng \`<img class="diagram-img" src="image1.png" alt="Mô tả rõ">\`. Nhắc giảng viên dán vào \`merge.html\` (+ kéo thả \`.pptx\` nếu có ảnh) → bấm **Ghép & Tải HTML**.
+     Add \`--pptx <file.pptx|auto>\` for PPTX images/GIFs; flags: \`--profile general|hvhq\`, \`--pack auto|none|dtso\`, \`--logo auto|none|hvhq|<path>\`, \`--lang <bcp47>\`, \`--no-katex\`. Unused KaTeX, DTSo pack & HVHQ logo are auto-stripped.
+   - **Path 2 (Gemini Web without Python):** output plain-text markers (\`@@META@@\`, \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`), keeping images as \`<img class="diagram-img" src="image1.png" alt="Description">\`. Tell the user to paste into \`merge.html\` (+ drag-drop \`.pptx\`) → **Ghép & Tải HTML**.
 
-## Định dạng 3 marker chuẩn
+## 4-Marker Format (\`@@META@@\` Optional)
 
 \`\`\`html
+@@META@@
+{"lang":"vi","profile":"general","packs":["auto"],"logo":"none"}
 @@TITLE@@
-Tên bài giảng ngắn gọn
+Concise Lecture Title
 @@THEME_OVERRIDE@@
-/* Tùy chọn: chỉ ghi đè biến màu :root nếu cần */
+/* Optional :root CSS token overrides */
 @@SLIDES@@
 <section class="slide-center">
-  <h1>TIÊU ĐỀ BÀI GIẢNG</h1>
-  <p class="subtitle">Học phần • Chương / Bài</p>
-  <aside class="notes">Lời dẫn mở đầu cho giảng viên.</aside>
+  <h1>LECTURE TITLE</h1>
+  <p class="subtitle">Subject • Module</p>
+  <aside class="notes">Opening speaker cues.</aside>
 </section>
 \`\`\`
 
-## Hợp đồng 19 widget (\`data-widget\` + \`data-config\`)
+## Widget Contract (\`data-widget\` + \`data-config\`)
 
-Dùng duy nhất \`<div data-widget="<id>" data-config='{...}'></div>\` (nháy đơn ngoài, JSON nháy kép trong):
-- **Core (2):** \`quiz\` (\`mcq\`/\`tf\`/\`fill\`, \`correct\` nguyên 0-based cho MCQ, bắt buộc \`explanation\`), \`random-picker\` (\`{"max":23}\`).
-- **Điện tử số (17):** \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
+Use \`<div data-widget="<id>" data-config='{...}'></div>\` (single quotes outside, valid JSON inside):
+- **Core:** \`quiz\` (\`mcq\` 0-based \`correct\`, \`tf\`, \`fill\` + optional numeric \`tolerance\`; require \`explanation\`), \`random-picker\` (\`{"max":30}\` or \`{"items":["Team A","Team B"]}\`).
+- **DTSo Pack (17, auto-loaded only when used):** \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
 
-## Quy tắc & Tiêu chí hoàn thành
+## Guardrails & Verification
 
-1. **Offline 100%:** Cấm \`http(s)://\` trong \`<script>/<link>/<img>\`; không xuất \`<script src>\`, \`Reveal.initialize()\` hay \`@@QUIZ_ENGINE@@\`.
-2. **CSS token:** Không hardcode mã màu hex trong inline \`style="..."\` (trừ \`<svg>\`); dùng \`var(--accent)\`, \`var(--bg-card)\`, \`var(--signal-0)\`, \`var(--signal-1)\`.
-3. **Sư phạm HVHQ:** Đủ Bìa (\`<h1>\`), KTBC (\`random-picker\`), ≥ 3 quiz, Tổng kết; **≤ 1 bài tập tương tác**/slide; mỗi \`<section>\` có \`<aside class="notes">\`; mọi \`<img>\` có \`alt\`; không lặp logo HVHQ.
-4. **Kiểm chứng & Môi trường:** \`scripts/build_web.py\` dùng Python 3 stdlib (chạy trên Linux, macOS, Windows và cloud sandbox; đã được kiểm thử đơn vị trong kho mã nguồn gốc — chạy độc lập trong gói xuất nên không đính kèm thư mục test). Hoàn thành khi báo cáo JSON tự kiểm chứng đạt \`ok: true\` (0 marker thừa, 0 URL ngoài, 0 ảnh chưa nhúng) và đáp án toán học đã xác minh.
+1. **100% Offline:** No \`http(s)://\` in \`<script>/<link>/<img>/CSS\`; no inline \`<script>\`, \`<iframe>\`, \`on*=\`, \`Reveal.initialize()\`, or \`@@QUIZ_ENGINE@@\`.
+2. **Theme Tokens:** No hardcoded hex in inline \`style="..."\` (except \`<svg>\`); use \`var(--accent)\`, \`var(--bg-card)\`, \`var(--text-primary)\`, \`var(--border-color)\`.
+3. **Pedagogy:** Cover \`<h1>\`, progressive \`fragment fade-up\`, ≥ 2–3 quizzes (≤ 1 exercise/slide), Summary slide, \`<aside class="notes">\` on every slide, \`alt\` on every \`<img>\`.
+4. **Done Criteria:** Confirm \`build_web.py\` returns \`ok: true\` (0 leftover markers, 0 external URLs, 0 invalid widget JSON, 0 unresolved images).
 `;
   assertSkillMdLimits('Gemini', content);
   return content;
@@ -1730,58 +2161,62 @@ Dùng duy nhất \`<div data-widget="<id>" data-config='{...}'></div>\` (nháy �
 export function buildChatgptSkillMd() {
   const content = `${buildPortableSkillFrontmatter()}
 
-# Interactive Slides HVHQ (v${PACKAGE_VERSION} — ChatGPT Web Plugin & Codex)
+# Interactive Slides (v${PACKAGE_VERSION} — ChatGPT Web Plugin & Codex)
 
-Chuyển giáo án PPTX/PDF/Markdown (Điện tử số & học phần Học viện Hải quân) thành **1 tệp HTML5 Reveal.js 5.2 offline 100%** kèm Chalkboard (\`B\`/\`C\`), KaTeX, Toolbar 20–56px, quay số, quiz và 17 mô phỏng Điện tử số.
+Convert PPTX, PDF, or Markdown lecture notes for **any subject** (STEM, Economics, Law, History, Medicine, Languages, Military, Digital Electronics) into **1 self-contained offline HTML5 Reveal.js 5.2 deck** with Chalkboard (\`B\`/\`C\`), Menu (\`M\`), Speaker Notes (\`S\`), A+/A- scaling (20–56px), bilingual UI (\`vi\`/\`en\`), quizzes, random picker, optional KaTeX, and optional subject packs.
 
-## Tài liệu & công cụ đi kèm
+## Progressive Disclosure References
 
-- \`references/authoring-contract.md\`: hợp đồng 3 marker, \`.diagram-img\`, \`truth-table.hidden\`, \`kmap.indexing\`.
-- \`references/slide-patterns.md\`: 12 mẫu \`<section>\` chuẩn HVHQ (Bìa, KTBC, công thức, mô phỏng, bài tập, tổng kết).
-- \`references/pedagogy-hvhq.md\`: chuẩn sư phạm HVHQ, thuật ngữ Điện tử số Tiếng Việt, bảo toàn GIF động Proteus.
-- \`references/widget-catalog.md\`: schema JSON đủ 19 widget tương tác.
-- \`scripts/build_web.py\` & \`assets/TEMPLATE-offline.html\`: trình build Python 3 stdlib và khung runtime offline.
+Load only what the current lesson needs:
+- \`references/authoring-contract.md\`: 4-marker format (\`@@META@@\`, \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`), widget contract, \`.diagram-img\`.
+- \`references/slide-patterns.md\`: reusable \`<section>\` layout patterns (cover, columns, visuals, quizzes, summary).
+- \`references/pedagogy-general.md\`: default universal classroom pedagogy (all subjects, \`vi\`/\`en\`).
+- \`references/widget-catalog.md\`: JSON schemas for core & domain widgets.
+- \`references/pedagogy-hvhq.md\`: load **only** for Học viện Hải quân (HVHQ) or Digital Electronics (DTSo).
+- \`scripts/build_web.py\` & \`assets/TEMPLATE-offline.html\`: Python 3 stdlib builder (Linux/macOS/Windows) & offline runtime.
 
-## Quy trình 2 bước (ChatGPT Web / Code Interpreter)
+## 2-Step Workflow (ChatGPT Web / Code Interpreter)
 
-1. **Dàn ý (Checkpoint):** Phân tích tệp đính kèm (\`/mnt/data/*.pptx\`, \`.pdf\`, \`.md\`) hoặc chủ đề → trình bày danh sách slide + phân bổ widget/quiz chờ duyệt nhanh (bỏ qua nếu yêu cầu xuất ngay).
-2. **Ghi \`content.md\` & xuất thẳng tệp \`.html\` tải về:**
-   - Viết \`content.md\` gồm 3 marker (\`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\` tùy chọn, \`@@SLIDES@@\`), giữ ảnh bằng \`<img class="diagram-img" src="image1.png" alt="Mô tả rõ">\` (hoặc \`slide-01-img-01.png\`).
-   - Chạy trực tiếp trong Code Interpreter / Python sandbox:
+1. **Outline Checkpoint:** Inspect attached files (\`/mnt/data/*.pptx\`, \`.pdf\`, \`.md\`) or topic → propose slide list + quiz/widget plan for approval (skip if asked to build immediately).
+2. **Write \`content.md\` & Build Downloadable \`.html\`:**
+   - Write \`content.md\` with \`@@META@@\` (optional), \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`, keeping PPTX images as \`<img class="diagram-img" src="image1.png" alt="Description">\`.
+   - Run in Code Interpreter / Python sandbox:
      \`\`\`bash
-     python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --pptx /mnt/data/<file>.pptx --out /mnt/data/<slug>-offline.html
+     python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --pptx auto --out /mnt/data/<slug>-offline.html
      \`\`\`
-     (Hỗ trợ \`--pptx auto\` tự tìm \`.pptx\` trong \`/mnt/data\` hoặc CWD; giữ nguyên GIF động Proteus. Bỏ \`--pptx\` nếu không có PowerPoint.)
-   - Xác nhận JSON trả về (\`ok: true\`, 0 marker thừa, 0 URL ngoài, 0 ảnh chưa tìm thấy) rồi trả trực tiếp **link tải \`/mnt/data/<slug>-offline.html\`**.
-   - **Dự phòng (không có Code Interpreter):** xuất khối văn bản thuần 3 marker để giảng viên dán vào \`merge.html\` (+ kéo thả \`.pptx\`).
+     Flags: \`--profile general|hvhq\`, \`--pack auto|none|dtso\`, \`--logo auto|none|hvhq|<path>\`, \`--lang <bcp47>\`, \`--no-katex\` (omit \`--pptx\` if no PowerPoint). Unused KaTeX, DTSo pack & HVHQ logo are auto-stripped.
+   - Verify JSON summary (\`ok: true\`, 0 leftover markers, 0 external URLs, 0 invalid widget JSON, 0 unresolved images) and return \`/mnt/data/<slug>-offline.html\`.
+   - **Fallback (no Code Interpreter):** output plain-text markers for \`merge.html\` (+ drag-drop \`.pptx\`).
 
-## Định dạng 3 marker chuẩn
+## 4-Marker Format (\`@@META@@\` Optional)
 
 \`\`\`html
+@@META@@
+{"lang":"vi","profile":"general","packs":["auto"],"logo":"none"}
 @@TITLE@@
-Tên bài giảng ngắn gọn
+Concise Lecture Title
 @@THEME_OVERRIDE@@
-/* Tùy chọn: chỉ ghi đè biến màu :root nếu cần */
+/* Optional :root CSS token overrides */
 @@SLIDES@@
 <section class="slide-center">
-  <h1>TIÊU ĐỀ BÀI GIẢNG</h1>
-  <p class="subtitle">Học phần • Chương / Bài</p>
-  <aside class="notes">Lời dẫn mở đầu cho giảng viên.</aside>
+  <h1>LECTURE TITLE</h1>
+  <p class="subtitle">Subject • Module</p>
+  <aside class="notes">Opening speaker cues.</aside>
 </section>
 \`\`\`
 
-## Hợp đồng 19 widget (\`data-widget\` + \`data-config\`)
+## Widget Contract (\`data-widget\` + \`data-config\`)
 
-Dùng duy nhất \`<div data-widget="<id>" data-config='{...}'></div>\` (nháy đơn ngoài, JSON nháy kép trong):
-- **Core (2):** \`quiz\` (\`mcq\`/\`tf\`/\`fill\`, \`correct\` nguyên 0-based cho MCQ, bắt buộc \`explanation\`), \`random-picker\` (\`{"max":23}\`).
-- **Điện tử số (17):** \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
+Use \`<div data-widget="<id>" data-config='{...}'></div>\` (single quotes outside, valid JSON inside):
+- **Core:** \`quiz\` (\`mcq\` 0-based \`correct\`, \`tf\`, \`fill\` + optional numeric \`tolerance\`; require \`explanation\`), \`random-picker\` (\`{"max":30}\` or \`{"items":["Team A","Team B"]}\`).
+- **DTSo Pack (17, auto-loaded only when used):** \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
 
-## Quy tắc & Tiêu chí hoàn thành
+## Guardrails & Verification
 
-1. **Offline 100%:** Cấm \`http(s)://\` trong \`<script>/<link>/<img>\`; không xuất \`<script src>\`, \`Reveal.initialize()\` hay \`@@QUIZ_ENGINE@@\`.
-2. **CSS token:** Không hardcode mã màu hex trong inline \`style="..."\` (trừ \`<svg>\`); dùng \`var(--accent)\`, \`var(--bg-card)\`, \`var(--signal-0)\`, \`var(--signal-1)\`.
-3. **Sư phạm HVHQ:** Đủ Bìa (\`<h1>\`), KTBC (\`random-picker\`), ≥ 3 quiz, Tổng kết; **≤ 1 bài tập tương tác**/slide; mỗi \`<section>\` có \`<aside class="notes">\`; mọi \`<img>\` có \`alt\`; không lặp logo HVHQ.
-4. **Kiểm chứng & Môi trường:** \`scripts/build_web.py\` dùng Python 3 stdlib (chạy trên Linux, macOS, Windows và Code Interpreter; đã được kiểm thử đơn vị trong kho mã nguồn gốc — chạy độc lập trong gói xuất nên không đính kèm thư mục test). Hoàn thành khi báo cáo JSON đạt \`ok: true\` (0 marker thừa, 0 URL ngoài, 0 ảnh lỗi) và đáp án toán học đã xác minh.
+1. **100% Offline:** No \`http(s)://\` in \`<script>/<link>/<img>/CSS\`; no inline \`<script>\`, \`<iframe>\`, \`on*=\`, \`Reveal.initialize()\`, or \`@@QUIZ_ENGINE@@\`.
+2. **Theme Tokens:** No hardcoded hex in inline \`style="..."\` (except \`<svg>\`); use \`var(--accent)\`, \`var(--bg-card)\`, \`var(--text-primary)\`, \`var(--border-color)\`.
+3. **Pedagogy:** Cover \`<h1>\`, progressive \`fragment fade-up\`, ≥ 2–3 quizzes (≤ 1 exercise/slide), Summary slide, \`<aside class="notes">\` on every slide, \`alt\` on every \`<img>\`.
+4. **Done Criteria:** Confirm \`build_web.py\` returns \`ok: true\` before returning \`/mnt/data/<slug>-offline.html\`.
 `;
   assertSkillMdLimits('ChatGPT', content);
   return content;
@@ -1794,24 +2229,24 @@ export function buildChatgptPluginManifest() {
     name: 'interactive-slides',
     version: PACKAGE_VERSION,
     description:
-      'Chuyển giáo án PPTX/PDF/Markdown thành bài giảng tương tác HTML5 offline 100% (Reveal.js 5.2, KaTeX, 19 widget Điện tử số, quiz tự kiểm chứng) cho giảng đường Học viện Hải quân.',
-    author: { name: 'HVHQ Digital Electronics Team' },
+      'Convert PPTX, PDF, or Markdown lecture notes for any subject (STEM, Economics, Law, History, Medicine, Languages, Military, and Digital Electronics) into 100% offline interactive HTML5 Reveal.js slides.',
+    author: { name: 'Interactive Slides Team' },
     license: 'ISC',
-    keywords: ['education', 'digital-electronics', 'revealjs', 'interactive-slides', 'offline'],
+    keywords: ['education', 'interactive-slides', 'revealjs', 'offline', 'multi-subject', 'digital-electronics'],
     extensions: {
       'com.openai': {
         interface: {
-          displayName: 'Interactive Slides HVHQ',
+          displayName: 'Interactive Slides',
           shortDescription:
-            'Tạo bài giảng tương tác HTML5 offline (Reveal.js + 19 widget Điện tử số) từ PPTX/PDF/MD',
+            'Create 100% offline interactive HTML5 Reveal.js lectures for any subject from PPTX, PDF, or Markdown',
           longDescription:
-            'Chuyển đổi giáo án PowerPoint/PDF/Markdown thành 1 tệp bài giảng HTML5 tự chứa chạy offline hoàn toàn trên giảng đường, tích hợp bảng đen Chalkboard, công thức KaTeX, quay số học viên, quiz 3 dạng và 17 mô phỏng Điện tử số (cổng logic, giản đồ xung, bìa Karnaugh SOP/POS, mạch tổ hợp, IC 74xx, Flip-Flop, bộ đếm).',
-          developerName: 'HVHQ Digital Electronics Team',
+            'Convert PowerPoint, PDF, or Markdown lecture notes across STEM, Economics, Law, History, Medicine, Languages, Military Studies, and Digital Electronics into a single offline HTML5 Reveal.js 5.2 presentation with Chalkboard, bilingual UI (vi/en), quizzes (MCQ/TF/Fill with numeric tolerance), random picker (numbers or custom teams), optional KaTeX math, and tree-shaken domain widget packs.',
+          developerName: 'Interactive Slides Team',
           category: 'Education',
           capabilities: ['Read', 'Write'],
           defaultPrompt: [
-            'Dùng @interactive-slides chuyển tệp PPTX đính kèm thành bài giảng HTML5 offline chuẩn Học viện Hải quân.',
-            'Dùng @interactive-slides tạo slide tương tác Điện tử số kèm bìa Karnaugh, mô phỏng Flip-Flop và 4 câu quiz.'
+            'Dùng @interactive-slides chuyển tệp PPTX/PDF/MD đính kèm thành bài giảng tương tác HTML5 offline hoàn chỉnh kèm quiz và ghi chú giảng viên.',
+            'Use @interactive-slides to convert this lecture outline into an offline interactive HTML5 Reveal.js deck with quizzes and speaker notes.'
           ],
           brandColor: '#00B8D4',
           composerIcon: './assets/icon.png',
@@ -1841,9 +2276,9 @@ export function buildCodexPluginManifest() {
 export function buildOpenAiAgentYaml() {
   return [
     'interface:',
-    '  display_name: "Interactive Slides HVHQ"',
-    '  short_description: "Tạo bài giảng tương tác HTML5 offline (Reveal.js + 19 widget Điện tử số)"',
-    '  default_prompt: "Sử dụng $interactive-slides để chuyển tài liệu đính kèm thành bài giảng HTML5 offline hoàn chỉnh theo chuẩn Học viện Hải quân."',
+    '  display_name: "Interactive Slides"',
+    '  short_description: "Create 100% offline interactive HTML5 Reveal.js lectures for any subject from PPTX/PDF/MD"',
+    '  default_prompt: "Sử dụng $interactive-slides để chuyển tài liệu đính kèm thành bài giảng tương tác HTML5 offline hoàn chỉnh cho môn học này."',
     'policy:',
     '  allow_implicit_invocation: true',
     ''
@@ -1853,9 +2288,9 @@ export function buildOpenAiAgentYaml() {
 /** Build official OpenAI local/repo marketplace catalog (.agents/plugins/marketplace.json) */
 export function buildMarketplaceManifest() {
   return {
-    name: 'interactive-slides-hvhq',
+    name: 'interactive-slides',
     interface: {
-      displayName: 'Interactive Slides HVHQ Marketplace'
+      displayName: 'Interactive Slides Marketplace'
     },
     plugins: [
       {
@@ -1885,9 +2320,9 @@ function buildGeminiSkillReadme(geminiRootDir, files) {
 2. Chọn 1 trong 2 cách tải lên:
    - **Upload ZIP (khuyên dùng):** tải thẳng tệp \`interactive-slides-gemini-skill.zip\` (\`SKILL.md\` đã đặt đúng ở thư mục gốc của ZIP theo chuẩn Google Help).
    - **Upload Folder:** chọn nguyên thư mục \`interactive-slides/\` (tên thư mục khớp chính xác \`name: interactive-slides\`).
-3. Khi soạn bài giảng, gọi skill bằng \`/\` hoặc \`@interactive-slides\` và đính kèm tệp \`.pptx\` / \`.pdf\` / \`.md\` giáo án:
-   - Nếu phiên Gemini có **Python sandbox**, Gemini sẽ tự chạy \`scripts/build_web.py\` để xuất thẳng 1 tệp \`.html\` offline kèm ảnh (giữ nguyên GIF động Proteus).
-   - Nếu phiên Gemini không bật sandbox, Gemini sẽ xuất khối văn bản 3 marker để giảng viên ghép bằng \`merge.html\` (xem mục 3).
+3. Khi soạn bài giảng cho bất kỳ môn học nào, gọi skill bằng \`/\` hoặc \`@interactive-slides\` và đính kèm tệp \`.pptx\` / \`.pdf\` / \`.md\` giáo án:
+   - Nếu phiên Gemini có **Python sandbox**, Gemini sẽ tự chạy \`scripts/build_web.py\` để xuất thẳng 1 tệp \`.html\` offline gọn nhẹ (tự cắt gọn KaTeX/widget chưa dùng, trích ảnh PPTX & giữ GIF động).
+   - Nếu phiên Gemini không bật sandbox, Gemini sẽ xuất khối văn bản marker để giảng viên ghép bằng \`merge.html\` (xem mục 3).
 
 ## 2. Cài đặt trên Gemini CLI
 
@@ -1909,7 +2344,7 @@ cp -r exports/gemini-skill/interactive-slides ~/.gemini/skills/interactive-slide
 ## 3. Dùng kèm \`merge.html\` khi không có Python sandbox
 
 1. Mở trực tiếp tệp \`merge.html\` trên máy tính bằng Chrome/Edge/Firefox (chạy offline 100%, không cần Node.js hay Python).
-2. Dán nội dung 3 marker (\`@@TITLE@@\`, \`@@SLIDES@@\`) mà Gemini vừa xuất ra.
+2. Dán nội dung marker (\`@@META@@\` tùy chọn, \`@@TITLE@@\`, \`@@SLIDES@@\`) mà Gemini vừa xuất ra; chọn chế độ **Logo / Hồ sơ** nếu cần.
 3. Nếu bài giảng gốc có hình ảnh, kéo thả tệp \`.pptx\` hoặc các tệp ảnh vào ô **Đính kèm ảnh / .pptx** (hỗ trợ cả tên \`imageN.ext\` lẫn bí danh \`slide-NN-img-MM.ext\`).
 4. Bấm **Ghép & Tải HTML** để nhận 1 tệp \`.html\` trình chiếu ngay trên máy chiếu giảng đường.
 
@@ -1967,8 +2402,8 @@ Sau đó kích hoạt \`interactive-slides\` trong danh sách plugin đã cài.
 
 ## 3. Tài khoản ChatGPT Free / Plus chưa bật Plugins
 
-- **Dùng ChatGPT Projects:** Tạo Project mới → dán nội dung \`interactive-slides/skills/interactive-slides/SKILL.md\` vào **Project Instructions** → tải 5 tệp lên **Project Files** (\`references/authoring-contract.md\`, \`references/slide-patterns.md\`, \`references/pedagogy-hvhq.md\`, \`references/widget-catalog.md\`, \`assets/TEMPLATE-offline.html\`, kèm \`scripts/build_web.py\` nếu có Code Interpreter).
-- **Ghép offline không cần Code Interpreter:** Sao chép đầu ra 3 marker → mở \`merge.html\` trên trình duyệt → kéo thả \`.pptx\`/ảnh nếu có → bấm **Ghép & Tải HTML**.
+- **Dùng ChatGPT Projects:** Tạo Project mới → dán nội dung \`interactive-slides/skills/interactive-slides/SKILL.md\` vào **Project Instructions** → tải các tệp tham chiếu lên **Project Files** (\`references/authoring-contract.md\`, \`references/slide-patterns.md\`, \`references/pedagogy-general.md\`, \`references/pedagogy-hvhq.md\`, \`references/widget-catalog.md\`, \`assets/TEMPLATE-offline.html\`, kèm \`scripts/build_web.py\` nếu có Code Interpreter).
+- **Ghép offline không cần Code Interpreter:** Sao chép đầu ra marker → mở \`merge.html\` trên trình duyệt → chọn Logo/Hồ sơ & kéo thả \`.pptx\`/ảnh nếu có → bấm **Ghép & Tải HTML**.
 
 ## Danh sách tệp đóng gói
 
@@ -2062,6 +2497,7 @@ export function exportBundles(options = {}) {
 
   const rawAuthoring = readRef('references/authoring-contract.md');
   const rawPatterns = readRef('references/slide-patterns.md');
+  const rawPedagogyGeneral = readRef('references/pedagogy-general.md');
   const pedagogy = readRef('references/pedagogy-hvhq.md');
   const terminology = readRef('references/terminology-vi.md');
   const buildWebPy = fs.readFileSync(path.join(PROJECT_ROOT, 'scripts', 'build_web.py'));
@@ -2104,6 +2540,7 @@ export function exportBundles(options = {}) {
   };
   const skillAuthoringContract = stripCliReferences(rawAuthoring, skillStripOpts) + '\n';
   const skillSlidePatterns = stripCliReferences(rawPatterns, skillStripOpts) + '\n';
+  const skillPedagogyGeneral = stripCliReferences(rawPedagogyGeneral, skillStripOpts) + '\n';
   const skillPedagogyTerms = combineMarkdown(
     `Sư phạm HVHQ & Chuẩn thuật ngữ Điện tử số (v${PACKAGE_VERSION})`,
     [
@@ -2150,6 +2587,7 @@ export function exportBundles(options = {}) {
     { name: 'SKILL.md', data: Buffer.from(geminiSkillMd, 'utf8') },
     { name: 'references/authoring-contract.md', data: Buffer.from(skillAuthoringContract, 'utf8') },
     { name: 'references/slide-patterns.md', data: Buffer.from(skillSlidePatterns, 'utf8') },
+    { name: 'references/pedagogy-general.md', data: Buffer.from(skillPedagogyGeneral, 'utf8') },
     { name: 'references/pedagogy-hvhq.md', data: Buffer.from(skillPedagogyTerms, 'utf8') },
     { name: 'references/widget-catalog.md', data: Buffer.from(skillWidgetCatalog, 'utf8') },
     { name: 'scripts/build_web.py', data: buildWebPy, executable: true },
@@ -2173,11 +2611,11 @@ export function exportBundles(options = {}) {
     },
     {
       name: 'interactive-slides/scripts/build_web.py',
-      role: 'Trình build Python 3 stdlib (trích ảnh PPTX, giữ GIF động Proteus, tự kiểm chứng)'
+      role: 'Trình build Python 3 stdlib (tự cắt gọn KaTeX/widget, trích ảnh PPTX, tự kiểm chứng)'
     },
     {
       name: 'interactive-slides/assets/TEMPLATE-offline.html',
-      role: 'Khung runtime Reveal.js + KaTeX + 19 widget offline nhúng sẵn'
+      role: 'Khung runtime Reveal.js + KaTeX + 19 widget offline nhúng sẵn kèm sentinel cắt gọn'
     },
     {
       name: 'merge.html',
@@ -2210,6 +2648,10 @@ export function exportBundles(options = {}) {
     {
       name: 'skills/interactive-slides/references/slide-patterns.md',
       data: Buffer.from(skillSlidePatterns, 'utf8')
+    },
+    {
+      name: 'skills/interactive-slides/references/pedagogy-general.md',
+      data: Buffer.from(skillPedagogyGeneral, 'utf8')
     },
     {
       name: 'skills/interactive-slides/references/pedagogy-hvhq.md',

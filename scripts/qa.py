@@ -74,6 +74,7 @@ def run_qa(
     katex_error_total = 0
     broken_images_all: list[dict[str, Any]] = []
     logo_overlaps_all: list[dict[str, Any]] = []
+    logo_indent_leaks_all: list[dict[str, Any]] = []
 
     plugin_buttons_report: dict[str, Any] = {"passed": True, "checked": []}
     plugin_smoke_report: dict[str, Any] = {"tested": ["B", "C", "M"], "passed": True, "errors_added": 0}
@@ -149,19 +150,24 @@ def run_qa(
             page.wait_for_timeout(250)
             total_slides = int(page.evaluate("() => Reveal.getTotalSlides()"))
 
-            # Check global .hvhq-logo image load integrity (if present)
-            logo_broken = page.evaluate(
+            # Check global .deck-logo / .hvhq-logo image load integrity (if present)
+            logos_broken = page.evaluate(
                 """() => {
-                    const logo = document.querySelector('img.hvhq-logo');
-                    if (!logo) return null;
-                    if (!logo.complete || logo.naturalWidth === 0) {
-                        return { slide: 'global', alt: logo.alt || 'hvhq-logo', src: (logo.getAttribute('src') || '').slice(0, 60) };
-                    }
-                    return null;
+                    const broken = [];
+                    document.querySelectorAll('img.deck-logo, img.hvhq-logo').forEach((logo) => {
+                        if (!logo.complete || logo.naturalWidth === 0) {
+                            broken.push({
+                                slide: 'global',
+                                alt: logo.alt || 'deck-logo',
+                                src: (logo.getAttribute('src') || '').slice(0, 60)
+                            });
+                        }
+                    });
+                    return broken;
                 }"""
             )
-            if logo_broken:
-                broken_images_all.append(logo_broken)
+            for lb in logos_broken:
+                broken_images_all.append(lb)
 
             # Check global .widget-error and .katex-error counts across full DOM
             dom_error_counts = page.evaluate(
@@ -258,12 +264,13 @@ def run_qa(
                         });
 
                         let logoOverlap = null;
+                        let logoIndentLeak = null;
                         if (!isCover) {
-                            const logo = document.querySelector('.hvhq-logo');
+                            const logo = document.querySelector('.deck-logo, .hvhq-logo');
+                            const h2s = Array.from(cur.querySelectorAll('h2'));
                             if (logo) {
                                 const lr = logo.getBoundingClientRect();
                                 if (lr.width > 0 && lr.height > 0) {
-                                    const h2s = Array.from(cur.querySelectorAll('h2'));
                                     for (const h2 of h2s) {
                                         const hr = h2.getBoundingClientRect();
                                         if (hr.width <= 0 || hr.height <= 0) continue;
@@ -279,6 +286,22 @@ def run_qa(
                                         }
                                     }
                                 }
+                            } else if (!cur.classList.contains('slide-center')) {
+                                // No logo present: non-cover <h2> must NOT retain wasted logo margin-left >= 50px
+                                for (const h2 of h2s) {
+                                    const hr = h2.getBoundingClientRect();
+                                    if (hr.width <= 0 || hr.height <= 0) continue;
+                                    const cs = getComputedStyle(h2);
+                                    const ml = parseFloat(cs.marginLeft) || 0;
+                                    const mr = parseFloat(cs.marginRight) || 0;
+                                    if (ml >= 50 && Math.abs(ml - mr) > 2) {
+                                        logoIndentLeak = {
+                                            h2: (h2.textContent || '').trim().slice(0, 60),
+                                            marginLeftPx: Math.round(ml * 10) / 10
+                                        };
+                                        break;
+                                    }
+                                }
                             }
                         }
 
@@ -290,7 +313,8 @@ def run_qa(
                             brokenImgs,
                             widgetErrors: cur.querySelectorAll('.widget-error').length,
                             katexErrors: cur.querySelectorAll('.katex-error').length,
-                            logoOverlap
+                            logoOverlap,
+                            logoIndentLeak
                         };
                     }""",
                     is_cover,
@@ -310,6 +334,8 @@ def run_qa(
                     broken_images_all.append({"slide": [h, v], **bim})
                 if m["logoOverlap"] is not None:
                     logo_overlaps_all.append({"slide": [h, v], **m["logoOverlap"]})
+                if m["logoIndentLeak"] is not None:
+                    logo_indent_leaks_all.append({"slide": [h, v], **m["logoIndentLeak"]})
 
             while steps_taken < max_steps:
                 indices = page.evaluate("() => Reveal.getIndices()")
@@ -354,7 +380,7 @@ def run_qa(
                 "errors_added": err_after - err_before,
             }
 
-            # Interactive Widget Test 1: First Quiz (.quiz .quiz-option -> .quiz-badge)
+            # Interactive Widget Test 1: First Quiz (.quiz .quiz-option -> non-empty .quiz-badge; works for vi & en)
             quiz_target = page.evaluate(
                 """() => {
                     const opt = document.querySelector('.reveal .slides section .quiz .quiz-option');
@@ -375,17 +401,26 @@ def run_qa(
                         ".reveal .slides section.present .quiz .quiz-badge",
                         timeout=3_000,
                     )
-                    badge_text = page.locator(".reveal .slides section.present .quiz .quiz-badge").first.inner_text()
-                    widget_checks["quiz"]["passed"] = True
-                    widget_checks["quiz"]["badge_text"] = badge_text.strip()
+                    badge_text = (
+                        page.locator(".reveal .slides section.present .quiz .quiz-badge")
+                        .first.inner_text()
+                        .strip()
+                    )
+                    widget_checks["quiz"]["passed"] = len(badge_text) > 0
+                    widget_checks["quiz"]["badge_text"] = badge_text
                 except Exception as exc:
                     widget_checks["quiz"]["passed"] = False
                     widget_checks["quiz"]["error"] = str(exc)
 
-            # Interactive Widget Test 2: First Random Picker (.rp-spin-btn -> .rp-display)
+            # Interactive Widget Test 2: First Random Picker (.rp-spin-btn or QUAY SỐ/PICK button -> .rp-display.rp-done)
             rp_target = page.evaluate(
                 """() => {
-                    const btn = document.querySelector('.reveal .slides section .rp-spin-btn');
+                    let btn = document.querySelector('.reveal .slides section .rp-spin-btn');
+                    if (!btn) {
+                        btn = Array.from(document.querySelectorAll('.reveal .slides section .rp-wrapper button')).find(
+                            (b) => /QUAY\\s*SỐ|PICK|SPIN/i.test(b.textContent || '')
+                        ) || null;
+                    }
                     if (!btn) return null;
                     const sec = btn.closest('section');
                     const idx = Reveal.getIndices(sec);
@@ -397,7 +432,14 @@ def run_qa(
                 page.evaluate("({h, v}) => Reveal.slide(h, v, 99)", rp_target)
                 page.wait_for_timeout(120)
                 try:
-                    page.locator(".reveal .slides section.present .rp-spin-btn").first.click(timeout=3_000)
+                    spin_loc = page.locator(".reveal .slides section.present .rp-spin-btn")
+                    if spin_loc.count() > 0:
+                        spin_loc.first.click(timeout=3_000)
+                    else:
+                        page.locator(
+                            ".reveal .slides section.present .rp-wrapper button",
+                            has_text=re.compile(r"QUAY\s*SỐ|PICK|SPIN", re.IGNORECASE),
+                        ).first.click(timeout=3_000)
                     page.wait_for_selector(
                         ".reveal .slides section.present .rp-display.rp-done",
                         timeout=4_000,
@@ -505,6 +547,7 @@ def run_qa(
         and widget_error_total == 0
         and katex_error_total == 0
         and len(logo_overlaps_all) == 0
+        and len(logo_indent_leaks_all) == 0
     )
     plugins_passed = plugin_buttons_report["passed"] and plugin_smoke_report["passed"]
     font_scale_passed = (
@@ -542,6 +585,7 @@ def run_qa(
             "widget_errors": widget_error_total,
             "katex_errors": katex_error_total,
             "logo_h2_overlaps": logo_overlaps_all,
+            "logo_indent_leaks": logo_indent_leaks_all,
         },
         "plugin_checks": {
             "passed": plugins_passed,

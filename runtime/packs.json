@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "packs": {
+    "core": {
+      "css": [
+        "runtime/css/components-core.css"
+      ],
+      "files": [
+        "runtime/js/core/menu-patch.js",
+        "runtime/js/core/registry.js",
+        "runtime/js/core/toolbar.js",
+        "runtime/js/core/quiz-engine.js",
+        "runtime/js/core/random-picker.js",
+        "runtime/js/core/reveal-init.js"
+      ],
+      "widgets": [
+        "quiz",
+        "random-picker"
+      ],
+      "exerciseWidgets": []
+    },
+    "dtso": {
+      "title": "Điện tử số (Digital Electronics)",
+      "css": [
+        "runtime/css/components-dtso.css"
+      ],
+      "files": [
+        "runtime/js/widgets/dtso/logic-core.js",
+        "runtime/js/widgets/dtso/quine-mccluskey.js",
+        "runtime/js/widgets/dtso/gate-simulator.js",
+        "runtime/js/widgets/dtso/timing-diagram.js",
+        "runtime/js/widgets/dtso/circuit-builder.js",
+        "runtime/js/widgets/dtso/combined-circuit.js",
+        "runtime/js/widgets/dtso/karnaugh-map.js",
+        "runtime/js/widgets/dtso/number-converter.js",
+        "runtime/js/widgets/dtso/code-converter.js",
+        "runtime/js/widgets/dtso/boolean-algebra.js",
+        "runtime/js/widgets/dtso/ic-pinout.js",
+        "runtime/js/widgets/dtso/gate-conversion.js",
+        "runtime/js/widgets/dtso/conversion-exercise.js",
+        "runtime/js/widgets/dtso/gate-exercise.js",
+        "runtime/js/widgets/dtso/ff-simulator.js",
+        "runtime/js/widgets/dtso/counter-simulator.js"
+      ],
+      "widgets": [
+        "gate-simulator",
+        "truth-table",
+        "timing-diagram",
+        "circuit-builder",
+        "combined-circuit",
+        "kmap",
+        "number-converter",
+        "code-converter",
+        "boolean-demo",
+        "boolean-steps",
+        "ic-pinout",
+        "gate-conversion",
+        "conversion-exercise",
+        "tt-exercise",
+        "td-exercise",
+        "ff-simulator",
+        "counter-simulator"
+      ],
+      "exerciseWidgets": [
+        "conversion-exercise",
+        "tt-exercise",
+        "td-exercise"
+      ],
+      "legacySelectors": [
+        ".gate-sim",
+        ".truth-table-widget",
+        ".timing-diagram-widget",
+        ".circuit-builder",
+        ".combined-circuit",
+        ".karnaugh-map",
+        ".number-converter",
+        ".code-converter",
+        ".boolean-demo",
+        ".boolean-steps",
+        ".ic-pinout",
+        ".gate-conversion",
+        ".conversion-exercise",
+        ".truth-table-exercise",
+        ".timing-diagram-exercise",
+        ".ff-simulator",
+        ".counter-simulator"
+      ],
+      "verifier": "scripts/verifiers/dtso.mjs"
+    }
+  },
+  "profiles": {
+    "general": {
+      "id": "general",
+      "logo": "none",
+      "lang": "vi",
+      "pedagogy": "general",
+      "requireKtbc": false,
+      "minQuizzes": 2
+    },
+    "hvhq": {
+      "id": "hvhq",
+      "logo": "runtime/vendor/logo-hvhq.png",
+      "logoAlt": "Logo Học viện Hải quân",
+      "logoClass": "deck-logo hvhq-logo",
+      "lang": "vi",
+      "pedagogy": "hvhq",
+      "requireKtbc": true,
+      "minQuizzes": 3
+    }
+  }
+}

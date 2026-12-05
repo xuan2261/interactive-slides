@@ -1,5 +1,19 @@
 # Nhật ký phiên bản (CHANGELOG)
 
+## [5.3.0] — Nền tảng Tách rời Đa môn học (Phase 1 Multi-Subject Decoupling Foundation, 2026)
+
+### Kiến trúc & tính năng mới
+
+- **Tách 3 lớp qua `runtime/packs.json` & `scripts/packs.mjs`:** phân tách rành mạch lõi `core` (`runtime/css/components-core.css`, `quiz`, `random-picker`, `toolbar`, `EduWidgets.i18n`), toán học tùy chọn `katex` và các gói chuyên ngành (`dtso` với `runtime/css/components-dtso.css` + 17 widget Điện tử số).
+- **Cắt gọn tự động đồng bộ qua HTML sentinel blocks:** `scripts/build.mjs`, `scripts/build_web.py` và `merge.html` cùng áp dụng tree-shaking (`--pack auto`), cắt bỏ toàn bộ mã KaTeX và pack chuyên ngành không dùng — thu gọn bài giảng phi-STEM xuống **≤ 450 KB** mà vẫn tương thích 100% với các bài Điện tử số & HVHQ.
+- **Siêu dữ liệu `@@META@@` & cờ CLI đa môn:** bổ sung marker JSON tùy chọn `@@META@@` (`lang`, `profile`, `packs`, `logo`) cùng các cờ `--profile general|hvhq`, `--pack auto`, `--logo none|hvhq|<path>`, `--lang vi|en`.
+- **Chuẩn hóa logo `body.has-deck-logo` & `.deck-logo`:** khái quát hóa `.hvhq-logo` thành `.deck-logo` (giữ tương thích ngược), chỉ dành vùng đệm lề trái `<h2>` khi thực sự có logo góc trái (`body.has-deck-logo`).
+- **Bản địa hóa song ngữ & nâng cấp core widgets:** bổ sung `EduWidgets.i18n` tự động nhận `vi`/`en` từ `<html lang>`, thêm `tolerance` cho câu hỏi điền số (`quiz` `type: "fill"`), và thêm chế độ danh sách tùy biến `items[]` + `label` cho `random-picker`.
+- **Verifier dạng plugin & kiểm định theo hồ sơ:** tách bộ kiểm chứng mạch số sang `scripts/verifiers/dtso.mjs` để `scripts/check_logic.mjs` nạp động theo pack; mở rộng `scripts/validate.mjs` hỗ trợ `--profile general|hvhq`.
+- **Tài liệu đa môn & 2 bài giảng chứng minh phi-DTSo:** làm mới `SKILL.md` (`domain: multi-subject-education`, ≤ 4,9 KB), tạo `references/pedagogy-general.md`, cập nhật `references/authoring-contract.md`, `references/subject-adapter.md`, `README.md`, mở rộng `evals/routing-cases.json` lên 15 ca (thêm 5 ca đa môn Vật lý/Kinh tế/Lịch sử/Luật/Y học) và tạo 2 deck đối chứng mới (`evals/cases/demo-physics-en.content.md`, `evals/cases/demo-history-vi.content.md`).
+
+---
+
 ## [5.2.1] — Tăng cường bảo mật, Đồng nhất đóng gói & GitHub Actions CI (2026)
 
 ### Các bản vá bảo mật & tăng cường ổn định

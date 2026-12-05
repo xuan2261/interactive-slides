@@ -4,7 +4,7 @@
  * for interactive-slides v5.
  *
  * CLI:
- *   node scripts/validate.mjs <deck.html> [--min-quizzes 3] [--json] [--strict] [--outline <outline.json>]
+ *   node scripts/validate.mjs <deck.html> [--profile auto|general|hvhq] [--min-quizzes 3] [--json] [--strict] [--outline <outline.json>]
  *
  * Exits 0 if 0 errors, exits 1 if >= 1 error.
  */
@@ -12,34 +12,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {
+  getCanonicalWidgets,
+  getExerciseWidgets,
+  detectUsedPacks,
+  isValidBcp47Lang
+} from './packs.mjs';
 
-export const CANONICAL_WIDGETS = new Set([
-  'quiz',
-  'random-picker',
-  'gate-simulator',
-  'truth-table',
-  'timing-diagram',
-  'circuit-builder',
-  'combined-circuit',
-  'kmap',
-  'number-converter',
-  'code-converter',
-  'boolean-demo',
-  'boolean-steps',
-  'ic-pinout',
-  'gate-conversion',
-  'conversion-exercise',
-  'tt-exercise',
-  'td-exercise',
-  'ff-simulator',
-  'counter-simulator'
-]);
+export const CANONICAL_WIDGETS = getCanonicalWidgets();
 
-export const INTERACTIVE_EXERCISES = new Set([
-  'conversion-exercise',
-  'tt-exercise',
-  'td-exercise'
-]);
+export const INTERACTIVE_EXERCISES = getExerciseWidgets();
 
 const LEGACY_EXERCISE_CLASSES = [
   'conversion-exercise',
@@ -192,14 +174,20 @@ function validateQuizConfig(cfg, label, errors) {
 /**
  * Run all validation checks against an HTML deck string.
  * @param {string} html
- * @param {object} options { minQuizzes?: number, strict?: boolean, outlinePath?: string }
+ * @param {object} options { minQuizzes?: number, strict?: boolean, outlinePath?: string, profile?: 'auto'|'general'|'hvhq' }
  */
 export function validateDeck(html, options = {}) {
   const {
     minQuizzes = 3,
     strict = false,
-    outlinePath = null
+    outlinePath = null,
+    profile = 'auto'
   } = options;
+
+  const requestedProfile = String(profile || 'auto').toLowerCase().trim();
+  if (!['auto', 'general', 'hvhq'].includes(requestedProfile)) {
+    throw new Error(`Invalid profile "${profile}": expected "auto", "general", or "hvhq".`);
+  }
 
   const errors = [];
   const warnings = [];
@@ -208,16 +196,21 @@ export function validateDeck(html, options = {}) {
   const htmlNoComments = htmlNoBodies.replace(/<!--[\s\S]*?-->/g, '');
   const sections = extractLeafSections(htmlNoBodies);
 
-  // 1. Quote-aware scan of ALL tags for offline violations, <html> lang, <meta viewport>, and <img> alt
+  // 1. Quote-aware scan of ALL tags for offline violations, <html> lang, <meta viewport>, .hvhq-logo, and <img> alt
   const externalRe = /^(?:https?:)?\/\//i;
   let htmlTagFound = false;
   let htmlLang = '';
   let viewportCount = 0;
   let imgIndex = 0;
+  let hasHvhqLogo = false;
 
   for (const m of htmlNoComments.matchAll(OPEN_TAG_RE)) {
     const tag = m[1].toLowerCase();
     const attrs = parseTagAttrs(m[2]);
+    const tagClasses = (attrs.class || '').split(/\s+/).filter(Boolean);
+    if (tagClasses.includes('hvhq-logo')) {
+      hasHvhqLogo = true;
+    }
 
     if (tag === 'html') {
       htmlTagFound = true;
@@ -292,10 +285,13 @@ export function validateDeck(html, options = {}) {
 
   // 2. Zero leftover template markers
   const markers = [
+    '{{LANG}}',
+    '{{BODY_CLASS}}',
     '{{TITLE}}',
     '{{THEME_OVERRIDE}}',
     '{{LOGO_HTML}}',
     '{{SLIDES}}',
+    '@@META@@',
     '@@TITLE@@',
     '@@THEME_OVERRIDE@@',
     '@@SLIDES@@',
@@ -313,11 +309,13 @@ export function validateDeck(html, options = {}) {
     }
   }
 
-  // 3. <html lang="vi"> and single <meta name="viewport">
+  // 3. Valid BCP-47 <html lang="..."> and single <meta name="viewport">
   if (!htmlTagFound) {
     errors.push('Missing <html> root tag.');
-  } else if (htmlLang.toLowerCase() !== 'vi') {
-    errors.push(`Root <html> must declare lang="vi" (found lang=${JSON.stringify(htmlLang)}).`);
+  } else if (!isValidBcp47Lang(htmlLang)) {
+    errors.push(
+      `Root <html> must declare a valid BCP-47 lang attribute (e.g. "vi", "en", "en-US"; found lang=${JSON.stringify(htmlLang)}).`
+    );
   }
 
   if (viewportCount !== 1) {
@@ -350,7 +348,7 @@ export function validateDeck(html, options = {}) {
     if (hasWidget) {
       const wName = (attrs['data-widget'] || '').trim();
       if (!CANONICAL_WIDGETS.has(wName)) {
-        errors.push(`Unknown widget data-widget="${wName}" (not in canonical 19-widget registry).`);
+        errors.push(`Unknown widget data-widget="${wName}" (not in canonical ${CANONICAL_WIDGETS.size}-widget registry).`);
       } else {
         widgetsFound[wName] = (widgetsFound[wName] || 0) + 1;
       }
@@ -418,17 +416,40 @@ export function validateDeck(html, options = {}) {
     }
   }
 
-  // 7. Max 1 interactive exercise per leaf <section> & speaker notes check on non-title slides
+  // 7. Per-section checks: security (<script>/<iframe>/on*=), max 1 interactive exercise, & speaker notes
   sections.forEach((sec, idx) => {
     const slideNum = idx + 1;
     let exerciseCount = 0;
     let hasSpeakerNotes = false;
+
+    const secAttrs = parseTagAttrs(sec.attrs || '');
+    for (const attrName of Object.keys(secAttrs)) {
+      if (/^on[a-z]+$/i.test(attrName)) {
+        errors.push(
+          `Slide #${slideNum}: inline event handler attribute "${attrName}" on <section> is forbidden (security policy).`
+        );
+      }
+    }
 
     for (const m of sec.innerHtml.matchAll(OPEN_TAG_RE)) {
       const tag = m[1].toLowerCase();
       const attrs = parseTagAttrs(m[2]);
       const wName = (attrs['data-widget'] || '').trim();
       const classes = (attrs.class || '').split(/\s+/).filter(Boolean);
+
+      if (tag === 'script') {
+        errors.push(`Slide #${slideNum}: <script> tag is forbidden inside <section> (security policy).`);
+      } else if (tag === 'iframe') {
+        errors.push(`Slide #${slideNum}: <iframe> tag is forbidden inside <section> (security/offline policy).`);
+      }
+      for (const attrName of Object.keys(attrs)) {
+        if (/^on[a-z]+$/i.test(attrName)) {
+          errors.push(
+            `Slide #${slideNum}: inline event handler attribute "${attrName}" on <${tag}> is forbidden inside <section> (security policy).`
+          );
+        }
+      }
+
       if (INTERACTIVE_EXERCISES.has(wName)) {
         exerciseCount++;
       } else if (!wName && LEGACY_EXERCISE_CLASSES.some((c) => classes.includes(c))) {
@@ -470,6 +491,16 @@ export function validateDeck(html, options = {}) {
     }
   });
 
+  // Resolve effective validation profile:
+  // 'auto' -> 'hvhq' if HTML has .hvhq-logo, any DTSo widget/legacy selector, or "Học viện Hải quân"; else 'general'.
+  const fullSlidesText = sections.map((s) => s.innerHtml).join('\n');
+  const usedPacks = detectUsedPacks(fullSlidesText);
+  const hasHvhqText = /học\s+viện\s+hải\s+quân/i.test(htmlNoComments.normalize('NFC'));
+  const resolvedProfile =
+    requestedProfile !== 'auto'
+      ? requestedProfile
+      : (hasHvhqLogo || usedPacks.has('dtso') || hasHvhqText ? 'hvhq' : 'general');
+
   // 10. Pedagogical structure checks (warnings in default mode, promoted to errors under --strict)
   const pushPedagogy = (msg) => {
     if (strict) errors.push(msg);
@@ -484,19 +515,26 @@ export function validateDeck(html, options = {}) {
       pushPedagogy('Pedagogy: first slide is missing an <h1> title heading.');
     }
 
-    const fullSlidesText = sections.map((s) => s.innerHtml).join('\n');
-    const hasKtbc =
-      Boolean(widgetsFound['random-picker']) ||
-      /class=["'][^"']*random-picker/i.test(fullSlidesText) ||
-      /kiểm\s+tra\s+bài\s+cũ|\bKTBC\b/i.test(fullSlidesText);
-    if (!hasKtbc) {
-      pushPedagogy('Pedagogy: no random-picker widget or "Kiểm tra bài cũ" (KTBC) slide detected.');
+    // HVHQ-only check: KTBC / random-picker is NOT required in 'general' profile
+    if (resolvedProfile === 'hvhq') {
+      const hasKtbc =
+        Boolean(widgetsFound['random-picker']) ||
+        /class=["'][^"']*random-picker/i.test(fullSlidesText) ||
+        /kiểm\s+tra\s+bài\s+cũ|\bKTBC\b/i.test(fullSlidesText.normalize('NFC'));
+      if (!hasKtbc) {
+        pushPedagogy('Pedagogy: no random-picker widget or "Kiểm tra bài cũ" (KTBC) slide detected.');
+      }
     }
 
-    const tailHtml = sections.slice(-2).map((s) => s.innerHtml).join('\n');
-    const hasSummary = /tổng\s+kết|tóm\s+tắt|ghi\s+nhớ|kết\s+luận|ôn\s+tập/i.test(tailHtml);
+    const tailHtml = sections.slice(-2).map((s) => s.innerHtml).join('\n').normalize('NFC');
+    const hasSummary =
+      /tổng\s+kết|tóm\s+tắt|ghi\s+nhớ|kết\s+luận|ôn\s+tập|hướng\s+dẫn\s+nghiên\s+cứu|\bsummary\b|key\s+takeaways|\bconclusion\b|\brecap\b|\breview\b/i.test(
+        tailHtml
+      );
     if (!hasSummary) {
-      pushPedagogy('Pedagogy: no summary slide ("Tổng kết" / "Tóm tắt" / "Ghi nhớ") detected near end of deck.');
+      pushPedagogy(
+        'Pedagogy: no summary slide ("Tổng kết" / "Tóm tắt" / "Ghi nhớ" / "Summary" / "Key Takeaways") detected near end of deck.'
+      );
     }
   }
 
@@ -597,6 +635,8 @@ export function validateDeck(html, options = {}) {
 
   return {
     ok: errors.length === 0,
+    profile: resolvedProfile,
+    lang: htmlLang,
     stats: {
       slides: sections.length,
       quizzes: quizCount,
@@ -615,6 +655,9 @@ function parseArgs(argv) {
     const t = argv[i];
     if (t === '--json' || t === '--strict' || t === '--help') {
       args[t.slice(2)] = true;
+    } else if (t.startsWith('--') && t.includes('=')) {
+      const eq = t.indexOf('=');
+      args[t.slice(2, eq)] = t.slice(eq + 1);
     } else if (t.startsWith('--') && argv[i + 1] !== undefined) {
       args[t.slice(2)] = argv[++i];
     } else {
@@ -628,7 +671,9 @@ function runCli() {
   const args = parseArgs(process.argv.slice(2));
   const deckPath = args._[0];
   if (args.help || !deckPath) {
-    console.log('Usage: node scripts/validate.mjs <deck.html> [--min-quizzes 3] [--json] [--strict] [--outline <outline.json>]');
+    console.log(
+      'Usage: node scripts/validate.mjs <deck.html> [--profile auto|general|hvhq] [--min-quizzes 3] [--json] [--strict] [--outline <outline.json>]'
+    );
     process.exit(args.help ? 0 : 1);
   }
 
@@ -640,17 +685,24 @@ function runCli() {
 
   const html = fs.readFileSync(absDeck, 'utf8');
   const minQuizzes = args['min-quizzes'] !== undefined ? parseInt(args['min-quizzes'], 10) : 3;
-  const report = validateDeck(html, {
-    minQuizzes: Number.isFinite(minQuizzes) ? minQuizzes : 3,
-    strict: Boolean(args.strict),
-    outlinePath: args.outline || null
-  });
+  let report;
+  try {
+    report = validateDeck(html, {
+      minQuizzes: Number.isFinite(minQuizzes) ? minQuizzes : 3,
+      strict: Boolean(args.strict),
+      outlinePath: args.outline || null,
+      profile: args.profile || 'auto'
+    });
+  } catch (err) {
+    console.error(`ERROR: ${err.message}`);
+    process.exit(1);
+  }
 
   if (args.json) {
     console.log(JSON.stringify(report, null, 2));
   } else {
     const status = report.ok ? 'PASS' : 'FAIL';
-    console.log(`[validate] ${status} — ${path.basename(absDeck)}`);
+    console.log(`[validate] ${status} — ${path.basename(absDeck)} (profile=${report.profile}, lang=${report.lang || 'none'})`);
     console.log(
       `  Slides: ${report.stats.slides} | Quizzes: ${report.stats.quizzes} | Images: ${report.stats.images} | Errors: ${report.errors.length} | Warnings: ${report.warnings.length}`
     );

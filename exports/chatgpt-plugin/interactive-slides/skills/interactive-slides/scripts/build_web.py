@@ -3,7 +3,7 @@
 """
 build_web.py — Zero-dependency Python 3 stdlib offline deck builder for
 ChatGPT Code Interpreter, Gemini Python Sandbox, and local cross-platform use
-(Interactive Slides v5.2.0).
+(Interactive Slides v5.3.0).
 
 Uses ONLY Python 3 standard library modules (NO python-pptx, NO Pillow, NO pip).
 
@@ -14,6 +14,11 @@ CLI:
     --out <deck.html> \\
     [--pptx <file.pptx|auto>] \\
     [--images-dir <dir>] \\
+    [--profile <auto|general|hvhq>] \\
+    [--pack <auto|all|none|dtso>] \\
+    [--logo <auto|none|hvhq|path>] \\
+    [--lang <bcp47>] \\
+    [--no-katex] \\
     [--strict]
 """
 
@@ -44,6 +49,7 @@ if hasattr(sys.stdout, "reconfigure"):
 MAX_ZIP_ENTRIES = 5000
 MAX_ZIP_UNCOMPRESSED_BYTES = 200 * 1024 * 1024  # 200 MB
 MAX_XML_ENTRY_BYTES = 5 * 1024 * 1024  # 5 MB per XML entry
+MAX_LOGO_BYTES = 10 * 1024 * 1024  # 10 MB max custom logo size
 
 REL_EMBED_ATTR = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed"
 REL_ID_ATTR = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
@@ -57,10 +63,62 @@ MIME_BY_EXT: dict[str, str] = {
     "svg": "image/svg+xml",
 }
 
-MARKER_RE = re.compile(r"@@(TITLE|THEME_OVERRIDE|SLIDES)@@")
+DTSO_WIDGET_IDS: tuple[str, ...] = (
+    "gate-simulator",
+    "truth-table",
+    "timing-diagram",
+    "circuit-builder",
+    "combined-circuit",
+    "kmap",
+    "number-converter",
+    "code-converter",
+    "boolean-demo",
+    "boolean-steps",
+    "ic-pinout",
+    "gate-conversion",
+    "conversion-exercise",
+    "tt-exercise",
+    "td-exercise",
+    "ff-simulator",
+    "counter-simulator",
+)
+DTSO_WIDGET_ID_SET: frozenset[str] = frozenset(DTSO_WIDGET_IDS)
+
+DTSO_LEGACY_CLASSES: tuple[str, ...] = (
+    "gate-sim",
+    "truth-table-widget",
+    "timing-diagram-widget",
+    "timing-diagram",
+    "circuit-builder",
+    "circuit-demo",
+    "combined-circuit",
+    "karnaugh-map",
+    "number-converter",
+    "code-converter",
+    "boolean-demo",
+    "boolean-steps",
+    "ic-pinout",
+    "gate-conversion",
+    "conversion-exercise",
+    "tt-exercise",
+    "td-exercise",
+    "truth-table-exercise",
+    "timing-diagram-exercise",
+    "ff-simulator",
+    "counter-simulator",
+)
+DTSO_LEGACY_CLASS_SET: frozenset[str] = frozenset(DTSO_LEGACY_CLASSES)
+
+MARKER_RE = re.compile(r"@@(META|TITLE|THEME_OVERRIDE|SLIDES)@@")
 TEMPLATE_PLACEHOLDER_RE = re.compile(r"\{\{(TITLE|THEME_OVERRIDE|SLIDES)\}\}")
 LEFTOVER_MARKER_RE = re.compile(
-    r"\{\{(?:TITLE|THEME_OVERRIDE|SLIDES|LOGO_HTML)\}\}|@@(?:TITLE|THEME_OVERRIDE|SLIDES|QUIZ_ENGINE)@@"
+    r"\{\{(?:TITLE|THEME_OVERRIDE|SLIDES|LOGO_HTML|LANG|BODY_CLASS)\}\}|@@(?:META|TITLE|THEME_OVERRIDE|SLIDES|QUIZ_ENGINE)@@"
+)
+BCP47_RE = re.compile(r"^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$")
+MATH_DELIMITER_RE = re.compile(r"(?:\\\(|\\\[|\$\$|data-katex(?!-asset)\b)", re.IGNORECASE)
+HVHQ_CONTEXT_RE = re.compile(
+    r"(?:học\s+viện\s+hải\s+quân|\bhvhq\b|hvhq-logo|(?:^|[^A-Za-z0-9_])cđr\s*1(?![0-9]))",
+    re.IGNORECASE,
 )
 
 # Quote-aware HTML patterns (aligned with scripts/build.mjs & scripts/validate.mjs)
@@ -114,13 +172,16 @@ def unwrap_outer_code_fence(raw: str) -> str:
 
 def parse_markers(raw_content: str) -> dict[str, Any]:
     """
-    Order-independent single-pass parser for @@TITLE@@, @@THEME_OVERRIDE@@, @@SLIDES@@.
-    Mirrors scripts/build.mjs::parseMarkers exactly. Raises ValueError if @@SLIDES@@ is missing/empty.
+    Order-independent single-pass parser for @@META@@ (optional), @@TITLE@@,
+    @@THEME_OVERRIDE@@, and @@SLIDES@@.
+    Mirrors scripts/build.mjs::parseMarkers. Raises ValueError if @@SLIDES@@ is
+    missing/empty or if @@META@@ contains invalid JSON.
     """
     text = unwrap_outer_code_fence(raw_content)
     matches = list(MARKER_RE.finditer(text))
 
     sections: dict[str, str] = {
+        "META": "",
         "TITLE": "",
         "THEME_OVERRIDE": "",
         "SLIDES": "",
@@ -140,6 +201,27 @@ def parse_markers(raw_content: str) -> dict[str, Any]:
     if "SLIDES" not in found_set or not sections["SLIDES"]:
         raise ValueError("Missing required @@SLIDES@@ marker (or empty slide content).")
 
+    meta: dict[str, Any] = {}
+    if "META" in found_set and sections["META"]:
+        meta_raw = sections["META"].strip()
+        if meta_raw.startswith("```") and meta_raw.endswith("```"):
+            first_nl = meta_raw.find("\n")
+            last_fence = meta_raw.rfind("```")
+            if first_nl != -1 and last_fence > first_nl:
+                meta_raw = meta_raw[first_nl + 1 : last_fence].strip()
+        if meta_raw:
+            try:
+                parsed_meta = json.loads(meta_raw)
+            except json.JSONDecodeError as exc:
+                raise ValueError(
+                    f"Invalid JSON in @@META@@ marker: {exc.msg} (line {exc.lineno}, col {exc.colno})."
+                ) from exc
+            if not isinstance(parsed_meta, dict):
+                raise ValueError(
+                    'Invalid @@META@@ marker: expected a JSON object (e.g. {"lang":"en","profile":"general"}).'
+                )
+            meta = parsed_meta
+
     if not sections["TITLE"]:
         h1_match = H1_RE.search(sections["SLIDES"])
         if h1_match:
@@ -149,6 +231,7 @@ def parse_markers(raw_content: str) -> dict[str, Any]:
             sections["TITLE"] = "Bài giảng tương tác"
 
     return {
+        "meta": meta,
         "title": sections["TITLE"],
         "theme_override": sections["THEME_OVERRIDE"],
         "slides": sections["SLIDES"],
@@ -751,6 +834,168 @@ def apply_template(template_html: str, values: dict[str, str]) -> str:
     return TEMPLATE_PLACEHOLDER_RE.sub(lambda m: values[m.group(1)], template_html)
 
 
+def strip_sentinel_blocks(html_text: str, kind: str, name: str) -> str:
+    """Remove all <!-- KIND:NAME:START -->...<!-- KIND:NAME:END --> sentinel blocks cleanly."""
+    pattern = re.compile(
+        rf"[ \t]*<!--\s*{re.escape(kind)}:{re.escape(name)}:START\s*-->[\s\S]*?"
+        rf"<!--\s*{re.escape(kind)}:{re.escape(name)}:END\s*-->[ \t]*\r?\n?"
+    )
+    return pattern.sub("", str(html_text or ""))
+
+
+def replace_sentinel_block(html_text: str, kind: str, name: str, replacement: str) -> tuple[str, int]:
+    """Replace <!-- KIND:NAME:START -->...<!-- KIND:NAME:END --> blocks with replacement."""
+    pattern = re.compile(
+        rf"<!--\s*{re.escape(kind)}:{re.escape(name)}:START\s*-->[\s\S]*?"
+        rf"<!--\s*{re.escape(kind)}:{re.escape(name)}:END\s*-->"
+    )
+    return pattern.subn(lambda _m: replacement, str(html_text or ""))
+
+
+def has_math_delimiters(slides_html: str) -> bool:
+    """Return True if slides HTML contains KaTeX delimiters (\\(, \\[, $$) or data-katex markers."""
+    cleaned = BLOCK_SKIP_RE.sub("", str(slides_html or ""))
+    return bool(MATH_DELIMITER_RE.search(cleaned))
+
+
+def uses_dtso_pack(slides_html: str) -> bool:
+    """Return True if slides HTML uses any of the 17 DTSo canonical widgets or legacy DTSo classes."""
+    cleaned = BLOCK_SKIP_RE.sub("", str(slides_html or ""))
+    for m in OPEN_TAG_RE.finditer(cleaned):
+        attrs = parse_tag_attrs(m.group(2))
+        w_id = (attrs.get("data-widget") or "").strip().lower()
+        if w_id in DTSO_WIDGET_ID_SET:
+            return True
+        cls_val = attrs.get("class") or ""
+        if cls_val:
+            tokens = set(cls_val.split())
+            if tokens & DTSO_LEGACY_CLASS_SET:
+                return True
+            if "data-gate" in attrs and ({"gate-container", "truth-table-container"} & tokens):
+                return True
+    return False
+
+
+def uses_hvhq_context(title: str, slides_html: str) -> bool:
+    """Return True if title or slides HTML explicitly reference Học viện Hải quân / HVHQ."""
+    cleaned_slides = BLOCK_SKIP_RE.sub("", str(slides_html or ""))
+    combined = unicodedata.normalize("NFC", f"{title or ''}\n{cleaned_slides}")
+    return bool(HVHQ_CONTEXT_RE.search(combined))
+
+
+def validate_lang_tag(lang: str) -> str:
+    """Validate a BCP-47 language tag (e.g. 'vi', 'en', 'en-US', 'zh-Hans')."""
+    cleaned = str(lang or "").strip()
+    if not cleaned or not BCP47_RE.match(cleaned):
+        raise ValueError(
+            f"Invalid BCP-47 language tag: {lang!r} (expected e.g. 'vi', 'en', 'en-US', 'zh-Hans')."
+        )
+    return cleaned
+
+
+def set_html_lang(html_text: str, lang_code: str) -> str:
+    """Set or replace the lang attribute on the root <html> tag."""
+    safe_lang = html.escape(lang_code, quote=True)
+
+    def _repl(match: re.Match[str]) -> str:
+        attr_str = match.group(1)
+        found_lang = False
+
+        def _attr_repl(am: re.Match[str]) -> str:
+            nonlocal found_lang
+            ws, name = am.group(1), am.group(2)
+            if not found_lang and name.lower() == "lang":
+                found_lang = True
+                sep = ws if ws else " "
+                return f'{sep}{name}="{safe_lang}"'
+            return am.group(0)
+
+        new_attrs = ATTR_REPLACE_RE.sub(_attr_repl, attr_str)
+        if not found_lang:
+            new_attrs = f'{new_attrs} lang="{safe_lang}"'
+        return f"<html{new_attrs}>"
+
+    return re.sub(rf"<html\b({TAG_ATTRS_PATTERN})>", _repl, html_text, count=1, flags=re.IGNORECASE)
+
+
+def set_body_deck_logo_class(html_text: str, enabled: bool) -> str:
+    """Ensure `has-deck-logo` is present (if enabled) or absent (if disabled) on the <body> tag."""
+    body_re = re.compile(rf"<body\b({TAG_ATTRS_PATTERN})>", re.IGNORECASE)
+    replaced_body = False
+
+    def _transform_body(match: re.Match[str]) -> str:
+        nonlocal replaced_body
+        if replaced_body:
+            return match.group(0)
+        replaced_body = True
+        attr_str = match.group(1)
+        attrs = parse_tag_attrs(attr_str)
+        has_class_attr = "class" in attrs
+        tokens = [t for t in (attrs.get("class") or "").split() if t and t != "{{BODY_CLASS}}"]
+        if enabled:
+            if "has-deck-logo" not in tokens:
+                tokens.append("has-deck-logo")
+        else:
+            tokens = [t for t in tokens if t != "has-deck-logo"]
+
+        new_class_val = " ".join(tokens)
+        if has_class_attr:
+            found_cls = False
+
+            def _cls_repl(am: re.Match[str]) -> str:
+                nonlocal found_cls
+                ws, name = am.group(1), am.group(2)
+                if not found_cls and name.lower() == "class":
+                    found_cls = True
+                    sep = ws if ws else " "
+                    return f'{sep}{name}="{new_class_val}"'
+                return am.group(0)
+
+            updated_attrs = ATTR_REPLACE_RE.sub(_cls_repl, attr_str)
+            return f"<body{updated_attrs}>"
+
+        if enabled:
+            return f'<body{attr_str} class="{new_class_val}">'
+        return match.group(0)
+
+    parts: list[str] = []
+    last_idx = 0
+    for block in BLOCK_SKIP_RE.finditer(html_text):
+        chunk = html_text[last_idx : block.start()]
+        if not replaced_body:
+            chunk = body_re.sub(_transform_body, chunk, count=1)
+        parts.append(chunk)
+        parts.append(block.group(0))
+        last_idx = block.end()
+    tail = html_text[last_idx:]
+    if not replaced_body:
+        tail = body_re.sub(_transform_body, tail, count=1)
+    parts.append(tail)
+    return "".join(parts)
+
+
+def load_custom_logo_data_uri(logo_path: Path) -> str:
+    """Safely read a local custom logo file, validate MIME type & size, and return a base64 data URI."""
+    p = Path(logo_path).resolve()
+    if not p.is_file():
+        raise FileNotFoundError(f"Custom logo file not found: {logo_path}")
+    ext = p.suffix.lower().lstrip(".")
+    mime = MIME_BY_EXT.get(ext)
+    if not mime:
+        raise ValueError(
+            f"Unsupported custom logo image format {p.suffix!r} (supported: {', '.join(sorted(MIME_BY_EXT))})."
+        )
+    size = p.stat().st_size
+    if size > MAX_LOGO_BYTES:
+        raise ValueError(f"Custom logo file exceeds safety limit ({size} bytes > {MAX_LOGO_BYTES} bytes).")
+    raw_bytes = p.read_bytes()
+    if ext == "svg":
+        if _has_forbidden_dtd(raw_bytes) or re.search(rb"<script\b", raw_bytes, re.IGNORECASE):
+            raise ValueError(f"Unsafe SVG custom logo rejected (contains DTD/ENTITY or <script>): {logo_path}")
+    b64 = base64.b64encode(raw_bytes).decode("ascii")
+    return f"data:{mime};base64,{b64}"
+
+
 def self_check_html(
     final_html: str,
     slides_html: str,
@@ -762,6 +1007,7 @@ def self_check_html(
       - 0 external http(s):// (or //) URLs in <script src>, <link href>, <img src>, <iframe src>,
         CSS <style> url()/@import, and inline style="..." url()
       - 0 forbidden inline <script>, <iframe>, or on*= event handler attributes inside @@SLIDES@@
+      - valid JSON object syntax on every [data-widget][data-config] attribute
       - slide count, section balance, quiz/widget counts, inlined/unresolved/blocked images
     """
     leftover_markers = sorted(set(LEFTOVER_MARKER_RE.findall(final_html)))
@@ -800,6 +1046,7 @@ def self_check_html(
 
     slides_no_comments = re.sub(r"<!--[\s\S]*?-->", "", slides_html)
     forbidden_tags: list[str] = []
+    invalid_widget_configs: list[str] = []
     # Scan opening tags inside @@SLIDES@@ (quote-aware so data-config text never false-positives)
     slides_no_script_style_bodies = re.sub(
         rf"<(script|style)\b({TAG_ATTRS_PATTERN})>[\s\S]*?</\1\s*>",
@@ -814,6 +1061,20 @@ def self_check_html(
             forbidden_tags.append("<script>")
         elif tag == "iframe":
             forbidden_tags.append("<iframe>")
+        if "data-widget" in attrs and "data-config" in attrs:
+            w_name = (attrs.get("data-widget") or "").strip() or tag
+            raw_cfg = html.unescape(attrs.get("data-config") or "")
+            if raw_cfg.strip():
+                try:
+                    parsed_cfg = json.loads(raw_cfg)
+                    if not isinstance(parsed_cfg, dict):
+                        invalid_widget_configs.append(
+                            f'data-widget="{w_name}": data-config must be a JSON object'
+                        )
+                except json.JSONDecodeError as exc:
+                    invalid_widget_configs.append(
+                        f'data-widget="{w_name}": invalid JSON in data-config ({exc.msg} at col {exc.colno})'
+                    )
         for attr_name, attr_val in attrs.items():
             if EVENT_HANDLER_ATTR_RE.match(attr_name):
                 forbidden_tags.append(f"<{tag} {attr_name}=...>")
@@ -838,6 +1099,10 @@ def self_check_html(
         warnings.append(f"External http(s) URLs found in script/link/img/css: {', '.join(external_urls)}")
     if forbidden_tags:
         warnings.append(f"Forbidden inline tag(s) or event handler(s) in @@SLIDES@@: {', '.join(forbidden_tags)}")
+    if invalid_widget_configs:
+        warnings.append(
+            f"Malformed widget data-config JSON ({len(invalid_widget_configs)}): {'; '.join(invalid_widget_configs)}"
+        )
     if open_sections != close_sections:
         warnings.append(
             f"Unbalanced <section> tags: {open_sections} opening vs {close_sections} closing."
@@ -851,6 +1116,7 @@ def self_check_html(
         len(leftover_markers) == 0
         and len(external_urls) == 0
         and len(forbidden_tags) == 0
+        and len(invalid_widget_configs) == 0
         and len(blocked) == 0
         and open_sections == close_sections
     )
@@ -860,6 +1126,7 @@ def self_check_html(
         "leftover_markers": leftover_markers,
         "external_urls": external_urls,
         "forbidden_tags": forbidden_tags,
+        "invalid_widget_configs": invalid_widget_configs,
         "slides": open_sections,
         "close_sections": close_sections,
         "quizzes": quiz_count,
@@ -917,6 +1184,11 @@ def build_web_deck(
     template_path: Path | None = None,
     pptx_path: str | Path | None = None,
     images_dir: Path | None = None,
+    profile: str = "auto",
+    pack: str = "auto",
+    logo: str = "auto",
+    lang: str | None = None,
+    no_katex: bool = False,
 ) -> dict[str, Any]:
     """Build a self-contained offline HTML5 deck and return a structured JSON-ready summary."""
     content_file = Path(content_path)
@@ -931,6 +1203,7 @@ def build_web_deck(
 
     raw_content = content_file.read_text(encoding="utf-8")
     parsed = parse_markers(raw_content)
+    meta: dict[str, Any] = parsed.get("meta") or {}
 
     image_map: dict[str, str] = {}
     pptx_meta: dict[str, Any] | None = None
@@ -956,8 +1229,123 @@ def build_web_deck(
     # 3. Inline matching <img src> inside @@SLIDES@@
     inlined_slides, img_stats = inline_slide_images(parsed["slides"], image_map, images_root=images_root)
 
-    # 4. Single-pass template injection
+    # 4. Resolve multi-subject options (lang, KaTeX, DTSo pack, profile, logo)
+    raw_lang = lang if (lang is not None and str(lang).strip()) else (meta.get("lang") or "vi")
+    effective_lang = validate_lang_tag(str(raw_lang))
+
+    has_math = has_math_delimiters(inlined_slides)
+    detected_dtso = uses_dtso_pack(inlined_slides)
+    detected_hvhq = uses_hvhq_context(parsed["title"], inlined_slides)
+
+    cli_pack = str(pack or "auto").strip().lower()
+    if cli_pack not in ("auto", "all", "none", "dtso"):
+        raise ValueError(f"Invalid --pack value: {pack!r} (expected auto|all|none|dtso).")
+
+    raw_meta_packs = meta.get("packs")
+    meta_packs: list[str] | None
+    if isinstance(raw_meta_packs, str):
+        meta_packs = [raw_meta_packs.strip().lower()] if raw_meta_packs.strip() else []
+    elif isinstance(raw_meta_packs, list):
+        meta_packs = [str(item).strip().lower() for item in raw_meta_packs if str(item).strip()]
+    else:
+        meta_packs = None
+
+    if no_katex:
+        keep_katex = False
+    elif meta.get("katex") is False:
+        keep_katex = False
+    elif meta.get("katex") is True or (meta_packs is not None and "katex" in meta_packs):
+        keep_katex = True
+    else:
+        keep_katex = has_math
+
+    if cli_pack in ("all", "dtso"):
+        keep_dtso = True
+    elif cli_pack == "none":
+        keep_dtso = False
+    else:  # cli_pack == "auto"
+        if meta_packs is not None:
+            if "dtso" in meta_packs or "all" in meta_packs:
+                keep_dtso = True
+            elif "auto" in meta_packs:
+                keep_dtso = detected_dtso
+            else:
+                keep_dtso = False
+        else:
+            keep_dtso = detected_dtso
+
+    cli_profile = str(profile or "auto").strip().lower()
+    if cli_profile not in ("auto", "general", "hvhq"):
+        raise ValueError(f"Invalid --profile value: {profile!r} (expected auto|general|hvhq).")
+
+    meta_profile = str(meta.get("profile") or "").strip().lower()
+    if cli_profile != "auto":
+        effective_profile = cli_profile
+    elif meta_profile in ("general", "hvhq"):
+        effective_profile = meta_profile
+    else:
+        effective_profile = "hvhq" if (detected_dtso or detected_hvhq) else "general"
+
+    cli_logo = str(logo or "auto").strip()
+    from_cli_logo = cli_logo.lower() != "auto"
+    meta_logo = str(meta.get("logo") or "").strip() if meta.get("logo") is not None else ""
+    raw_logo = cli_logo if from_cli_logo else (meta_logo if meta_logo else "auto")
+    raw_logo_low = raw_logo.lower()
+
+    # 5. Smart sentinel stripping & metadata updates BEFORE injecting @@SLIDES@@
     template_html = resolved_template.read_text(encoding="utf-8")
+
+    if not keep_katex:
+        template_html = strip_sentinel_blocks(template_html, "ASSET", "katex")
+
+    if not keep_dtso:
+        template_html = strip_sentinel_blocks(template_html, "PACK", "dtso")
+
+    if raw_logo_low == "none" or (raw_logo_low == "auto" and effective_profile != "hvhq"):
+        template_html = strip_sentinel_blocks(template_html, "PROFILE", "logo")
+        template_html = set_body_deck_logo_class(template_html, False)
+        effective_logo_mode = "none"
+    elif raw_logo_low == "hvhq" or (raw_logo_low == "auto" and effective_profile == "hvhq"):
+        has_logo_slot = bool(
+            re.search(
+                r"<!--\s*PROFILE:logo:START\s*-->|<img\b[^>]*\b(?:hvhq-logo|deck-logo)\b",
+                template_html,
+                re.IGNORECASE,
+            )
+        )
+        if has_logo_slot:
+            template_html = set_body_deck_logo_class(template_html, True)
+        effective_logo_mode = "hvhq"
+    else:
+        if not from_cli_logo:
+            # Guard against path traversal when custom logo path comes from @@META@@
+            clean_meta_logo = raw_logo.replace("\\", "/")
+            if _has_traversal_or_abs(clean_meta_logo):
+                raise ValueError(f"Blocked unsafe custom logo path in @@META@@: {raw_logo!r}")
+            content_root = content_file.parent.resolve()
+            resolved_logo_path = (content_root / clean_meta_logo).resolve()
+            if not resolved_logo_path.is_relative_to(content_root):
+                raise ValueError(f"Blocked custom logo escaping content directory: {raw_logo!r}")
+        else:
+            resolved_logo_path = Path(raw_logo)
+
+        logo_data_uri = load_custom_logo_data_uri(resolved_logo_path)
+        custom_logo_img = f'<img class="deck-logo" src="{logo_data_uri}" alt="Logo">'
+        template_html, n_replaced = replace_sentinel_block(template_html, "PROFILE", "logo", custom_logo_img)
+        if n_replaced == 0:
+            template_html = re.sub(
+                rf"(<body\b{TAG_ATTRS_PATTERN}>)",
+                lambda bm: f"{bm.group(1)}\n  {custom_logo_img}",
+                template_html,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+        template_html = set_body_deck_logo_class(template_html, True)
+        effective_logo_mode = "custom"
+
+    template_html = set_html_lang(template_html, effective_lang)
+
+    # 6. Single-pass template injection
     final_html = apply_template(
         template_html,
         {
@@ -967,17 +1355,23 @@ def build_web_deck(
         },
     )
 
-    # 5. Write output HTML
+    # 7. Write output HTML
     out_file = Path(out_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text(final_html, encoding="utf-8")
 
-    # 6. Run built-in self-check
+    # 8. Run built-in self-check
     check = self_check_html(final_html, inlined_slides, img_stats)
 
     return {
         "ok": check["ok"],
         "title": parsed["title"],
+        "lang": effective_lang,
+        "profile": effective_profile,
+        "logo_mode": effective_logo_mode,
+        "keep_katex": keep_katex,
+        "keep_dtso": keep_dtso,
+        "packs": ["dtso"] if keep_dtso else [],
         "out_path": str(out_file),
         "out_size_bytes": out_file.stat().st_size,
         "out_size_kb": round(out_file.stat().st_size / 1024.0, 1),
@@ -993,6 +1387,7 @@ def build_web_deck(
         "leftover_markers": check["leftover_markers"],
         "external_urls": check["external_urls"],
         "forbidden_tags": check["forbidden_tags"],
+        "invalid_widget_configs": check["invalid_widget_configs"],
         "warnings": check["warnings"],
     }
 
@@ -1001,7 +1396,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Zero-dependency Python 3 stdlib builder for Interactive Slides offline HTML5 decks."
     )
-    parser.add_argument("--content", required=True, help="Path to 3-marker content file (.md/.txt/.html)")
+    parser.add_argument(
+        "--content",
+        required=True,
+        help="Path to marker content file (.md/.txt/.html) with @@SLIDES@@ and optional @@META@@/@@TITLE@@/@@THEME_OVERRIDE@@",
+    )
     parser.add_argument(
         "--template",
         default=None,
@@ -1019,6 +1418,33 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional local directory containing image files to inline",
     )
     parser.add_argument(
+        "--profile",
+        default="auto",
+        choices=["auto", "general", "hvhq"],
+        help="Deck profile: auto (detect HVHQ/DTSo vs general), general, or hvhq (default: auto)",
+    )
+    parser.add_argument(
+        "--pack",
+        default="auto",
+        choices=["auto", "all", "none", "dtso"],
+        help="Widget pack bundling mode: auto (tree-shake DTSo if unused), all, none, or dtso (default: auto)",
+    )
+    parser.add_argument(
+        "--logo",
+        default="auto",
+        help="Logo mode: auto, none, hvhq, or path to a custom logo image (.png/.svg/.jpg/.webp)",
+    )
+    parser.add_argument(
+        "--lang",
+        default=None,
+        help="Override document BCP-47 language tag on <html lang='...'> (e.g. vi, en, en-US)",
+    )
+    parser.add_argument(
+        "--no-katex",
+        action="store_true",
+        help="Force-strip KaTeX CSS/JS assets even if math delimiters are present",
+    )
+    parser.add_argument(
         "--strict",
         action="store_true",
         help="Exit non-zero if any self-check warning or unresolved image remains",
@@ -1032,6 +1458,11 @@ def main(argv: list[str] | None = None) -> int:
             template_path=Path(args.template) if args.template else None,
             pptx_path=args.pptx,
             images_dir=Path(args.images_dir) if args.images_dir else None,
+            profile=args.profile,
+            pack=args.pack,
+            logo=args.logo,
+            lang=args.lang,
+            no_katex=args.no_katex,
         )
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -1066,6 +1497,12 @@ def main(argv: list[str] | None = None) -> int:
         print(
             "WARNING: Forbidden inline tag(s) or event handler(s) detected in @@SLIDES@@: "
             + ", ".join(summary["forbidden_tags"]),
+            file=sys.stderr,
+        )
+    if summary["invalid_widget_configs"]:
+        print(
+            "WARNING: Malformed widget data-config JSON detected in @@SLIDES@@: "
+            + "; ".join(summary["invalid_widget_configs"]),
             file=sys.stderr,
         )
 

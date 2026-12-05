@@ -1,37 +1,73 @@
 /**
- * RandomPicker (v5) - Non-repeating student selector (default max = 23, editable).
- * Fixes v4 bug: keeps unbounded `pickedSet` separate from last-10 `historyDisplay`
- * so picked students never repeat until Reset is clicked.
+ * RandomPicker (v5.3) - Non-repeating random selector.
+ * Supports numeric range mode (default max = 23, editable) and custom string `items` list mode
+ * (names, groups, topics) with localized UI labels via EduWidgets.t().
  */
 (function (root) {
   'use strict';
 
+  function t(key, vars, fallback) {
+    if (root.EduWidgets && typeof root.EduWidgets.t === 'function') {
+      var res = root.EduWidgets.t(key, vars);
+      if (res !== key) return res;
+    }
+    return fallback != null ? fallback : key;
+  }
+
   function mountPicker(container, config) {
-    var maxVal = parseInt(config.max != null ? config.max : (container.dataset.max || '23'), 10);
+    var cfg = config || {};
+    var items = null;
+    if (Array.isArray(cfg.items)) {
+      var cleaned = cfg.items
+        .map(function (it) { return String(it == null ? '' : it).trim(); })
+        .filter(function (s) { return s.length > 0; });
+      if (cleaned.length > 0) {
+        items = cleaned;
+      }
+    }
+    var isItemsMode = items !== null;
+
+    var maxVal = parseInt(cfg.max != null ? cfg.max : (container.dataset.max || '23'), 10);
     if (!Number.isFinite(maxVal) || maxVal < 1) maxVal = 23;
+
+    var customLabel = cfg.label != null && String(cfg.label).trim() ? String(cfg.label).trim() : '';
+    var unit = cfg.unit != null && String(cfg.unit).trim()
+      ? String(cfg.unit).trim()
+      : (isItemsMode ? t('picker.itemUnit', null, 'mục') : t('picker.unit', null, 'học viên'));
 
     var wrapper = document.createElement('div');
     wrapper.className = 'rp-wrapper';
 
-    // Config row: "Từ 1 đến [input]"
+    // Config row: custom items count or numeric range "Từ 1 đến [input]"
     var configRow = document.createElement('div');
     configRow.className = 'rp-config';
     var lbl = document.createElement('span');
-    lbl.textContent = 'Sĩ số: từ 1 đến ';
-    var input = document.createElement('input');
-    input.type = 'number';
-    input.className = 'rp-max-input';
-    input.min = '1';
-    input.max = '999';
-    input.value = String(maxVal);
-    input.setAttribute('aria-label', 'Sĩ số tối đa');
-    configRow.appendChild(lbl);
-    configRow.appendChild(input);
+    var input = null;
+
+    if (isItemsMode) {
+      lbl.textContent = customLabel
+        ? customLabel + ' (' + items.length + ')'
+        : t('picker.itemsLabel', { count: items.length }, 'Danh sách (' + items.length + '):');
+      configRow.appendChild(lbl);
+    } else {
+      lbl.textContent = customLabel
+        ? (/\s$/.test(customLabel) ? customLabel : customLabel + ' ')
+        : t('picker.rangeLabel', null, 'Sĩ số: từ 1 đến ');
+      input = document.createElement('input');
+      input.type = 'number';
+      input.className = 'rp-max-input';
+      input.min = '1';
+      input.max = '999';
+      input.value = String(maxVal);
+      input.setAttribute('aria-label', t('picker.maxAria', null, 'Sĩ số tối đa'));
+      configRow.appendChild(lbl);
+      configRow.appendChild(input);
+    }
     wrapper.appendChild(configRow);
 
     // Big display
     var display = document.createElement('div');
-    display.className = 'rp-display';
+    display.className = isItemsMode ? 'rp-display rp-display-text' : 'rp-display';
     display.textContent = '?';
     wrapper.appendChild(display);
 
@@ -41,12 +77,14 @@
     var spinBtn = document.createElement('button');
     spinBtn.type = 'button';
     spinBtn.className = 'rp-btn rp-spin-btn';
-    spinBtn.textContent = '🎲 QUAY SỐ';
+    spinBtn.textContent = isItemsMode
+      ? t('picker.spinItems', null, '🎲 CHỌN NGẪU NHIÊN')
+      : t('picker.spin', null, '🎲 QUAY SỐ');
 
     var resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'rp-btn rp-reset-btn';
-    resetBtn.textContent = '↺ Đặt lại';
+    resetBtn.textContent = t('picker.reset', null, '↺ Đặt lại');
 
     controls.appendChild(spinBtn);
     controls.appendChild(resetBtn);
@@ -65,7 +103,8 @@
     var spinning = false;
     var timer = null;
 
-    function getMax() {
+    function getTotal() {
+      if (isItemsMode) return items.length;
       var v = parseInt(input.value, 10);
       return Number.isFinite(v) && v >= 1 ? Math.min(v, 999) : maxVal;
     }
@@ -75,21 +114,41 @@
         histEl.textContent = '';
         return;
       }
-      var max = getMax();
-      histEl.textContent = 'Đã chọn (' + pickedSet.size + '/' + max + '): ' + historyDisplay.join(', ');
+      var total = getTotal();
+      var listStr = historyDisplay.join(', ');
+      histEl.textContent = t(
+        'picker.history',
+        { picked: pickedSet.size, total: total, list: listStr },
+        'Đã chọn (' + pickedSet.size + '/' + total + '): ' + listStr
+      );
+    }
+
+    function showExhausted(total) {
+      display.textContent = t('picker.done', null, '✓ Hết!');
+      display.classList.remove('rp-spinning');
+      display.classList.add('rp-done');
+      histEl.textContent = t(
+        'picker.exhausted',
+        { total: total, unit: unit },
+        'Đã quay hết ' + total + ' ' + unit + ' — bấm Đặt lại để quay vòng mới.'
+      );
     }
 
     function spin() {
       if (spinning) return;
-      var max = getMax();
+      var total = getTotal();
       var available = [];
-      for (var n = 1; n <= max; n++) {
-        if (!pickedSet.has(n)) available.push(n);
+      if (isItemsMode) {
+        for (var idx = 0; idx < items.length; idx++) {
+          if (!pickedSet.has(idx)) available.push(idx);
+        }
+      } else {
+        for (var n = 1; n <= total; n++) {
+          if (!pickedSet.has(n)) available.push(n);
+        }
       }
       if (available.length === 0) {
-        display.textContent = '✓ Hết!';
-        display.classList.add('rp-done');
-        histEl.textContent = 'Đã quay hết ' + max + ' học viên — bấm Đặt lại để quay vòng mới.';
+        showExhausted(total);
         return;
       }
 
@@ -98,39 +157,41 @@
       display.classList.add('rp-spinning');
       spinBtn.disabled = true;
 
-      var finalNum = available[Math.floor(Math.random() * available.length)];
+      var finalPick = available[Math.floor(Math.random() * available.length)];
       var steps = 16;
       var step = 0;
 
       timer = setInterval(function () {
         step++;
-        var curMax = getMax();
+        var curTotal = getTotal();
         if (step < steps) {
-          display.textContent = String(Math.floor(Math.random() * curMax) + 1);
+          if (isItemsMode) {
+            display.textContent = items[Math.floor(Math.random() * items.length)];
+          } else {
+            display.textContent = String(Math.floor(Math.random() * curTotal) + 1);
+          }
         } else {
           clearInterval(timer);
           timer = null;
-          if (finalNum > curMax || pickedSet.has(finalNum)) {
+          if (!isItemsMode && (finalPick > curTotal || pickedSet.has(finalPick))) {
             var curAvailable = [];
-            for (var k = 1; k <= curMax; k++) {
+            for (var k = 1; k <= curTotal; k++) {
               if (!pickedSet.has(k)) curAvailable.push(k);
             }
             if (curAvailable.length === 0) {
-              display.textContent = '✓ Hết!';
-              display.classList.remove('rp-spinning');
-              display.classList.add('rp-done');
-              histEl.textContent = 'Đã quay hết ' + curMax + ' học viên — bấm Đặt lại để quay vòng mới.';
+              showExhausted(curTotal);
               spinning = false;
               spinBtn.disabled = false;
               return;
             }
-            finalNum = curAvailable[Math.floor(Math.random() * curAvailable.length)];
+            finalPick = curAvailable[Math.floor(Math.random() * curAvailable.length)];
           }
-          display.textContent = String(finalNum);
+          var displayVal = isItemsMode ? items[finalPick] : String(finalPick);
+          display.textContent = displayVal;
           display.classList.remove('rp-spinning');
           display.classList.add('rp-done');
-          pickedSet.add(finalNum);
-          historyDisplay.push(finalNum);
+          pickedSet.add(finalPick);
+          historyDisplay.push(isItemsMode ? items[finalPick] : finalPick);
           if (historyDisplay.length > 10) historyDisplay.shift();
           updateHistory();
           spinning = false;
@@ -152,45 +213,74 @@
 
     spinBtn.addEventListener('click', spin);
     resetBtn.addEventListener('click', reset);
-    input.addEventListener('change', function () {
-      maxVal = getMax();
-      input.value = String(maxVal);
-      // Cancel any active spin so an out-of-range result is never committed
-      if (timer) {
-        clearInterval(timer);
-        timer = null;
+
+    if (input) {
+      input.addEventListener('change', function () {
+        maxVal = getTotal();
+        input.value = String(maxVal);
+        // Cancel any active spin so an out-of-range result is never committed
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+        if (spinning) {
+          spinning = false;
+          spinBtn.disabled = false;
+          display.classList.remove('rp-spinning', 'rp-done');
+          display.textContent = '?';
+        }
+        // Prune numbers outside new range from both pickedSet and historyDisplay
+        pickedSet.forEach(function (v) { if (v > maxVal) pickedSet.delete(v); });
+        historyDisplay = historyDisplay.filter(function (n) { return n <= maxVal; });
+        updateHistory();
+      });
+    }
+  }
+
+  function parseLegacyPicker(el) {
+    var cfg = { max: parseInt(el.dataset.max || '23', 10) };
+    if (el.dataset.label) cfg.label = el.dataset.label;
+    if (el.dataset.unit) cfg.unit = el.dataset.unit;
+    if (el.dataset.items) {
+      try {
+        var parsed = JSON.parse(el.dataset.items);
+        if (Array.isArray(parsed)) cfg.items = parsed;
+      } catch (e) {
+        cfg.items = el.dataset.items.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
       }
-      if (spinning) {
-        spinning = false;
-        spinBtn.disabled = false;
-        display.classList.remove('rp-spinning', 'rp-done');
-        display.textContent = '?';
-      }
-      // Prune numbers outside new range from both pickedSet and historyDisplay
-      pickedSet.forEach(function (v) { if (v > maxVal) pickedSet.delete(v); });
-      historyDisplay = historyDisplay.filter(function (n) { return n <= maxVal; });
-      updateHistory();
-    });
+    }
+    return cfg;
   }
 
   if (root.EduWidgets) {
     root.EduWidgets.register('random-picker', {
       mount: mountPicker,
       legacySelector: '.random-picker, .random-picker-widget',
-      parseLegacy: function (el) {
-        return { max: parseInt(el.dataset.max || '23', 10) };
-      },
+      parseLegacy: parseLegacyPicker,
       meta: {
         group: 'core',
-        title: 'Quay số chọn học viên',
-        description: 'Chọn ngẫu nhiên học viên kiểm tra bài cũ, không lặp lại số đã quay (mặc định sĩ số 23, chỉnh sửa được).',
+        title: 'Quay số / Chọn ngẫu nhiên (Random Picker)',
+        description: 'Chọn ngẫu nhiên không lặp theo dãy số 1..max (mặc định 23, chỉnh sửa được) hoặc theo danh sách items tùy chọn (tên, nhóm, chủ đề).',
         schema: {
           max: {
             type: 'number',
             default: 23,
             min: 1,
             max: 999,
-            description: 'Sĩ số tối đa của lớp (quay số ngẫu nhiên không lặp từ 1 đến max).'
+            description: 'Số tối đa ở chế độ quay số ngẫu nhiên không lặp từ 1 đến max (dùng khi không truyền items).'
+          },
+          items: {
+            type: 'array',
+            items: 'string',
+            description: 'Danh sách tùy chọn (tên học viên, nhóm, chủ đề...) để chọn ngẫu nhiên không lặp thay cho dãy số 1..max.'
+          },
+          label: {
+            type: 'string',
+            description: 'Nhãn hiển thị tùy chỉnh cho hàng cấu hình (mặc định tự động theo ngôn ngữ trang).'
+          },
+          unit: {
+            type: 'string',
+            description: 'Đơn vị hiển thị khi đã chọn hết danh sách (mặc định "học viên" ở chế độ số hoặc "mục" ở chế độ items).'
           }
         },
         configExample: { max: 23 }

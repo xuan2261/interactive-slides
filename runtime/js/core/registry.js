@@ -11,6 +11,102 @@
     _widgets: {},
     _mounted: new WeakSet(),
 
+    i18n: {
+      vi: {
+        'registry.unregistered': 'Widget chưa được đăng ký: "{name}"',
+        'registry.invalidJson': 'Lỗi JSON trong data-config của "{name}": {error}',
+        'registry.mountError': 'Lỗi khởi tạo widget "{name}": {error}',
+        'quiz.true': 'Đúng',
+        'quiz.false': 'Sai',
+        'quiz.placeholder': 'Nhập đáp án...',
+        'quiz.inputAria': 'Nhập câu trả lời',
+        'quiz.check': 'Kiểm tra',
+        'quiz.answerSuffix': ' (Đáp án: {answer})',
+        'quiz.correct': '✓ Chính xác!',
+        'quiz.wrong': '✗ Chưa đúng!',
+        'quiz.retry': '↻ Làm lại',
+        'picker.rangeLabel': 'Sĩ số: từ 1 đến ',
+        'picker.maxAria': 'Sĩ số tối đa',
+        'picker.itemsLabel': 'Danh sách ({count}):',
+        'picker.spin': '🎲 QUAY SỐ',
+        'picker.spinItems': '🎲 CHỌN NGẪU NHIÊN',
+        'picker.reset': '↺ Đặt lại',
+        'picker.history': 'Đã chọn ({picked}/{total}): {list}',
+        'picker.done': '✓ Hết!',
+        'picker.unit': 'học viên',
+        'picker.itemUnit': 'mục',
+        'picker.exhausted': 'Đã quay hết {total} {unit} — bấm Đặt lại để quay vòng mới.',
+        'toolbar.theme': 'Chuyển sáng/tối',
+        'toolbar.fullscreen': 'Toàn màn hình',
+        'toolbar.fontUp': 'Tăng cỡ chữ (tối đa 56px)',
+        'toolbar.fontDown': 'Giảm cỡ chữ (tối thiểu 20px)'
+      },
+      en: {
+        'registry.unregistered': 'Unregistered widget: "{name}"',
+        'registry.invalidJson': 'JSON error in data-config for "{name}": {error}',
+        'registry.mountError': 'Failed to initialize widget "{name}": {error}',
+        'quiz.true': 'True',
+        'quiz.false': 'False',
+        'quiz.placeholder': 'Enter your answer...',
+        'quiz.inputAria': 'Enter answer',
+        'quiz.check': 'Check',
+        'quiz.answerSuffix': ' (Answer: {answer})',
+        'quiz.correct': '✓ Correct!',
+        'quiz.wrong': '✗ Incorrect!',
+        'quiz.retry': '↻ Retry',
+        'picker.rangeLabel': 'Range: 1 to ',
+        'picker.maxAria': 'Maximum number',
+        'picker.itemsLabel': 'List ({count}):',
+        'picker.spin': '🎲 PICK NUMBER',
+        'picker.spinItems': '🎲 PICK RANDOM',
+        'picker.reset': '↺ Reset',
+        'picker.history': 'Picked ({picked}/{total}): {list}',
+        'picker.done': '✓ Done!',
+        'picker.unit': 'participants',
+        'picker.itemUnit': 'items',
+        'picker.exhausted': 'Picked all {total} {unit} — click Reset for a new round.',
+        'toolbar.theme': 'Toggle light/dark theme',
+        'toolbar.fullscreen': 'Fullscreen',
+        'toolbar.fontUp': 'Increase font size (max 56px)',
+        'toolbar.fontDown': 'Decrease font size (min 20px)'
+      }
+    },
+
+    /** Resolve active UI language from <html lang="..."> ('en*' -> 'en', otherwise 'vi') */
+    getLang: function () {
+      var lang = '';
+      if (typeof document !== 'undefined' && document && document.documentElement) {
+        if (typeof document.documentElement.lang === 'string' && document.documentElement.lang) {
+          lang = document.documentElement.lang;
+        } else if (typeof document.documentElement.getAttribute === 'function') {
+          lang = document.documentElement.getAttribute('lang') || '';
+        }
+      }
+      return String(lang || '').trim().toLowerCase().indexOf('en') === 0 ? 'en' : 'vi';
+    },
+
+    /** Translate an i18n key with optional `{var}` interpolation */
+    t: function (key, vars) {
+      var lang = this.getLang();
+      var dict = (this.i18n && this.i18n[lang]) || (this.i18n && this.i18n.vi) || {};
+      var str;
+      if (Object.prototype.hasOwnProperty.call(dict, key)) {
+        str = dict[key];
+      } else if (this.i18n && this.i18n.vi && Object.prototype.hasOwnProperty.call(this.i18n.vi, key)) {
+        str = this.i18n.vi[key];
+      } else {
+        str = key;
+      }
+      if (vars && typeof vars === 'object') {
+        str = String(str).replace(/\{([a-zA-Z0-9_]+)\}/g, function (full, name) {
+          return Object.prototype.hasOwnProperty.call(vars, name) && vars[name] != null
+            ? String(vars[name])
+            : full;
+        });
+      }
+      return str;
+    },
+
     /**
      * Register a widget engine.
      * @param {string} name Canonical widget ID (kebab-case, e.g. 'kmap', 'quiz')
@@ -256,11 +352,11 @@
       if (!el || this._mounted.has(el)) return false;
       var spec = this._widgets[name];
       if (!spec) {
-        this.renderError(el, 'Widget chưa được đăng ký: "' + name + '"');
+        this.renderError(el, this.t('registry.unregistered', { name: name }));
         return false;
       }
       if (config && config.__parseError) {
-        this.renderError(el, 'Lỗi JSON trong data-config của "' + name + '": ' + config.__parseError);
+        this.renderError(el, this.t('registry.invalidJson', { name: name, error: config.__parseError }));
         return false;
       }
       try {
@@ -268,8 +364,9 @@
         spec.mount(el, config || {});
         return true;
       } catch (err) {
-        console.error('[EduWidgets] Lỗi khởi tạo "' + name + '":', err);
-        this.renderError(el, 'Lỗi khởi tạo widget "' + name + '": ' + (err && err.message ? err.message : String(err)));
+        var errMsg = err && err.message ? err.message : String(err);
+        console.error('[EduWidgets] ' + this.t('registry.mountError', { name: name, error: errMsg }), err);
+        this.renderError(el, this.t('registry.mountError', { name: name, error: errMsg }));
         return false;
       }
     },

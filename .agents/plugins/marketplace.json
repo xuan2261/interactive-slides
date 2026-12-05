@@ -1,7 +1,7 @@
 {
-  "name": "interactive-slides-hvhq",
+  "name": "interactive-slides",
   "interface": {
-    "displayName": "Interactive Slides HVHQ Marketplace"
+    "displayName": "Interactive Slides Marketplace"
   },
   "plugins": [
     {

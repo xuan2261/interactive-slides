@@ -33,12 +33,23 @@ import {
   stripCliReferences,
   exportBundles
 } from '../export_bundles.mjs';
+import {
+  loadPacksConfig,
+  getCanonicalWidgets,
+  getExerciseWidgets,
+  detectUsedPacks,
+  detectHvhqContext,
+  stripSentinelBlock,
+  parseMetaBlock,
+  isValidBcp47Lang
+} from '../packs.mjs';
 import { findPython, isWindowsStoreStub } from '../run_py.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
 const BUILD_SCRIPT = path.join(PROJECT_ROOT, 'scripts', 'build.mjs');
+const VALIDATE_SCRIPT = path.join(PROJECT_ROOT, 'scripts', 'validate.mjs');
 const RUN_PY_SCRIPT = path.join(PROJECT_ROOT, 'scripts', 'run_py.mjs');
 
 const PNG_1X1_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -830,4 +841,197 @@ test('reveal.js postMessage handler strips preview* fields from setState and pre
   wtRunner({ data: JSON.stringify({ method: 'previewIframe', args: ['https://example.com'] }) });
   assert.equal(previewCalled, false);
 });
+
+// ===== 7. v5.3.0 Multi-Subject Decoupling, Packs, @@META@@ & General Profile Tests =====
+
+test('packs.mjs loads manifest, detects DTSo widgets/legacy classes & HVHQ context, strips sentinels, and parses @@META@@', () => {
+  const cfg = loadPacksConfig(PROJECT_ROOT);
+  assert.ok(cfg.packs.core && cfg.packs.dtso, 'Manifest must define core and dtso packs');
+  assert.equal(getCanonicalWidgets(PROJECT_ROOT).size, 19);
+  assert.equal(getExerciseWidgets(PROJECT_ROOT).size, 3);
+
+  // Pack detection: core-only deck -> 0 optional packs; DTSo canonical & legacy -> dtso pack
+  const generalSlides = '<section><h1>Macroeconomics</h1><div data-widget="quiz" data-config=\'{"type":"tf","question":"Q?","correct":true,"explanation":"E"}\'></div></section>';
+  assert.equal(detectUsedPacks(generalSlides, PROJECT_ROOT).size, 0);
+  assert.equal(detectUsedPacks('<!-- <div data-widget="kmap" data-config="{}"></div> -->', PROJECT_ROOT).size, 0);
+  assert.equal(detectUsedPacks('<section><div data-widget="kmap" data-config="{}"></div></section>', PROJECT_ROOT).has('dtso'), true);
+  assert.equal(detectUsedPacks('<section><div class="karnaugh-map"></div></section>', PROJECT_ROOT).has('dtso'), true);
+
+  // HVHQ context detection
+  assert.equal(detectHvhqContext('Bài giảng Học viện Hải quân', '<section><h1>Demo</h1></section>'), true);
+  assert.equal(detectHvhqContext('Supply and Demand', '<section><h1>Economics 101</h1></section>'), false);
+
+  // Sentinel stripping
+  const rawHtml = [
+    '<head>',
+    '  <!-- PACK:dtso:START -->',
+    '  <style>.kmap-table{}</style>',
+    '  <!-- PACK:dtso:END -->',
+    '  <style>.core{}</style>',
+    '</head>'
+  ].join('\n');
+  const stripped = stripSentinelBlock(rawHtml, 'PACK', 'dtso');
+  assert.ok(!stripped.includes('PACK:dtso'));
+  assert.ok(!stripped.includes('.kmap-table'));
+  assert.ok(stripped.includes('.core{}'));
+
+  // @@META@@ parser & BCP-47 validator
+  assert.deepEqual(parseMetaBlock('{"lang":"en","profile":"general","packs":["auto"],"logo":"none"}'), {
+    lang: 'en',
+    profile: 'general',
+    packs: ['auto'],
+    logo: 'none'
+  });
+  assert.deepEqual(parseMetaBlock(''), {});
+  assert.throws(() => parseMetaBlock('{bad json}'), /Invalid JSON in @@META@@/i);
+  assert.throws(() => parseMetaBlock('[1, 2]'), /expected a JSON object/i);
+  assert.equal(isValidBcp47Lang('vi'), true);
+  assert.equal(isValidBcp47Lang('en'), true);
+  assert.equal(isValidBcp47Lang('en-US'), true);
+  assert.equal(isValidBcp47Lang('invalid lang!'), false);
+});
+
+test('build.mjs --profile general non-STEM build with @@META@@ is <= 480 KB raw with 0 DTSo, 0 KaTeX, 0 hvhq-logo, body class="", and supports --lang en & custom --logo', () => {
+  const tmp = makeTempDir();
+  try {
+    const contentPath = path.join(tmp, 'econ.md');
+    const outPath = path.join(tmp, 'econ.html');
+    fs.writeFileSync(
+      contentPath,
+      `@@META@@
+{"lang":"en","profile":"general","packs":["auto"],"logo":"none"}
+@@TITLE@@
+Supply and Demand Fundamentals
+@@SLIDES@@
+<section class="slide-center">
+  <h1>Supply and Demand Fundamentals</h1>
+  <p class="subtitle">Economics 101 • Week 2</p>
+  <aside class="notes">Introduce equilibrium price and market clearing.</aside>
+</section>
+<section>
+  <h2>Checkpoint 1</h2>
+  <div data-widget="quiz" data-config='{"type":"mcq","question":"When price rises above equilibrium, what occurs?","options":["Shortage","Surplus","Zero supply","Lower demand curve"],"correct":1,"explanation":"Quantity supplied exceeds quantity demanded, creating a surplus."}'></div>
+  <aside class="notes">Ask students to identify surplus vs shortage.</aside>
+</section>
+<section>
+  <h2>Checkpoint 2</h2>
+  <div data-widget="quiz" data-config='{"type":"tf","question":"A rightward shift of demand increases equilibrium price.","correct":true,"explanation":"Higher demand at every price pushes equilibrium price upward."}'></div>
+  <aside class="notes">Discuss demand shifters.</aside>
+</section>
+<section>
+  <h2>Checkpoint 3</h2>
+  <div data-widget="quiz" data-config='{"type":"fill","question":"If equilibrium quantity is 50 units, enter 50:","answers":["50"],"tolerance":0.5,"explanation":"Market clears at Q = 50."}'></div>
+  <aside class="notes">Verify numeric answer with tolerance.</aside>
+</section>
+<section>
+  <h2>Key Takeaways &amp; Summary</h2>
+  <ul><li class="fragment fade-up">Equilibrium occurs where quantity demanded equals quantity supplied.</li></ul>
+  <aside class="notes">Wrap up and preview elasticity.</aside>
+</section>`,
+      'utf8'
+    );
+
+    const res = buildFromContent({
+      contentPath,
+      outPath,
+      profile: 'general'
+    });
+    assert.equal(res.profile, 'general');
+    assert.equal(res.lang, 'en');
+    assert.equal(res.keepKatex, false);
+    assert.equal(res.includeDtso, false);
+
+    const built = fs.readFileSync(outPath, 'utf8');
+    const rawBytes = Buffer.byteLength(built, 'utf8');
+    assert.ok(rawBytes <= 480 * 1024, `Expected non-STEM deck <= 480 KB raw, got ${(rawBytes / 1024).toFixed(1)} KB`);
+    assert.ok(built.includes('<html lang="en">'), 'Expected <html lang="en">');
+    assert.ok(built.includes('<body class="">'), 'Expected <body class=""> when logo is disabled');
+    assert.doesNotMatch(built, /<img\b[^>]*\bhvhq-logo\b/i, 'Non-STEM general deck must NOT embed hvhq-logo <img>');
+    assert.ok(!built.includes('Logo Học viện Hải quân'), 'Non-STEM general deck must NOT contain HVHQ logo alt text');
+    assert.ok(!built.includes('PACK:dtso'), 'Non-STEM general deck must strip PACK:dtso sentinels');
+    assert.ok(!built.includes('QuineMcCluskey') && !built.includes('FFLogic'), 'Non-STEM general deck must contain 0 DTSo JS');
+    assert.ok(!built.includes('.kmap-table'), 'Non-STEM general deck must contain 0 DTSo CSS');
+    assert.ok(!built.includes('ASSET:katex'), 'Non-STEM general deck must strip ASSET:katex sentinels');
+    assert.ok(!built.includes('.katex-display'), 'Non-STEM general deck must contain 0 KaTeX CSS');
+    assert.ok(!built.includes('katex.min.js') && !built.includes('window.katex'), 'Non-STEM general deck must contain 0 KaTeX JS');
+
+    // Test CLI --lang en and custom --logo <path>
+    const customLogoPath = path.join(tmp, 'school-logo.png');
+    fs.writeFileSync(customLogoPath, Buffer.from(PNG_1X1_B64, 'base64'));
+    const outLogoPath = path.join(tmp, 'econ-custom-logo.html');
+    const proc = spawnSync(
+      process.execPath,
+      [
+        BUILD_SCRIPT,
+        '--content', contentPath,
+        '--out', outLogoPath,
+        '--profile', 'general',
+        '--lang', 'en',
+        '--logo', customLogoPath
+      ],
+      { encoding: 'utf8' }
+    );
+    assert.equal(proc.status, 0, proc.stderr);
+    const builtLogo = fs.readFileSync(outLogoPath, 'utf8');
+    assert.ok(builtLogo.includes('<html lang="en">'));
+    assert.ok(builtLogo.includes('<body class="has-deck-logo">'), 'Custom --logo must set body.has-deck-logo');
+    assert.ok(builtLogo.includes('<img class="deck-logo" src="data:image/png;base64,'), 'Custom --logo must inline base64 data URI');
+    assert.doesNotMatch(builtLogo, /<img\b[^>]*\bhvhq-logo\b/i, 'Custom --logo must not include hvhq-logo <img>');
+
+    // Validate with validate.mjs --profile general --strict (accepts lang="en" + English summary without KTBC)
+    const valReport = validateDeck(built, { strict: true, profile: 'general' });
+    assert.equal(valReport.ok, true, `Expected general profile validation to pass: ${valReport.errors.join('; ')}`);
+
+    const valCli = spawnSync(
+      process.execPath,
+      [VALIDATE_SCRIPT, outPath, '--profile', 'general', '--strict'],
+      { encoding: 'utf8' }
+    );
+    assert.equal(valCli.status, 0, `validate.mjs --profile general --strict failed: ${valCli.stdout}\n${valCli.stderr}`);
+
+    // Same deck without KTBC MUST fail strict validation under --profile hvhq
+    const hvhqReport = validateDeck(built, { strict: true, profile: 'hvhq' });
+    assert.equal(hvhqReport.ok, false, 'HVHQ profile strict mode must still require KTBC / random-picker');
+    assert.ok(hvhqReport.errors.some((e) => /KTBC|random-picker/i.test(e)));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('check_logic.mjs runs universal quiz sanity on non-DTSo decks and catches out-of-range mcq correct index', () => {
+  const nonDtsoBadDeck = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>World History</title></head>
+<body class="">
+  <div class="reveal"><div class="slides">
+    <section><h1>Renaissance Europe</h1><aside class="notes">Intro.</aside></section>
+    <section>
+      <h2>Quick Check</h2>
+      <div data-widget="quiz" data-config='{"type":"mcq","question":"Which city led the early Italian Renaissance?","options":["Florence","Venice"],"correct":4,"explanation":"Florence was the cradle of the early Renaissance."}'></div>
+      <aside class="notes">Discuss Florence.</aside>
+    </section>
+    <section><h2>Summary</h2><p>Key takeaways.</p><aside class="notes">Wrap up.</aside></section>
+  </div></div>
+</body>
+</html>`;
+
+  const badReport = checkDeckLogic(nonDtsoBadDeck);
+  assert.equal(badReport.ok, false, 'Must catch out-of-range mcq correct index on non-DTSo deck');
+  assert.ok(badReport.verifiersRun.includes('universal-quiz'));
+  assert.equal(badReport.verifiersRun.includes('dtso'), false, 'DTSo verifier must stay inactive on non-DTSo deck');
+  assert.ok(badReport.errors.some((e) => /out of range/i.test(e)), `Expected out of range error, got: ${badReport.errors.join('; ')}`);
+
+  // Valid non-DTSo deck with numeric fill tolerance passes cleanly
+  const nonDtsoGoodDeck = nonDtsoBadDeck.replace(
+    '"correct":4',
+    '"correct":0'
+  ).replace(
+    '<section><h2>Summary</h2>',
+    `<section><div data-widget="quiz" data-config='{"type":"fill","question":"Approximate value of g (m/s^2):","answers":["9.81"],"tolerance":0.05,"explanation":"Standard gravity is 9.81 m/s^2."}'></div><aside class="notes">Tolerance check.</aside></section><section><h2>Summary</h2>`
+  );
+  const goodReport = checkDeckLogic(nonDtsoGoodDeck);
+  assert.equal(goodReport.ok, true, `Unexpected errors on valid non-DTSo deck: ${goodReport.errors.join('; ')}`);
+  assert.equal(goodReport.verifiersRun.includes('dtso'), false);
+});
+
 

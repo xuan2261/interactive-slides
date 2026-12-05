@@ -133,7 +133,7 @@ function assertCleanExportedReference(refTxt, label) {
   }
 }
 
-/** Verify exported merge.html includes slide-NN-img-MM aliases, ZIP-bomb caps, XSS guards, and dynamic version */
+/** Verify exported merge.html includes slide-NN-img-MM aliases, ZIP-bomb caps, XSS guards, v5.3.0 sentinel stripping, and dynamic version */
 function assertHardenedMergeHtml(mergeHtml, label) {
   assert.ok(mergeHtml.includes(`v${PKG_VERSION}`), `${label} must display dynamic version v${PKG_VERSION}`);
   assert.ok(!/Interactive Slides v5\.1|Template v5\.1|GPTs\/Gems/.test(mergeHtml), `${label} must not contain stale v5.1 or GPTs/Gems labels`);
@@ -145,6 +145,10 @@ function assertHardenedMergeHtml(mergeHtml, label) {
   assert.ok(mergeHtml.includes("'slide-'") && mergeHtml.includes("'-img-'"), `${label} must generate slide-NN-img-MM aliases`);
   assert.ok(mergeHtml.includes('imagedata'), `${label} must support <v:imagedata r:id> alias ordering`);
   assert.ok(mergeHtml.includes('btnPreview.disabled'), `${label} must disable btnPreview on fatal errors`);
+  assert.ok(mergeHtml.includes('stripSentinelBlock'), `${label} must include stripSentinelBlock helper for KaTeX/DTSo/Logo`);
+  assert.ok(mergeHtml.includes('logoMode'), `${label} must include #logoMode selector`);
+  assert.ok(mergeHtml.includes('@@META@@'), `${label} must support optional @@META@@ marker`);
+  assert.ok(mergeHtml.includes('data-config') && mergeHtml.includes('JSON.parse'), `${label} must validate widget data-config JSON`);
   const scriptMatch = mergeHtml.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(scriptMatch, `${label} must contain inline script`);
   assert.doesNotThrow(() => new Function(scriptMatch[1]), `${label} inline script must compile cleanly`);
@@ -246,6 +250,7 @@ test('Gemini Web Skill directory & ZIP conform to official Nov 2026 Google Gemin
   assert.ok(body.includes('scripts/build_web.py'), 'Gemini SKILL.md must document scripts/build_web.py path');
   assert.ok(body.includes('merge.html'), 'Gemini SKILL.md must document merge.html fallback path');
   assert.ok(body.includes('references/authoring-contract.md'));
+  assert.ok(body.includes('references/pedagogy-general.md'));
   assert.ok(body.includes('references/pedagogy-hvhq.md'));
   assert.ok(body.includes('references/widget-catalog.md'));
   assert.ok(body.includes('assets/TEMPLATE-offline.html'));
@@ -260,6 +265,7 @@ test('Gemini Web Skill directory & ZIP conform to official Nov 2026 Google Gemin
     'SKILL.md',
     'assets/TEMPLATE-offline.html',
     'references/authoring-contract.md',
+    'references/pedagogy-general.md',
     'references/pedagogy-hvhq.md',
     'references/slide-patterns.md',
     'references/widget-catalog.md',
@@ -275,6 +281,12 @@ test('Gemini Web Skill directory & ZIP conform to official Nov 2026 Google Gemin
       assertCleanExportedReference(diskBuf.toString('utf8'), `Gemini ${rel}`);
     }
   }
+
+  // Verify exported TEMPLATE-offline.html preserves all 3 sentinel comment pairs
+  const geminiTpl = zipFiles.get('assets/TEMPLATE-offline.html').toString('utf8');
+  assert.ok(geminiTpl.includes('<!-- ASSET:katex:START -->') && geminiTpl.includes('<!-- ASSET:katex:END -->'), 'Gemini TEMPLATE-offline.html must preserve ASSET:katex sentinels');
+  assert.ok(geminiTpl.includes('<!-- PACK:dtso:START -->') && geminiTpl.includes('<!-- PACK:dtso:END -->'), 'Gemini TEMPLATE-offline.html must preserve PACK:dtso sentinels');
+  assert.ok(geminiTpl.includes('<!-- PROFILE:logo:START -->') && geminiTpl.includes('<!-- PROFILE:logo:END -->'), 'Gemini TEMPLATE-offline.html must preserve PROFILE:logo sentinels');
 
   // Verify merge.html hardening & version sync
   assertHardenedMergeHtml(fs.readFileSync(path.join(geminiRoot, 'merge.html'), 'utf8'), 'Gemini merge.html');
@@ -305,7 +317,7 @@ test('ChatGPT Web Plugin directory & ZIP conform to official 2026 OpenAI Agent P
   assert.equal(pluginJson.license, 'ISC');
   assert.ok(pluginJson.extensions && pluginJson.extensions['com.openai'] && pluginJson.extensions['com.openai'].interface);
   const iface = pluginJson.extensions['com.openai'].interface;
-  assert.equal(iface.displayName, 'Interactive Slides HVHQ');
+  assert.equal(iface.displayName, 'Interactive Slides');
   assert.equal(iface.category, 'Education');
   assert.equal(iface.brandColor, '#00B8D4');
   assert.equal(iface.composerIcon, './assets/icon.png');
@@ -339,11 +351,13 @@ test('ChatGPT Web Plugin directory & ZIP conform to official 2026 OpenAI Agent P
   assert.ok(body.includes('scripts/build_web.py'));
   assert.ok(body.includes('/mnt/data/'));
   assert.ok(body.includes('merge.html'));
+  assert.ok(body.includes('references/pedagogy-general.md'));
+  assert.ok(body.includes('references/pedagogy-hvhq.md'));
 
   // 5. Validate skills/interactive-slides/agents/openai.yaml
   const openaiYamlText = fs.readFileSync(path.join(skillDir, 'agents', 'openai.yaml'), 'utf8');
   const openaiYaml = parseSimpleYaml(openaiYamlText);
-  assert.equal(openaiYaml.interface.display_name, 'Interactive Slides HVHQ');
+  assert.equal(openaiYaml.interface.display_name, 'Interactive Slides');
   assert.ok(typeof openaiYaml.interface.short_description === 'string' && openaiYaml.interface.short_description.length > 10);
   assert.ok(openaiYaml.interface.default_prompt.includes('$interactive-slides'));
   assert.equal(openaiYaml.policy.allow_implicit_invocation, true);
@@ -359,6 +373,7 @@ test('ChatGPT Web Plugin directory & ZIP conform to official 2026 OpenAI Agent P
     'skills/interactive-slides/agents/openai.yaml',
     'skills/interactive-slides/assets/TEMPLATE-offline.html',
     'skills/interactive-slides/references/authoring-contract.md',
+    'skills/interactive-slides/references/pedagogy-general.md',
     'skills/interactive-slides/references/pedagogy-hvhq.md',
     'skills/interactive-slides/references/slide-patterns.md',
     'skills/interactive-slides/references/widget-catalog.md',
@@ -373,6 +388,12 @@ test('ChatGPT Web Plugin directory & ZIP conform to official 2026 OpenAI Agent P
       assertCleanExportedReference(diskBuf.toString('utf8'), `ChatGPT ${rel}`);
     }
   }
+
+  // Verify exported TEMPLATE-offline.html preserves all 3 sentinel comment pairs
+  const chatgptTpl = zipFiles.get('skills/interactive-slides/assets/TEMPLATE-offline.html').toString('utf8');
+  assert.ok(chatgptTpl.includes('<!-- ASSET:katex:START -->') && chatgptTpl.includes('<!-- ASSET:katex:END -->'), 'ChatGPT TEMPLATE-offline.html must preserve ASSET:katex sentinels');
+  assert.ok(chatgptTpl.includes('<!-- PACK:dtso:START -->') && chatgptTpl.includes('<!-- PACK:dtso:END -->'), 'ChatGPT TEMPLATE-offline.html must preserve PACK:dtso sentinels');
+  assert.ok(chatgptTpl.includes('<!-- PROFILE:logo:START -->') && chatgptTpl.includes('<!-- PROFILE:logo:END -->'), 'ChatGPT TEMPLATE-offline.html must preserve PROFILE:logo sentinels');
 
   // Verify merge.html hardening & version sync
   assertHardenedMergeHtml(fs.readFileSync(path.join(pluginRoot, 'merge.html'), 'utf8'), 'ChatGPT merge.html');
