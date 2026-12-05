@@ -11,7 +11,7 @@
 | Tệp | Kích thước | Vai trò |
 |---|---:|---|
 | `00-INSTRUCTIONS.txt` | 4.4 KB | Instructions dán vào Google Gemini Gem |
-| `01-authoring-and-patterns.md` | 23.3 KB | Knowledge #1: Hợp đồng soạn thảo & 12 mẫu slide |
+| `01-authoring-and-patterns.md` | 23.5 KB | Knowledge #1: Hợp đồng soạn thảo & 12 mẫu slide |
 | `02-pedagogy-and-terminology.md` | 15.9 KB | Knowledge #2: Sư phạm HVHQ & chuẩn thuật ngữ |
 | `03-widget-catalog.md` | 12.3 KB | Knowledge #3: Danh mục JSON 19 widget |
 | `TEMPLATE-offline.html` | 1315.5 KB | Bản template offline dự phòng |

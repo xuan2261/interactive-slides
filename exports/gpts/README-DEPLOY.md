@@ -11,7 +11,7 @@
 | Tệp | Kích thước | Vai trò |
 |---|---:|---|
 | `00-INSTRUCTIONS.txt` | 6.7 KB | System Instructions dán vào Custom GPT (≤ 7,800 ký tự) |
-| `01-authoring-and-patterns.md` | 23.3 KB | Knowledge #1: Hợp đồng soạn thảo & 12 mẫu slide |
+| `01-authoring-and-patterns.md` | 23.5 KB | Knowledge #1: Hợp đồng soạn thảo & 12 mẫu slide |
 | `02-pedagogy-and-terminology.md` | 15.9 KB | Knowledge #2: Sư phạm HVHQ & chuẩn thuật ngữ |
 | `03-widget-catalog.md` | 12.3 KB | Knowledge #3: Danh mục JSON 19 widget |
 | `TEMPLATE-offline.html` | 1315.5 KB | Knowledge #4: Template offline đầy đủ cho Code Interpreter |

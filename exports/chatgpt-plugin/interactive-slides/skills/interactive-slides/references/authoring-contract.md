@@ -1,4 +1,4 @@
-# Hợp đồng soạn thảo nội dung (Authoring Contract v5.1)
+# Hợp đồng soạn thảo nội dung (Authoring Contract)
 
 Tài liệu này quy định cấu trúc tệp nội dung đầu vào cho trình build offline (`scripts/build_web.py` hoặc `merge.html`), cú pháp widget hợp nhất, hợp đồng tự kiểm chứng toán học, công thức toán, hình ảnh, CSS token và yêu cầu trợ năng.
 
@@ -10,7 +10,7 @@ Bộ build đọc một tệp nội dung gồm tối đa 3 marker và ghép vào
 - `@@THEME_OVERRIDE@@` (tùy chọn): đoạn CSS chỉ ghi đè biến màu thực sự tồn tại trong giao diện chuẩn HVHQ (ví dụ `--accent`, `--bg-primary`), giữ nguyên độ tương phản WCAG giữa nền và chữ.
 - `@@SLIDES@@` (bắt buộc): danh sách các thẻ `<section>...</section>` của bài giảng.
 
-Không khai báo `@@QUIZ_ENGINE@@` và không chèn `<script src>`/`<link href>` trỏ ra ngoài vì `assets/TEMPLATE-offline.html` đã nhúng sẵn toàn bộ runtime offline (Reveal.js 5.2, Chalkboard, CustomControls, Menu, Notes, KaTeX, Font Awesome nội tuyến, Toolbar, QuizEngine, RandomPicker và 17 widget Điện tử số).
+Không khai báo `@@QUIZ_ENGINE@@` và không chèn `<script>`, `<iframe>`, thuộc tính sự kiện `on*=` hoặc URL `http://`/`https://` (kể cả trong CSS `url(...)`) vì `assets/TEMPLATE-offline.html` đã nhúng sẵn toàn bộ runtime offline (Reveal.js 5.2, Chalkboard, CustomControls, Menu, Notes, KaTeX, biểu tượng SVG nội tuyến, Toolbar, QuizEngine, RandomPicker và 17 widget Điện tử số); các thẻ/URL cấm sẽ bị chặn bởi kiểm định chất lượng slide, `build_web.py` và `merge.html`.
 
 ```html
 @@TITLE@@
@@ -137,7 +137,7 @@ Sĩ số mặc định là `23` (giảng viên sửa trực tiếp trên ô nh�
 - **Thay thế ảnh nguồn bằng widget (`<!-- replaced-image: ... -->`):** khi một hình tĩnh trong PPTX được thay bằng widget tương tác (ví dụ `gate-simulator`, `truth-table`, `kmap`, `ff-simulator`), ghi chú thích HTML ngay trong `<section>` tương ứng để ghi nhận đủ 100% ảnh nguồn khi đối soát:
 
 ```html
-<!-- replaced-image: slide08_img01.png (thay bảng chân lý tĩnh bằng widget truth-table + gate-simulator NAND) -->
+<!-- replaced-image: slide-08-img-01.png (thay bảng chân lý tĩnh bằng widget truth-table + gate-simulator NAND) -->
 ```
 
 - Logo HVHQ (`.hvhq-logo`, cố định góc trên trái, cao 52px) đã có sẵn trong `assets/TEMPLATE-offline.html`; không lặp lại logo trong từng `<section>`.

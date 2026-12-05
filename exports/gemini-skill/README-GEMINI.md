@@ -40,7 +40,7 @@ cp -r exports/gemini-skill/interactive-slides ~/.gemini/skills/interactive-slide
 
 | Tệp | Kích thước | Vai trò |
 |---|---:|---|
-| `interactive-slides-gemini-skill.zip` | 555.7 KB | Tệp ZIP chuẩn upload trực tiếp lên gemini.google.com → Skills (SKILL.md ở ZIP root) |
+| `interactive-slides-gemini-skill.zip` | 555.8 KB | Tệp ZIP chuẩn upload trực tiếp lên gemini.google.com → Skills (SKILL.md ở ZIP root) |
 | `interactive-slides/SKILL.md` | 4.5 KB | Định nghĩa Skill chuẩn portable Agent Skills (dùng cho Upload Folder & Gemini CLI) |
 | `interactive-slides/scripts/build_web.py` | 42.2 KB | Trình build Python 3 stdlib (trích ảnh PPTX, giữ GIF động Proteus, tự kiểm chứng) |
 | `interactive-slides/assets/TEMPLATE-offline.html` | 1315.5 KB | Khung runtime Reveal.js + KaTeX + 19 widget offline nhúng sẵn |
