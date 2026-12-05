@@ -1,4 +1,4 @@
-# Mẫu Slide Chuẩn (12 Slide Patterns v5.1)
+# Mẫu Slide Chuẩn (12 Slide Patterns)
 
 12 mẫu `<section>` sao chép trực tiếp vào khối `@@SLIDES@@`. Mọi widget tuân thủ cú pháp `data-widget` + `data-config` (`references/authoring-contract.md`), dùng biến CSS/`class="diagram-img"` (không hardcode mã màu hex trong inline `style="..."`) và tra cứu đầy đủ tại `references/widget-catalog.md`.
 

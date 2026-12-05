@@ -37,7 +37,7 @@ node scripts/run_py.mjs scripts/extract_source.py --input Bai_2_1.pptx --out-dir
 
 # 2. Soạn tệp nội dung work/bai-2-1/content.html theo @@TITLE@@ / @@SLIDES@@
 #    rồi đóng gói thành 1 tệp HTML5 offline tự chứa:
-node scripts/build.mjs --content work/bai-2-1/content.html --out dist/bai-2-1.html
+node scripts/build.mjs --content work/bai-2-1/content.html --assets-dir work/bai-2-1/assets --out dist/bai-2-1.html
 
 # 3. Kiểm chứng cấu trúc, hợp đồng offline, notes và độ bao phủ dàn ý/ảnh
 node scripts/validate.mjs dist/bai-2-1.html --outline work/bai-2-1/outline.json --strict
@@ -58,7 +58,7 @@ interactive-slides/
 ├── SKILL.md                             # Điểm vào kỹ năng (≤ 5 KB, nạp tài liệu theo tình huống)
 ├── README.md                            # Bảng cài đặt 4 nền tảng (2026), lệnh CLI và xuất gói
 ├── package.json                         # Tập lệnh npm (build, validate, check-logic, catalog, export, test)
-├── requirements.txt                     # Danh sách gói Python cố định (python-pptx, Pillow, playwright...)
+├── requirements.txt                     # Danh sách gói Python cố định (python-pptx, Pillow, playwright)
 ├── .github/
 │   └── workflows/ci.yml                 # GitHub Actions CI (npm test, validate --strict, check_logic, exports)
 ├── .agents/
@@ -91,25 +91,31 @@ interactive-slides/
 |---|---|---|
 | `scripts/run_py.mjs` | Gọi Python xuyên nền tảng (tránh stub Win) | `node scripts/run_py.mjs <script.py> [args...]` |
 | `scripts/extract_source.py` | Tách chữ, dàn ý, ảnh & GIF động Proteus | `node scripts/run_py.mjs scripts/extract_source.py --input file.pptx --out-dir work` |
-| `scripts/build.mjs` | Build HTML offline hoặc tái sinh catalog | `node scripts/build.mjs --content c.html --out deck.html` / `--generate-catalog` |
-| `scripts/build_web.py` | Build HTML offline không cần Node.js (sandbox) | `python3 scripts/build_web.py --content c.html --out deck.html` |
+| `scripts/build.mjs` | Build HTML offline hoặc tái sinh catalog | `node scripts/build.mjs --content c.html --assets-dir work/assets --out deck.html` / `--generate-catalog` |
+| `scripts/build_web.py` | Build HTML offline không cần Node.js (sandbox) | `python3 scripts/build_web.py --content c.html --pptx Bai_2_1.pptx --out deck.html --strict` |
 | `scripts/validate.mjs` | Kiểm tra hợp đồng, 0 URL ngoài, notes, dàn ý | `node scripts/validate.mjs deck.html --outline outline.json --strict` |
 | `scripts/check_logic.mjs` | Tự kiểm chứng logic mạch số, 5 FF và quiz | `node scripts/check_logic.mjs deck.html` |
 | `scripts/qa.py` | QA trình duyệt ngoại tuyến (28px & 56px) | `node scripts/run_py.mjs scripts/qa.py deck.html --screenshots-dir shots` |
 | `scripts/export_bundles.mjs` | Đóng gói Gemini Skill, ChatGPT Plugin & GPTs/Gems | `node scripts/export_bundles.mjs` |
 
-Chạy toàn bộ kiểm thử tự động (Node + Python):
+## Kiểm thử & CI
 
-```bash
-npm test
-# Hoặc chạy riêng từng phần:
-node --test scripts/tests/test_*.mjs
-node scripts/run_py.mjs -m unittest discover -s scripts/tests
-```
+Hệ thống tách 2 lớp kiểm thử để vừa chạy nhanh trên CI vừa đảm bảo chất lượng trình chiếu thực tế:
+
+- **Lớp nhanh (unit & contract — giống `.github/workflows/ci.yml`, không cần trình duyệt Playwright):**
+  ```bash
+  npm test
+  # Chạy thêm test trích xuất .pptx thực (nếu có thư mục giáo án mẫu cục bộ):
+  INTERACTIVE_SLIDES_SAMPLE_DIR=/path/to/CDSo_Slides npm test
+  # Hoặc chạy riêng từng phần:
+  node --test scripts/tests/test_*.mjs
+  node scripts/run_py.mjs -m unittest discover -s scripts/tests
+  ```
+- **Lớp E2E trình duyệt (có mục tiêu trên từng deck vừa build):** chạy `node scripts/run_py.mjs scripts/qa.py <deck.html>` sau khi thay đổi CSS/widget hoặc trước khi bàn giao bài giảng mới.
 
 ## Tái đóng gói đồng bộ đa nền tảng
 
-Chạy `npm run export` (tức `node scripts/export_bundles.mjs`) để sinh đồng bộ toàn bộ gói phân phối từ một nguồn duy nhất (`SKILL.md`, `references/`, `templates/deck.html`, `scripts/build_web.py`):
+Sau khi sửa runtime, widget hoặc tài liệu trong `references/`, chạy `npm run catalog && npm run export` (tức `build.mjs --generate-catalog` và `export_bundles.mjs`) để sinh đồng bộ toàn bộ gói phân phối từ một nguồn duy nhất (`SKILL.md`, `references/`, `templates/deck.html`, `scripts/build_web.py`):
 
 - **Gemini Web Skill:** `exports/gemini-skill/interactive-slides/` và `exports/gemini-skill/interactive-slides-gemini-skill.zip`.
 - **ChatGPT Web Plugin:** `exports/chatgpt-plugin/` (gồm `plugin.json`, `.codex-plugin/plugin.json`, `skills/interactive-slides/`, `agents/openai.yaml`, `CHATGPT-WEB-INSTALL.md`), tệp nén `exports/chatgpt-plugin/interactive-slides-chatgpt-plugin.zip` và `.agents/plugins/marketplace.json`.

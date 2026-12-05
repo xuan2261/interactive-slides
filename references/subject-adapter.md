@@ -6,7 +6,7 @@ Kiến trúc v5 tách biệt phần lõi trình chiếu (`runtime/js/core/`) kh�
 
 ```text
 runtime/js/
-├── core/                  # Giữ nguyên: registry, reveal-init, quiz-engine, random-picker, toolbar
+├── core/                  # Giữ nguyên: registry, reveal-init, menu-patch, quiz-engine, random-picker, toolbar
 └── widgets/
     ├── dtso/              # 17 widget môn Điện tử số (mặc định)
     ├── physics/           # Ví dụ mở rộng: định luật Ohm, dao động điều hòa, mạch RLC
@@ -86,6 +86,6 @@ Cách sử dụng trong khối `@@SLIDES@@` giữ nguyên hợp đồng chuẩn:
 ## 4. Quy trình 4 bước tích hợp môn học mới
 
 1. **Tạo widget:** thêm tệp JS vào `runtime/js/widgets/<subject>/` và (nếu cần) quy tắc CSS dùng biến chủ đề vào `runtime/css/components.css`.
-2. **Tái sinh danh mục:** chạy `node scripts/build.mjs --generate-catalog` để tự động cập nhật `references/widget-catalog.md` từ `spec.meta`.
-3. **Bổ sung kiểm thử:** viết bài test xác thực hàm tính và DOM trong `scripts/tests/` (có thể bổ sung trình kiểm tra chuyên môn mới cho `scripts/check_logic.mjs`).
+2. **Tái sinh danh mục & gói phân phối:** chạy `npm run catalog && npm run export` để tự động cập nhật `references/widget-catalog.md`, `TEMPLATE-offline.html`, `merge.html` và các gói Gemini/ChatGPT từ `spec.meta`.
+3. **Bổ sung & chạy kiểm thử:** viết bài test xác thực hàm tính và DOM trong `scripts/tests/` (có thể bổ sung trình kiểm tra chuyên môn mới cho `scripts/check_logic.mjs`) rồi chạy `npm test`.
 4. **Kiểm chứng đầu cuối:** build một bài giảng mẫu của môn mới và chạy đủ 3 cổng `scripts/validate.mjs --strict`, `scripts/check_logic.mjs` và `scripts/qa.py` trong môi trường chặn mạng ngoài.

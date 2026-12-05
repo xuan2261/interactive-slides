@@ -4,11 +4,19 @@
 
 ### Các bản vá bảo mật & tăng cường ổn định
 
-- **Bảo mật Runtime (`runtime/vendor/reveal/reveal.js`):** đóng lỗ hổng XSS qua `postMessage` (`setState` → `previewIframe` / `previewImage` / `previewVideo`) theo hướng phòng vệ nhiều lớp, bảo toàn nguyên vẹn Speaker View (`notes.js`).
-- **Tăng cường `scripts/build_web.py`:** áp dụng giới hạn dung lượng đọc XML (bounded XML reads) và phòng vệ XXE với tệp mã hóa UTF-16; siết chặt `self_check_html`; hỗ trợ thuộc tính `src=sub/pic.png` không có dấu ngoặc kép; tự bỏ qua tệp khóa tạm `~$*.pptx`; chuẩn hóa khớp tên tệp ảnh theo UTF-8 NFC và URL-unquote.
-- **Đồng nhất `merge.html` (gói ghép offline):** bổ sung sinh alias `slide-NN-img-MM.<ext>` tương đương `build_web.py`, áp dụng giới hạn an toàn chống ZIP bomb, và siết chặt cổng kiểm tra `inspectLive()` / nút `btnPreview`.
-- **Tài liệu xuất, Schema & Biểu tượng:** sửa `stripCliReferences()` làm sạch tài liệu trong các gói phân phối web, bổ sung `"ff"` vào tài liệu schema `quiz.verify` của `quiz-engine` (đồng bộ `widget-catalog.md`), nâng biểu tượng PNG của ChatGPT Plugin lên chuẩn vuông `256×256`.
+- **Bảo mật Runtime (`runtime/vendor/reveal/reveal.js`):** đóng lỗ hổng XSS qua `postMessage` (`setState` → `previewIframe` / `previewImage` / `previewVideo`) theo hướng phòng vệ nhiều lớp (`sanitizePreviewUrl()` + gán thuộc tính DOM thay vì nội suy `innerHTML`), bảo toàn nguyên vẹn Speaker View (`notes.js`); đã build lại cả 3 deck `evals/decks/bai-2-{1,2,5}-v5.html` với bản vá.
+- **Tăng cường `scripts/build_web.py`:** áp dụng giới hạn dung lượng đọc XML (bounded XML reads, 5 MB/XML + 200 MB tổng) và phòng vệ XXE kể cả UTF-16/UTF-32; siết chặt `self_check_html` (`<script>`, `<iframe>`, `on*=`, CSS `url(https://...)`); hỗ trợ thuộc tính `src=sub/pic.png` không có dấu ngoặc kép; tự bỏ qua tệp khóa tạm `~$*.pptx`; chuẩn hóa khớp tên tệp ảnh theo UTF-8 NFC, URL-unquote và fallback đuôi ảnh không mơ hồ (`.webp`/`.jpg` ↔ `.jpeg`/`.png`).
+- **Đồng nhất `merge.html` (gói ghép offline):** bổ sung sinh alias `slide-NN-img-MM.<ext>` và fallback đuôi ảnh tương đương `build_web.py`, áp dụng giới hạn an toàn chống ZIP bomb (`5000` entry / `25 MB`/entry / `200 MB` tổng trên luồng `DecompressionStream`), và siết chặt cổng kiểm tra `inspectLive()` / chặn `btnPreview` + `btnMergeDownload` khi có lỗi nghiêm trọng.
+- **Tài liệu xuất, Schema & Biểu tượng:** sửa `stripCliReferences()` làm sạch tài liệu trong các gói phân phối web, bổ sung `"ff"` vào tài liệu schema `quiz.verify` của `quiz-engine` (đồng bộ `widget-catalog.md`), nâng biểu tượng PNG của ChatGPT Plugin lên chuẩn vuông `256×256` RGBA (`runtime/vendor/logo-hvhq-square.png`).
 - **Xuyên nền tảng & CI/CD:** sửa lỗi truyền `options.platform` trong `scripts/run_py.mjs`; công bố kho GitHub (`https://github.com/xuan2261/interactive-slides`) kèm luồng **GitHub Actions CI** (`.github/workflows/ci.yml`: `npm test`, `validate.mjs --strict` + `check_logic.mjs` trên 3 bài eval thật, kiểm tra hợp lệ manifest và gói xuất).
+
+### Kết quả kiểm chứng v5.2.1
+
+- **Bộ kiểm thử (`npm test`):** **56/56 Node tests PASS** + **18/18 Python tests PASS** khi đặt `INTERACTIVE_SLIDES_SAMPLE_DIR` (**17 PASS + 1 skip theo biến môi trường** khi không đặt; tổng **74/74 PASS**).
+- **GitHub Actions CI:** chạy xanh trên `ubuntu-latest` (`.github/workflows/ci.yml`, `npm test` + `validate.mjs --strict` + `check_logic.mjs` + kiểm tra manifest/ZIP/SKILL.md).
+- **Kiểm chứng 3 bài giảng build lại (`bai-2-1`, `bai-2-2`, `bai-2-5`):** `validate.mjs --outline ... --strict` **0 lỗi / 0 cảnh báo**; `check_logic.mjs` **45/45 PASS**; `qa.py` Chromium offline **124/124 slide PASS** (28px & 56px cuộn dọc thật, `evals/results/bai-2-*-qa.json`).
+- **Kiểm chứng Chromium thực tế cho XSS & `merge.html`:** `postMessage` `setState` XSS bị chặn hoàn toàn (`window.__xss === undefined`, Speaker View vẫn đồng bộ); `merge.html` + `Bai_2_5.pptx` khớp **21/21 ảnh** (gồm **4 GIF động Proteus** và fallback `.webp`→`.jpeg`) trong `blob:null` Preview với 0 lỗi.
+- **Kiểm chuẩn Skill & Lint:** `quick_validate.py` và `lint_cruft.py --routing` đạt **0 lỗi, 0 cruft** (`high=0 medium=0 low=0`) trên `SKILL.md` gốc (`4.9 KB`), Gemini Web Skill (`4.6 KB`) và ChatGPT Web Plugin Skill (`4.8 KB`).
 
 ---
 

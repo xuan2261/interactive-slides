@@ -1,4 +1,4 @@
-# Thang Đánh Giá Chất Lượng Bài Giảng (Eval Rubric v5.1)
+# Thang Đánh Giá Chất Lượng Bài Giảng (Eval Rubric)
 
 Tiêu chí chấm điểm khách quan gồm 7 chiều kỹ thuật – sư phạm (R1–R7), phiếu kiểm nghiệm trực tiếp của giảng viên và ngưỡng cổng kiểm chứng tự động khớp thực tế công cụ.
 

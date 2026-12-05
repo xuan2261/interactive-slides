@@ -1,4 +1,4 @@
-# Hợp đồng soạn thảo nội dung (Authoring Contract v5.1)
+# Hợp đồng soạn thảo nội dung (Authoring Contract)
 
 Tài liệu này quy định cấu trúc tệp nội dung đầu vào cho `scripts/build.mjs`, cú pháp widget hợp nhất, hợp đồng tự kiểm chứng toán học, công thức toán, hình ảnh, CSS token và yêu cầu trợ năng.
 
@@ -10,7 +10,7 @@ Bộ build đọc một tệp nội dung gồm tối đa 3 marker và ghép vào
 - `@@THEME_OVERRIDE@@` (tùy chọn): đoạn CSS chỉ ghi đè biến màu thực sự tồn tại trong `runtime/css/theme.css` (ví dụ `--accent`, `--bg-primary`), giữ nguyên độ tương phản WCAG giữa nền và chữ.
 - `@@SLIDES@@` (bắt buộc): danh sách các thẻ `<section>...</section>` của bài giảng.
 
-Không khai báo `@@QUIZ_ENGINE@@` và không chèn `<script src>`/`<link href>` trỏ ra ngoài vì `templates/deck.html` đã nhúng sẵn toàn bộ runtime offline (Reveal.js 5.2, Chalkboard, CustomControls, Menu, Notes, KaTeX, Font Awesome nội tuyến, Toolbar, QuizEngine, RandomPicker và 17 widget Điện tử số).
+Không khai báo `@@QUIZ_ENGINE@@` và không chèn `<script>`, `<iframe>`, thuộc tính sự kiện `on*=` hoặc URL `http://`/`https://` (kể cả trong CSS `url(...)`) vì `templates/deck.html` đã nhúng sẵn toàn bộ runtime offline (Reveal.js 5.2, Chalkboard, CustomControls, Menu, Notes, KaTeX, biểu tượng SVG nội tuyến, Toolbar, QuizEngine, RandomPicker và 17 widget Điện tử số); các thẻ/URL cấm sẽ bị chặn bởi `validate.mjs`, `build_web.py` và `merge.html`.
 
 ```html
 @@TITLE@@
@@ -126,7 +126,7 @@ Sĩ số mặc định là `23` (giảng viên sửa trực tiếp trên ô nh�
 
 ## 5. Nhúng hình ảnh, `.diagram-img`, `replaced-image` & Logo học viện
 
-- Đặt ảnh trích xuất từ `scripts/extract_source.py` bằng đường dẫn cục bộ tương đối (ví dụ `work/images/cau1.png` hoặc ảnh động `.gif` mô phỏng Proteus); `scripts/build.mjs` tự đọc và chuyển sang `data:image/...;base64,...` khi đóng gói.
+- Đặt ảnh trích xuất từ `scripts/extract_source.py` theo quy ước `slide-NN-img-MM.<ext>` (hoặc đường dẫn tương đối cục bộ như `work/images/cau1.png`, giữ nguyên ảnh động `.gif` mô phỏng Proteus); `scripts/build.mjs` tự đọc và chuyển sang `data:image/...;base64,...` khi đóng gói (riêng `build_web.py` và `merge.html` tự khớp cả tên gốc `imageN.<ext>`, bí danh `slide-NN-img-MM.<ext>` và fallback đuôi ảnh không mơ hồ).
 - Không tự gõ tay chuỗi base64 trong tệp nội dung vì dễ cắt cụt hoặc sai mã hóa; không dùng URL `http://`/`https://` vì máy chiếu không có Internet.
 - Với ảnh sơ đồ nét đen nền trong suốt, dùng lớp có sẵn **`.diagram-img`** trong `runtime/css/theme.css` (không viết mã màu hex trong inline `style="..."` để đạt Quy tắc #9 của `validate.mjs`):
 
@@ -137,7 +137,7 @@ Sĩ số mặc định là `23` (giảng viên sửa trực tiếp trên ô nh�
 - **Thay thế ảnh nguồn bằng widget (`<!-- replaced-image: ... -->`):** khi một hình tĩnh trong PPTX (đã liệt kê trong `outline.json`) được thay bằng widget tương tác (ví dụ `gate-simulator`, `truth-table`, `kmap`, `ff-simulator`), ghi chú thích HTML ngay trong `<section>` tương ứng để `validate.mjs --outline outline.json --strict` ghi nhận đủ 100% ảnh nguồn:
 
 ```html
-<!-- replaced-image: slide08_img01.png (thay bảng chân lý tĩnh bằng widget truth-table + gate-simulator NAND) -->
+<!-- replaced-image: slide-08-img-01.png (thay bảng chân lý tĩnh bằng widget truth-table + gate-simulator NAND) -->
 ```
 
 - Logo HVHQ (`.hvhq-logo`, cố định góc trên trái, cao 52px) đã có sẵn trong `templates/deck.html`; không lặp lại logo trong từng `<section>`.
