@@ -33,7 +33,7 @@ import {
   stripCliReferences,
   exportBundles
 } from '../export_bundles.mjs';
-import { findPython } from '../run_py.mjs';
+import { findPython, isWindowsStoreStub } from '../run_py.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -143,6 +143,39 @@ test('run_py.mjs locates Python >= 3.10 and forwards args & exit code', () => {
     encoding: 'utf8'
   });
   assert.equal(failProc.status, 7);
+});
+
+test('run_py.mjs honors options.platform === "win32" when skipping WindowsApps store stubs', () => {
+  const winStub = 'C:\\Users\\demo\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe';
+  assert.equal(isWindowsStoreStub(winStub, 'win32'), true);
+  assert.equal(isWindowsStoreStub('/tmp/WindowsApps/python3', 'win32'), true);
+  assert.equal(isWindowsStoreStub(winStub, 'linux'), false);
+  assert.equal(isWindowsStoreStub('/usr/bin/python3', 'win32'), false);
+
+  const realPy = findPython();
+  assert.ok(realPy, 'Expected a real Python >= 3.10 interpreter for cross-platform stub probe');
+
+  if (process.platform !== 'win32') {
+    const tmp = makeTempDir();
+    try {
+      const winAppsDir = path.join(tmp, 'WindowsApps');
+      fs.mkdirSync(winAppsDir, { recursive: true });
+      const fakeStub = path.join(winAppsDir, 'python3');
+      fs.symlinkSync(realPy.executable, fakeStub);
+
+      const onLinux = findPython({ platform: 'linux', env: { PYTHON: fakeStub }, cwd: tmp });
+      assert.ok(onLinux, 'Expected fake stub path to be accepted when platform is linux');
+      assert.equal(onLinux.cmd, fakeStub);
+
+      const onWin32 = findPython({ platform: 'win32', env: { PYTHON: fakeStub }, cwd: tmp });
+      assert.ok(
+        !onWin32 || (onWin32.cmd !== fakeStub && onWin32.executable !== fakeStub),
+        `Expected WindowsApps stub ${fakeStub} to be skipped when options.platform === "win32"`
+      );
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
 });
 
 // ===== 1. Marker Parsing & Merge Tests =====
@@ -695,3 +728,106 @@ test('export_bundles merge.html embeds gzipped Base64 template, valid browser JS
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// ===== 6. Vendored Reveal.js Security Hardening (F1) =====
+
+test('reveal.js postMessage handler strips preview* fields from setState and previewIframe avoids innerHTML interpolation', () => {
+  const revealPath = path.join(PROJECT_ROOT, 'runtime', 'vendor', 'reveal', 'reveal.js');
+  const src = fs.readFileSync(revealPath, 'utf8');
+
+  // Helper to extract a balanced-brace JS function/method body starting at a signature
+  function extractBalanced(code, signature) {
+    const start = code.indexOf(signature);
+    assert.notEqual(start, -1, `Expected to find ${signature} in reveal.js`);
+    const braceStart = code.indexOf('{', start);
+    let depth = 0;
+    let inStr = null;
+    for (let i = braceStart; i < code.length; i++) {
+      const ch = code[i];
+      if (inStr) {
+        if (ch === '\\') {
+          i++;
+        } else if (ch === inStr) {
+          inStr = null;
+        }
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === '`') {
+        inStr = ch;
+        continue;
+      }
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) return code.slice(start, i + 1);
+      }
+    }
+    assert.fail(`Unbalanced braces while extracting ${signature}`);
+  }
+
+  // 1. Static checks on previewIframe(e): zero raw template interpolation of URL into href/iframe innerHTML
+  const previewIframeBody = extractBalanced(src, 'previewIframe(e)');
+  assert.ok(!/href="\$\{/.test(previewIframeBody), 'previewIframe must not interpolate raw URLs into href="${...}"');
+  assert.ok(!/<iframe\s+src="\$\{/.test(previewIframeBody), 'previewIframe must not interpolate raw URLs into <iframe src="${...}">');
+  assert.ok(previewIframeBody.includes('sanitizePreviewUrl'), 'previewIframe must sanitize preview URLs');
+  assert.ok(previewIframeBody.includes('rel="noopener noreferrer"'), 'previewIframe external link must set rel="noopener noreferrer"');
+
+  // 2. Runtime test of sanitizePreviewUrl(e)
+  const sanitizeMethod = extractBalanced(src, 'sanitizePreviewUrl(e)');
+  const sanitizeFn = new Function(`return ({ ${sanitizeMethod} }).sanitizePreviewUrl;`)();
+  assert.equal(sanitizeFn('javascript:alert(1)'), null);
+  assert.equal(sanitizeFn('data:text/html,<script>alert(1)</script>'), null);
+  assert.equal(sanitizeFn('vbscript:msgbox(1)'), null);
+  assert.equal(sanitizeFn('https://example.com/demo'), 'https://example.com/demo');
+  assert.equal(sanitizeFn('./slide-notes.html'), './slide-notes.html');
+
+  // 3. Runtime test of postMessage handler wt(e): setState MUST strip preview* keys
+  const wtCode = extractBalanced(src, 'function wt(e)');
+  const blacklistMatch = src.match(/,b=(\/[^;]+\/)/);
+  assert.ok(blacklistMatch, 'Expected postMessage method blacklist regex b in reveal.js');
+  const receivedStates = [];
+  const callbacks = [];
+  let previewCalled = false;
+  const mockReveal = {
+    setState(st) {
+      receivedStates.push(st);
+      return 'ok';
+    },
+    previewIframe() {
+      previewCalled = true;
+    }
+  };
+  const wtRunner = new Function(
+    'l',
+    'b',
+    'Ne',
+    `${wtCode}; return wt;`
+  )(mockReveal, new RegExp(blacklistMatch[1].slice(1, -1)), (ev, payload) => callbacks.push({ ev, payload }));
+
+  wtRunner({
+    data: JSON.stringify({
+      method: 'setState',
+      args: [
+        {
+          indexh: 3,
+          indexv: 1,
+          previewIframe: '"><img src=x onerror=window.__pm_xss=1>',
+          previewImage: 'javascript:alert(1)',
+          previewVideo: 'javascript:alert(2)',
+          previewFit: 'cover'
+        }
+      ]
+    })
+  });
+  assert.equal(receivedStates.length, 1);
+  assert.deepEqual(receivedStates[0], { indexh: 3, indexv: 1 });
+  assert.equal('previewIframe' in receivedStates[0], false);
+  assert.equal('previewImage' in receivedStates[0], false);
+  assert.equal('previewVideo' in receivedStates[0], false);
+  assert.equal('previewFit' in receivedStates[0], false);
+
+  // Direct previewIframe postMessage call MUST remain blacklisted
+  wtRunner({ data: JSON.stringify({ method: 'previewIframe', args: ['https://example.com'] }) });
+  assert.equal(previewCalled, false);
+});
+

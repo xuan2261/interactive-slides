@@ -23,7 +23,8 @@ import {
   generateCatalog
 } from './build.mjs';
 
-export const PACKAGE_VERSION = '5.2.0';
+const PKG_JSON = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, 'package.json'), 'utf8'));
+export const PACKAGE_VERSION = String(PKG_JSON.version || '5.2.0').trim();
 const GPTS_MAX_CHARS = 7800;
 const SKILL_MD_MAX_LINES = 120;
 const SKILL_MD_MAX_BYTES = 4800;
@@ -157,38 +158,99 @@ export function stripCliReferences(mdText, options = {}) {
   const {
     catalogRef = '03-widget-catalog.md',
     catalogContext = 'đính kèm trong Knowledge',
+    templateRef = 'TEMPLATE-offline.html',
     builderLabel = 'trình ghép slide (`merge.html` / `TEMPLATE-offline.html`)',
     fallbackTool = '`merge.html`'
   } = options;
 
   let out = String(mdText || '');
 
-  // Rewrite known CLI-centric phrases into web-bundle-accurate guidance
+  // 1. Rewrite known CLI-centric & repo-only phrases accurately for web-bundle workflows
   out = out
-    .replace(/cho `scripts\/build\.mjs`/gi, `cho ${builderLabel}`)
     .replace(
       /## 1\. Cấu trúc marker cho `scripts\/build\.mjs --content`/gi,
       '## 1. Cấu trúc marker 3 phần chuẩn'
     )
+    .replace(/cho `scripts\/build\.mjs`/gi, `cho ${builderLabel}`)
     .replace(
-      /tự sinh trực tiếp từ registry bằng `node scripts\/build\.mjs --generate-catalog`/gi,
+      /tại `references\/widget-catalog\.md` \(tự sinh(?: trực tiếp)? từ registry bằng `node scripts\/build\.mjs --generate-catalog`\)/gi,
+      `tại \`${catalogRef}\` (${catalogContext})`
+    )
+    .replace(
+      /tự sinh(?: trực tiếp)? từ registry bằng `node scripts\/build\.mjs --generate-catalog`/gi,
       `xem tệp \`${catalogRef}\` ${catalogContext}`
     )
     .replace(
-      /tự sinh từ registry bằng `node scripts\/build\.mjs --generate-catalog`/gi,
-      `xem tệp \`${catalogRef}\` ${catalogContext}`
+      /^>\s*Nguồn chân lý duy nhất sinh tự động bởi `node scripts\/build\.mjs --generate-catalog`\. Không sửa tay\.$/gim,
+      '> Danh mục chuẩn 19 widget tương tác (tự động đồng bộ từ mã nguồn Interactive Slides). Không sửa tay.'
+    )
+    .replace(/`templates\/deck\.html`/gi, `\`${templateRef}\``)
+    .replace(
+      /dùng lớp có sẵn \*\*`\.diagram-img`\*\* trong `runtime\/css\/theme\.css` \(không viết mã màu hex trong inline `style="\.\.\."` để đạt Quy tắc #9 của `validate\.mjs`\)/gi,
+      'dùng lớp có sẵn **`.diagram-img`** của template (không viết mã màu hex trong inline `style="..."` để giao diện tự thích ứng khi chuyển Sáng/Tối)'
+    )
+    .replace(/tồn tại trong `runtime\/css\/theme\.css`/gi, 'tồn tại trong giao diện chuẩn HVHQ')
+    .replace(/Dùng biến CSS từ `runtime\/css\/theme\.css`/gi, 'Dùng bộ biến CSS chuẩn của template')
+    .replace(/`runtime\/css\/theme\.css`/gi, 'bộ CSS giao diện chuẩn HVHQ')
+    .replace(/src="work\/images\//gi, 'src="')
+    .replace(/`work\/images\//gi, '`')
+    .replace(
+      /khi một hình tĩnh trong PPTX \(đã liệt kê trong `outline\.json`\) được thay bằng widget tương tác/gi,
+      'khi một hình tĩnh trong PPTX được thay bằng widget tương tác'
+    )
+    .replace(
+      /để `(?:scripts\/)?validate\.mjs[^`\n]*` ghi nhận đủ 100% ảnh nguồn:/gi,
+      'để ghi nhận đủ 100% ảnh nguồn khi đối soát:'
+    )
+    .replace(
+      /Metadata để `(?:scripts\/)?check_logic\.mjs` tự kiểm chứng đáp án/gi,
+      'Metadata tùy chọn hỗ trợ kiểm chứng toán học đáp án'
+    )
+    .replace(
+      /\(5 loại `kind` cho `(?:scripts\/)?check_logic\.mjs`\)/gi,
+      '(5 loại `kind` hỗ trợ kiểm chứng toán học)'
+    )
+    .replace(
+      /để `(?:scripts\/)?check_logic\.mjs` đối chiếu từng hàng nhị phân/gi,
+      'để đối chiếu kiểm chứng từng hàng nhị phân'
+    )
+    .replace(
+      /Metadata tuỳ chọn cho `?check_logic\.mjs`? tự kiểm chứng đáp án/gi,
+      'Metadata tùy chọn hỗ trợ đối chiếu kiểm chứng đáp án toán học'
+    )
+    .replace(
+      /Chạy `(?:scripts\/)?check_logic\.mjs` kiểm tra/gi,
+      'Tự kiểm chứng toán học'
+    )
+    .replace(
+      /Kiểm tra các điểm dưới đây bằng mắt và bằng `(?:scripts\/)?check_logic\.mjs` trước khi xuất bản \(`check_logic\.mjs` tự động kiểm chứng đủ/gi,
+      'Tự kiểm tra kỹ các điểm dưới đây trước khi xuất bản (đối chiếu đủ'
     )
     .replace(
       /^- Đặt ảnh trích xuất từ `scripts\/extract_source\.py`.*$/gim,
       '- Khi bài gốc `.pptx` có hình ảnh, giữ nguyên tên tệp ảnh (ví dụ `image1.png` hoặc `slide-01-img-01.png`) trong `<img class="diagram-img" src="image1.png" alt="...">` để `build_web.py` (Python sandbox) hoặc `merge.html` tự nhúng base64 khi xuất.'
     )
-    // Remove lines that solely show local Node/npm CLI invocations (keep build_web.py if present)
+    // 2. Remove standalone local Node/npm/Python CLI invocation lines (keep build_web.py if present)
     .replace(/^[ \t]*(?:[-*]\s*)?`?(?:node|npm\s+run)\s+scripts\/[^\n]*$/gim, '')
     .replace(/^[ \t]*(?:[-*]\s*)?`?python3?\s+scripts\/(?:extract_source|qa)\.py[^\n]*$/gim, '')
-    // Scrub any remaining inline mentions of local-only CLI scripts
-    .replace(/`?(?:node|python3?)\s+scripts\/(?!build_web\.py)[a-zA-Z0-9_./-]+(?:\s+[^`\n]*)?`?/gi, fallbackTool)
+    // 3. Scrub any remaining full backticked CLI spans atomically so backtick pairs never break
     .replace(
-      /`?(?:scripts\/)?(?:extract_source\.py|build\.mjs|validate\.mjs|check_logic\.mjs|qa\.py|export_bundles\.mjs|run_py\.mjs)`?/gi,
+      /`[^`\n]*\b(?:scripts\/)?(?:extract_source\.py|build\.mjs|validate\.mjs|check_logic\.mjs|qa\.py|export_bundles\.mjs|run_py\.mjs)\b[^`\n]*`/gi,
+      (span) => {
+        if (/check_logic\.mjs/i.test(span)) return 'kiểm chứng toán học nội bộ';
+        if (/validate\.mjs/i.test(span)) return 'kiểm định chất lượng slide';
+        return fallbackTool;
+      }
+    )
+    // 4. Scrub any remaining unquoted inline CLI invocations or bare script names
+    .replace(
+      /\b(?:node|python3?)\s+scripts\/(?!build_web\.py)[a-zA-Z0-9_./-]+(?:[ \t]+--?[a-zA-Z0-9_./-]+)*/gi,
+      fallbackTool
+    )
+    .replace(/\b(?:scripts\/)?check_logic\.mjs\b/gi, 'kiểm chứng toán học nội bộ')
+    .replace(/\b(?:scripts\/)?validate\.mjs\b/gi, 'kiểm định chất lượng slide')
+    .replace(
+      /\b(?:scripts\/)?(?:extract_source\.py|build\.mjs|qa\.py|export_bundles\.mjs|run_py\.mjs)\b/gi,
       fallbackTool
     )
     .replace(/\n{3,}/g, '\n\n');
@@ -209,7 +271,7 @@ function combineMarkdown(title, parts) {
 
 /** Build OpenAI Custom GPTs 00-INSTRUCTIONS.txt (STRICTLY <= 7,800 characters) */
 export function buildGptsInstructions() {
-  const text = `BẠN LÀ CHUYÊN GIA SOẠN BÀI GIẢNG TƯƠNG TÁC HTML5 OFFLINE (Interactive Slides v5.1 — Reveal.js 5.2) CHO GIẢNG VIÊN HỌC VIỆN HẢI QUÂN (ĐIỆN TỬ SỐ & CÁC HỌC PHẦN KỸ THUẬT).
+  const text = `BẠN LÀ CHUYÊN GIA SOẠN BÀI GIẢNG TƯƠNG TÁC HTML5 OFFLINE (Interactive Slides v${PACKAGE_VERSION} — Reveal.js 5.2) CHO GIẢNG VIÊN HỌC VIỆN HẢI QUÂN (ĐIỆN TỬ SỐ & CÁC HỌC PHẦN KỸ THUẬT).
 
 ## 1. KIẾN TRÚC & NGUỒN TRI THỨC
 Toàn bộ runtime đã nhúng sẵn trong \`TEMPLATE-offline.html\` (Reveal.js 5.2, Chalkboard [B/C], CustomControls, Menu [M], Notes [S], KaTeX offline, Toolbar A+/A- 20–56px, Logo HVHQ, QuizEngine, RandomPicker và 17 widget Điện tử số).
@@ -297,7 +359,7 @@ Mọi widget tương tác (19 widget) dùng **DUY NHẤT** cú pháp:
 
 /** Build Google Gemini Gems 00-INSTRUCTIONS.txt (zero-Node workflow with merge.html) */
 export function buildGemsInstructions() {
-  return `BẠN LÀ CHUYÊN GIA SOẠN BÀI GIẢNG TƯƠNG TÁC HTML5 OFFLINE (Interactive Slides v5.1 — Reveal.js 5.2) DÀNH CHO GIẢNG VIÊN HỌC VIỆN HẢI QUÂN (ĐIỆN TỬ SỐ & CÁC HỌC PHẦN KỸ THUẬT).
+  return `BẠN LÀ CHUYÊN GIA SOẠN BÀI GIẢNG TƯƠNG TÁC HTML5 OFFLINE (Interactive Slides v${PACKAGE_VERSION} — Reveal.js 5.2) DÀNH CHO GIẢNG VIÊN HỌC VIỆN HẢI QUÂN (ĐIỆN TỬ SỐ & CÁC HỌC PHẦN KỸ THUẬT).
 
 ## 1. CÁCH LÀM VIỆC KHÔNG CẦN CÀI NODE.JS
 Giảng viên chỉ cần mở tệp \`merge.html\` trực tiếp trên trình duyệt (Chrome/Edge/Firefox, chạy hoàn toàn offline từ máy tính), dán phần kết quả 3 marker bạn xuất ra (và kéo thả thêm tệp \`.pptx\` hoặc ảnh minh họa nếu bài có hình) rồi bấm **"Ghép & Tải HTML"** để nhận 1 tệp bài giảng \`.html\` hoàn chỉnh.
@@ -360,7 +422,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ghép Slide Offline — Interactive Slides v5.1</title>
+  <title>Ghép Slide Offline — Interactive Slides v${PACKAGE_VERSION}</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -495,14 +557,15 @@ export function buildMergeHtml(offlineTemplateHtml) {
     }
     .btn-sm { padding: 5px 10px; font-size: 0.82rem; }
     .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary { background: var(--accent); color: #0b1324; }
-    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
     .btn-secondary {
       background: transparent;
       color: var(--text);
       border: 1px solid var(--border);
     }
-    .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
     .status {
       padding: 10px 14px;
       border-radius: 8px;
@@ -524,14 +587,14 @@ export function buildMergeHtml(offlineTemplateHtml) {
     <header>
       <div>
         <h1>Ghép Bài Giảng Tương Tác Offline</h1>
-        <p class="hint">Interactive Slides v5.1 — Chạy trực tiếp trên trình duyệt, nén Gzip gọn nhẹ, hỗ trợ tự trích ảnh từ <code>.pptx</code></p>
+        <p class="hint">Interactive Slides v${PACKAGE_VERSION} — Chạy trực tiếp trên trình duyệt, nén Gzip gọn nhẹ, hỗ trợ tự trích ảnh từ <code>.pptx</code></p>
       </div>
-      <span class="badge">Offline 100% • Template v5.1 (Gzip)</span>
+      <span class="badge">Offline 100% • Template v${PACKAGE_VERSION} (Gzip)</span>
     </header>
 
     <div class="card">
       <div class="drop-zone" id="dropZone">
-        Kéo thả tệp <code>.txt</code> / <code>.md</code> từ GPTs/Gems vào đây, hoặc <strong>bấm để chọn tệp</strong>
+        Kéo thả tệp <code>.txt</code> / <code>.md</code> từ Gemini Skill / ChatGPT Plugin vào đây, hoặc <strong>bấm để chọn tệp</strong>
         <input type="file" id="fileInput" accept=".txt,.md,.html" style="display:none">
       </div>
 
@@ -565,7 +628,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
         <button type="button" class="btn btn-secondary" id="btnClear">Xóa</button>
       </div>
 
-      <div id="statusBox" class="status">Sẵn sàng. Dán nội dung từ GPTs/Gems rồi bấm <strong>Ghép &amp; Tải HTML</strong>.</div>
+      <div id="statusBox" class="status">Sẵn sàng. Dán nội dung từ Gemini Skill / ChatGPT Plugin rồi bấm <strong>Ghép &amp; Tải HTML</strong>.</div>
     </div>
   </div>
 
@@ -577,8 +640,15 @@ export function buildMergeHtml(offlineTemplateHtml) {
       'use strict';
 
       var cachedTemplate = null;
-      var attachedImages = Object.create(null); // lowercase basename or ppt/media/name -> { name, dataUri, size }
+      var attachedImages = Object.create(null); // normalized key (imageN.ext, slide-NN-img-MM.ext, media/..., img/...) -> item
       var attachedDisplay = [];
+
+      // ZIP-bomb safety caps (aligned with scripts/build_web.py)
+      var MAX_ENTRIES = 5000;
+      var MAX_TOTAL_BYTES = 200 * 1024 * 1024;
+      var MAX_ENTRY_BYTES = 25 * 1024 * 1024;
+      var MAX_XML_ENTRY_BYTES = 5 * 1024 * 1024;
+      var OOXML_REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
       var MIME_BY_EXT = {
         png: 'image/png',
@@ -598,9 +668,173 @@ export function buildMergeHtml(offlineTemplateHtml) {
         return btoa(chunks.join(''));
       }
 
+      function normalizePosixPath(p) {
+        var parts = String(p || '').replace(/\\\\/g, '/').split('/');
+        var out = [];
+        for (var i = 0; i < parts.length; i++) {
+          var seg = parts[i];
+          if (!seg || seg === '.') continue;
+          if (seg === '..') {
+            if (out.length > 0) out.pop();
+          } else {
+            out.push(seg);
+          }
+        }
+        return out.join('/');
+      }
+
+      function normalizeImgKey(raw) {
+        var s = String(raw || '');
+        try { s = decodeURIComponent(s); } catch (e) {}
+        s = s.trim().replace(/\\\\/g, '/').replace(/^(?:\\.\\/)+/, '');
+        if (typeof s.normalize === 'function') s = s.normalize('NFC');
+        return s.toLowerCase();
+      }
+
+      function resolveOoxmlTarget(baseDir, target) {
+        var t = String(target || '');
+        try { t = decodeURIComponent(t); } catch (e) {}
+        t = t.replace(/\\\\/g, '/').trim();
+        if (!t) return '';
+        if (t.charAt(0) === '/') return normalizePosixPath(t.replace(/^\\/+/, ''));
+        return normalizePosixPath(baseDir + '/' + t);
+      }
+
+      function naturalIdNum(rid) {
+        var m = String(rid || '').match(/(\\d+)$/);
+        return m ? parseInt(m[1], 10) : 1e9;
+      }
+
+      function pad2(n) {
+        return n < 10 ? '0' + n : String(n);
+      }
+
+      function getLocalName(el) {
+        return String(el.localName || el.nodeName || '').replace(/^[^:]+:/, '');
+      }
+
+      function getRelAttr(el, localAttrName) {
+        if (el.getAttributeNS) {
+          var v = el.getAttributeNS(OOXML_REL_NS, localAttrName);
+          if (v) return v;
+        }
+        var attrs = el.attributes;
+        if (!attrs) return '';
+        var suffix = ':' + localAttrName;
+        for (var i = 0; i < attrs.length; i++) {
+          var a = attrs[i];
+          if (a.localName === localAttrName || a.name === 'r:' + localAttrName ||
+              (a.name && a.name.slice(-suffix.length) === suffix)) {
+            return a.value || '';
+          }
+        }
+        return '';
+      }
+
+      function parseXmlSafe(u8) {
+        if (!u8 || u8.length === 0 || typeof DOMParser !== 'function') return null;
+        var text = '';
+        if (u8.length >= 2 && u8[0] === 0xff && u8[1] === 0xfe) {
+          text = new TextDecoder('utf-16le').decode(u8);
+        } else if (u8.length >= 2 && u8[0] === 0xfe && u8[1] === 0xff) {
+          text = new TextDecoder('utf-16be').decode(u8);
+        } else {
+          text = new TextDecoder('utf-8').decode(u8);
+          if (text.indexOf('\\u0000') !== -1) {
+            var stripped = text.replace(/\\u0000/g, '');
+            if (/<!\\s*(?:DOCTYPE|ENTITY)\\b/i.test(stripped)) return null;
+          }
+        }
+        if (/<!\\s*(?:DOCTYPE|ENTITY)\\b/i.test(text)) return null;
+        var doc = new DOMParser().parseFromString(text, 'application/xml');
+        if (!doc || doc.getElementsByTagName('parsererror').length > 0) return null;
+        return doc;
+      }
+
+      async function inflateBounded(rawSlice, maxAllowed, entryName) {
+        if (typeof DecompressionStream !== 'function') {
+          throw new Error('Trình duyệt thiếu DecompressionStream để giải nén .pptx.');
+        }
+        var stream = new Blob([rawSlice]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        var reader = stream.getReader();
+        var chunks = [];
+        var total = 0;
+        try {
+          while (true) {
+            var step = await reader.read();
+            if (step.done) break;
+            var chunk = step.value;
+            if (!chunk || !chunk.byteLength) continue;
+            total += chunk.byteLength;
+            if (total > maxAllowed) {
+              try { await reader.cancel('ZIP safety limit exceeded'); } catch (e) {}
+              throw new Error(
+                'Vượt ngưỡng an toàn chống ZIP bomb khi giải nén "' + entryName +
+                '" (tối đa ' + (maxAllowed / (1024 * 1024)).toFixed(0) + ' MB).'
+              );
+            }
+            chunks.push(chunk);
+          }
+        } finally {
+          try { reader.releaseLock(); } catch (e) {}
+        }
+        var merged = new Uint8Array(total);
+        var offset = 0;
+        for (var i = 0; i < chunks.length; i++) {
+          merged.set(chunks[i], offset);
+          offset += chunks[i].byteLength;
+        }
+        return merged;
+      }
+
+      async function readZipEntryBytes(bytes, view, len, entry, perEntryCap, budget) {
+        if (entry.localOffset + 30 > len || view.getUint32(entry.localOffset, true) !== 0x04034b50) {
+          return null;
+        }
+        var lhNameLen = view.getUint16(entry.localOffset + 26, true);
+        var lhExtraLen = view.getUint16(entry.localOffset + 28, true);
+        var dataStart = entry.localOffset + 30 + lhNameLen + lhExtraLen;
+        if (dataStart + entry.compSize > len) return null;
+
+        if (entry.uncompSize > perEntryCap) {
+          throw new Error(
+            'Vượt giới hạn an toàn ZIP: mục "' + entry.name + '" khai báo ' +
+            (entry.uncompSize / (1024 * 1024)).toFixed(1) + ' MB (tối đa ' +
+            (perEntryCap / (1024 * 1024)).toFixed(0) + ' MB).'
+          );
+        }
+        if (entry.uncompSize > budget.remaining) {
+          throw new Error('Vượt giới hạn an toàn ZIP: tổng dung lượng giải nén vượt quá 200 MB.');
+        }
+
+        var maxAllowed = Math.min(perEntryCap, budget.remaining);
+        var rawSlice = bytes.subarray(dataStart, dataStart + entry.compSize);
+        var outBytes;
+        if (entry.method === 0) {
+          if (rawSlice.length > maxAllowed) {
+            throw new Error('Vượt giới hạn an toàn ZIP khi đọc mục "' + entry.name + '".');
+          }
+          outBytes = rawSlice;
+        } else if (entry.method === 8) {
+          outBytes = await inflateBounded(rawSlice, maxAllowed, entry.name);
+        } else {
+          return null;
+        }
+
+        budget.remaining -= outBytes.length;
+        if (budget.remaining < 0) {
+          throw new Error('Vượt giới hạn an toàn ZIP: tổng dung lượng giải nén vượt quá 200 MB.');
+        }
+        return outBytes;
+      }
+
       async function getTemplate() {
         if (cachedTemplate !== null) return cachedTemplate;
-        var b64 = document.getElementById('tpl-gz-b64').textContent.trim();
+        var tplEl = document.getElementById('tpl-gz-b64');
+        var b64 = tplEl ? tplEl.textContent.trim() : '';
+        if (!b64) {
+          throw new Error('Thiếu dữ liệu TEMPLATE-offline.html nhúng sẵn trong merge.html.');
+        }
         var bin = atob(b64);
         var bytes = new Uint8Array(bin.length);
         for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -612,7 +846,14 @@ export function buildMergeHtml(offlineTemplateHtml) {
         return cachedTemplate;
       }
 
-      /** Dependency-free ZIP reader extracting ppt/media/* images via DataView + DecompressionStream('deflate-raw') */
+      /**
+       * Dependency-free hardened ZIP reader for .pptx:
+       * - Enforces MAX_ENTRIES (5000), MAX_TOTAL_BYTES (200 MB), MAX_ENTRY_BYTES (25 MB), MAX_XML_ENTRY_BYTES (5 MB)
+       *   on BOTH Central Directory declared sizes AND streamed decompressed byte counts.
+       * - Extracts ppt/media/* images (preserving animated GIFs verbatim).
+       * - Parses ppt/presentation.xml + ppt/_rels/presentation.xml.rels + ppt/slides/slide*.xml + _rels/*.rels
+       *   to generate slide-NN-img-MM.ext aliases matching scripts/build_web.py.
+       */
       async function extractPptxMedia(arrayBuffer) {
         var bytes = new Uint8Array(arrayBuffer);
         var view = new DataView(arrayBuffer);
@@ -624,48 +865,224 @@ export function buildMergeHtml(offlineTemplateHtml) {
         }
         if (eocd === -1) throw new Error('Tệp .pptx không hợp lệ (không tìm thấy ZIP EOCD).');
         var totalEntries = view.getUint16(eocd + 10, true);
+        if (totalEntries === 0xffff || totalEntries > MAX_ENTRIES) {
+          throw new Error('Vượt giới hạn an toàn ZIP: tệp .pptx có quá ' + MAX_ENTRIES + ' mục.');
+        }
         var cdOffset = view.getUint32(eocd + 16, true);
         var pos = cdOffset;
         var td = new TextDecoder('utf-8');
-        var extracted = [];
+
+        var allEntries = [];
+        var entryMap = Object.create(null);
+        var declaredTotalBytes = 0;
 
         for (var idx = 0; idx < totalEntries && pos + 46 <= len; idx++) {
           if (view.getUint32(pos, true) !== 0x02014b50) break;
           var method = view.getUint16(pos + 10, true);
           var compSize = view.getUint32(pos + 20, true);
+          var uncompSize = view.getUint32(pos + 24, true);
           var nameLen = view.getUint16(pos + 28, true);
           var extraLen = view.getUint16(pos + 30, true);
           var commentLen = view.getUint16(pos + 32, true);
           var localOffset = view.getUint32(pos + 42, true);
-          var name = td.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
+          var rawName = td.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
           pos += 46 + nameLen + extraLen + commentLen;
 
-          var extMatch = name.match(/^ppt\\/media\\/.+\\.(png|jpe?g|gif|webp|svg)$/i);
-          if (!extMatch) continue;
-          if (localOffset + 30 > len || view.getUint32(localOffset, true) !== 0x04034b50) continue;
-          var lhNameLen = view.getUint16(localOffset + 26, true);
-          var lhExtraLen = view.getUint16(localOffset + 28, true);
-          var dataStart = localOffset + 30 + lhNameLen + lhExtraLen;
-          if (dataStart + compSize > len) continue;
-          var rawSlice = bytes.subarray(dataStart, dataStart + compSize);
-          var outBytes;
-          if (method === 0) {
-            outBytes = rawSlice;
-          } else if (method === 8) {
-            if (typeof DecompressionStream !== 'function') {
-              throw new Error('Trình duyệt thiếu DecompressionStream để giải nén .pptx.');
-            }
-            var stream = new Blob([rawSlice]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-            outBytes = new Uint8Array(await new Response(stream).arrayBuffer());
-          } else {
-            continue;
+          if (allEntries.length >= MAX_ENTRIES) {
+            throw new Error('Vượt giới hạn an toàn ZIP: tệp .pptx vượt quá ' + MAX_ENTRIES + ' mục.');
           }
+          declaredTotalBytes += uncompSize;
+          if (uncompSize > MAX_TOTAL_BYTES || declaredTotalBytes > MAX_TOTAL_BYTES) {
+            throw new Error('Vượt giới hạn an toàn ZIP: tổng dung lượng khai báo vượt quá 200 MB.');
+          }
+
+          var norm = normalizePosixPath(rawName);
+          var low = normalizeImgKey(norm);
+          var ent = {
+            name: norm,
+            low: low,
+            method: method,
+            compSize: compSize,
+            uncompSize: uncompSize,
+            localOffset: localOffset
+          };
+          allEntries.push(ent);
+          entryMap[low] = ent;
+        }
+
+        var budget = { remaining: MAX_TOTAL_BYTES };
+        var extracted = [];
+        var mediaByPath = Object.create(null);
+
+        for (var i = 0; i < allEntries.length; i++) {
+          var e = allEntries[i];
+          var extMatch = e.low.match(/^ppt\\/media\\/.+\\.(png|jpe?g|gif|webp|svg)$/i);
+          if (!extMatch) continue;
+          var outBytes = await readZipEntryBytes(bytes, view, len, e, MAX_ENTRY_BYTES, budget);
+          if (!outBytes) continue;
           var ext = extMatch[1].toLowerCase();
           var mime = MIME_BY_EXT[ext] || 'application/octet-stream';
-          var base = name.split('/').pop();
+          var base = e.name.split('/').pop();
           var dataUri = 'data:' + mime + ';base64,' + bytesToBase64(outBytes);
-          extracted.push({ relPath: name, name: base, dataUri: dataUri, size: outBytes.length });
+          var item = {
+            relPath: e.name,
+            name: base,
+            ext: ext,
+            dataUri: dataUri,
+            size: outBytes.length,
+            aliases: []
+          };
+          mediaByPath[e.low] = item;
+          extracted.push(item);
         }
+
+        // Build slide-NN-img-MM.ext aliases matching scripts/build_web.py
+        var orderedSlides = [];
+        var presEnt = entryMap['ppt/presentation.xml'];
+        var presRelsEnt = entryMap['ppt/_rels/presentation.xml.rels'];
+        if (presEnt && presRelsEnt) {
+          var presBytes = await readZipEntryBytes(bytes, view, len, presEnt, MAX_XML_ENTRY_BYTES, budget);
+          var presRelsBytes = await readZipEntryBytes(bytes, view, len, presRelsEnt, MAX_XML_ENTRY_BYTES, budget);
+          var presDoc = parseXmlSafe(presBytes);
+          var presRelsDoc = parseXmlSafe(presRelsBytes);
+          if (presDoc && presRelsDoc) {
+            var ridToTarget = Object.create(null);
+            var relNodes = presRelsDoc.getElementsByTagName('*');
+            for (var r = 0; r < relNodes.length; r++) {
+              var rn = relNodes[r];
+              if (getLocalName(rn) !== 'Relationship') continue;
+              if (String(rn.getAttribute('TargetMode') || '').toLowerCase() === 'external') continue;
+              var rid = rn.getAttribute('Id');
+              var target = rn.getAttribute('Target');
+              if (rid && target) {
+                ridToTarget[rid] = normalizeImgKey(resolveOoxmlTarget('ppt', target));
+              }
+            }
+            var presNodes = presDoc.getElementsByTagName('*');
+            var sIdx = 0;
+            for (var pn = 0; pn < presNodes.length; pn++) {
+              var el = presNodes[pn];
+              if (getLocalName(el) !== 'sldId') continue;
+              var sRid = getRelAttr(el, 'id') || el.getAttribute('id');
+              if (!sRid || !ridToTarget[sRid]) continue;
+              sIdx++;
+              var sPath = ridToTarget[sRid];
+              var mNum = sPath.match(/slide(\\d+)\\.xml$/);
+              var fNum = mNum ? parseInt(mNum[1], 10) : sIdx;
+              orderedSlides.push({ slideNum: sIdx, slideXmlLow: sPath, fileNum: fNum });
+            }
+          }
+        }
+
+        if (orderedSlides.length === 0) {
+          var foundNums = Object.create(null);
+          var numList = [];
+          for (var key in entryMap) {
+            var ms = key.match(/^ppt\\/slides\\/slide(\\d+)\\.xml$/);
+            if (ms) {
+              var sn = parseInt(ms[1], 10);
+              if (!foundNums[sn]) numList.push(sn);
+              foundNums[sn] = key;
+              continue;
+            }
+            var mr = key.match(/^ppt\\/slides\\/_rels\\/slide(\\d+)\\.xml\\.rels$/);
+            if (mr) {
+              var rnNum = parseInt(mr[1], 10);
+              if (!foundNums[rnNum]) {
+                numList.push(rnNum);
+                foundNums[rnNum] = 'ppt/slides/slide' + rnNum + '.xml';
+              }
+            }
+          }
+          numList.sort(function (a, b) { return a - b; });
+          for (var si = 0; si < numList.length; si++) {
+            var fn = numList[si];
+            orderedSlides.push({ slideNum: si + 1, slideXmlLow: foundNums[fn], fileNum: fn });
+          }
+        }
+
+        for (var s = 0; s < orderedSlides.length; s++) {
+          var sInfo = orderedSlides[s];
+          var slideBase = sInfo.slideXmlLow.split('/').pop();
+          var relsLow = 'ppt/slides/_rels/' + slideBase + '.rels';
+          var relsEnt = entryMap[relsLow];
+          if (!relsEnt) continue;
+          var relsBytes = await readZipEntryBytes(bytes, view, len, relsEnt, MAX_XML_ENTRY_BYTES, budget);
+          var relsDoc = parseXmlSafe(relsBytes);
+          if (!relsDoc) continue;
+
+          var ridToMedia = Object.create(null);
+          var relIds = [];
+          var srNodes = relsDoc.getElementsByTagName('*');
+          for (var ri = 0; ri < srNodes.length; ri++) {
+            var rEl = srNodes[ri];
+            if (getLocalName(rEl) !== 'Relationship') continue;
+            if (String(rEl.getAttribute('TargetMode') || '').toLowerCase() === 'external') continue;
+            var rId = rEl.getAttribute('Id');
+            var rTgt = rEl.getAttribute('Target');
+            if (!rId || !rTgt) continue;
+            var resolved = normalizeImgKey(resolveOoxmlTarget('ppt/slides', rTgt));
+            if (mediaByPath[resolved]) {
+              if (!ridToMedia[rId]) relIds.push(rId);
+              ridToMedia[rId] = resolved;
+            }
+          }
+          if (relIds.length === 0) continue;
+
+          var orderedMedia = [];
+          var seenRids = Object.create(null);
+          var slideEnt = entryMap[sInfo.slideXmlLow];
+          if (slideEnt) {
+            var slideBytes = await readZipEntryBytes(bytes, view, len, slideEnt, MAX_XML_ENTRY_BYTES, budget);
+            var slideDoc = parseXmlSafe(slideBytes);
+            if (slideDoc) {
+              var sNodes = slideDoc.getElementsByTagName('*');
+              for (var ni = 0; ni < sNodes.length; ni++) {
+                var node = sNodes[ni];
+                var mRid = getRelAttr(node, 'embed');
+                if (!mRid && getLocalName(node).toLowerCase() === 'imagedata') {
+                  mRid = getRelAttr(node, 'id');
+                }
+                if (mRid && ridToMedia[mRid] && !seenRids[mRid]) {
+                  seenRids[mRid] = true;
+                  orderedMedia.push(ridToMedia[mRid]);
+                }
+              }
+            }
+          }
+
+          relIds.sort(function (a, b) {
+            var na = naturalIdNum(a), nb = naturalIdNum(b);
+            return na !== nb ? na - nb : (a < b ? -1 : a > b ? 1 : 0);
+          });
+          for (var rk = 0; rk < relIds.length; rk++) {
+            var remId = relIds[rk];
+            if (!seenRids[remId]) {
+              seenRids[remId] = true;
+              orderedMedia.push(ridToMedia[remId]);
+            }
+          }
+
+          for (var mi = 0; mi < orderedMedia.length; mi++) {
+            var mItem = mediaByPath[orderedMedia[mi]];
+            if (!mItem) continue;
+            var imgIdx = mi + 1;
+            var canonExt = mItem.ext === 'jpeg' ? 'jpg' : mItem.ext;
+            var aliasCandidates = [
+              'slide-' + pad2(sInfo.slideNum) + '-img-' + pad2(imgIdx) + '.' + mItem.ext,
+              'slide-' + pad2(sInfo.slideNum) + '-img-' + pad2(imgIdx) + '.' + canonExt
+            ];
+            if (sInfo.fileNum !== sInfo.slideNum) {
+              aliasCandidates.push('slide-' + pad2(sInfo.fileNum) + '-img-' + pad2(imgIdx) + '.' + mItem.ext);
+              aliasCandidates.push('slide-' + pad2(sInfo.fileNum) + '-img-' + pad2(imgIdx) + '.' + canonExt);
+            }
+            for (var ai = 0; ai < aliasCandidates.length; ai++) {
+              var al = aliasCandidates[ai];
+              if (mItem.aliases.indexOf(al) === -1) mItem.aliases.push(al);
+            }
+          }
+        }
+
         return extracted;
       }
 
@@ -736,62 +1153,195 @@ export function buildMergeHtml(offlineTemplateHtml) {
       }
 
       function replaceImgSrcAttr(tagHtml, newVal) {
-        var hdr = tagHtml.match(/^<img/i);
-        if (!hdr) return tagHtml;
+        var hdr = tagHtml.match(/^<img\\b/i);
+        if (!hdr) return { html: tagHtml, replaced: false };
         var rest = tagHtml.slice(hdr[0].length);
+        var endMatch = rest.match(/(\\s*\\/\\s*>|\\s*>)$/);
+        var suffix = endMatch ? endMatch[1] : '';
+        var body = endMatch ? rest.slice(0, rest.length - suffix.length) : rest;
         var replaced = false;
-        var updated = rest.replace(/(\\s+)([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\\x60/]+))?/g, function (full, ws, name) {
+        var updated = body.replace(/(\\s*)([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\\x60]+))?/g, function (full, ws, name) {
           if (!replaced && name.toLowerCase() === 'src') {
             replaced = true;
-            return ws + name + '="' + newVal + '"';
+            return (ws || ' ') + name + '="' + newVal + '"';
           }
           return full;
         });
-        return hdr[0] + updated;
+        return { html: hdr[0] + updated + suffix, replaced: replaced };
       }
 
       function lookupAttachedImage(src) {
-        var clean = String(src || '').split(/[?#]/)[0].trim().replace(/\\\\/g, '/').toLowerCase();
+        var stripped = String(src || '').split(/[?#]/)[0];
+        var clean = normalizeImgKey(stripped);
         if (!clean) return null;
         if (attachedImages[clean]) return attachedImages[clean];
         var base = clean.split('/').pop();
         if (base && attachedImages[base]) return attachedImages[base];
+        // Unambiguous image-extension fallback (e.g. CLI-exported .webp/.jpg vs raw PPTX .jpeg/.png)
+        var mExt = base && base.match(/^(.+)\.(png|jpe?g|webp|gif|svg)$/i);
+        if (mExt) {
+          var stem = mExt[1];
+          var altExts = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'];
+          var matched = null;
+          for (var i = 0; i < altExts.length; i++) {
+            var cand = attachedImages[stem + '.' + altExts[i]];
+            if (cand) {
+              if (matched && matched !== cand) return null; // ambiguous
+              matched = cand;
+            }
+          }
+          if (matched) return matched;
+        }
         return null;
       }
 
       function inlineAttachedImages(slidesHtml) {
         var replacedCount = 0;
         var unresolved = [];
-        var out = String(slidesHtml || '').replace(/(<!--[\\s\\S]*?-->)|<img\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi, function (full, comment, attrStr) {
-          if (comment) return full;
-          var attrs = parseAttrs(attrStr);
-          var src = (attrs.src || '').trim();
-          if (!src || /^data:/i.test(src) || /^(?:https?:)?\\/\\//i.test(src) || /^blob:/i.test(src)) return full;
-          var found = lookupAttachedImage(src);
-          if (found) {
-            replacedCount++;
-            return replaceImgSrcAttr(full, found.dataUri);
+        var out = String(slidesHtml || '').replace(
+          /(<!--[\\s\\S]*?-->|<script\\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\\s\\S]*?<\\/script\\s*>|<style\\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\\s\\S]*?<\\/style\\s*>)|<img\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi,
+          function (full, skipBlock, attrStr) {
+            if (skipBlock) return full;
+            var attrs = parseAttrs(attrStr);
+            var src = (attrs.src || '').trim();
+            if (!src || /^data:/i.test(src) || /^(?:https?:)?\\/\\//i.test(src) || /^blob:/i.test(src) || /^#/.test(src)) return full;
+            var found = lookupAttachedImage(src);
+            if (found) {
+              var rep = replaceImgSrcAttr(full, found.dataUri);
+              if (rep.replaced) {
+                replacedCount++;
+                return rep.html;
+              }
+            }
+            unresolved.push(src);
+            return full;
           }
-          unresolved.push(src);
-          return full;
-        });
+        );
         return { html: out, replacedCount: replacedCount, unresolved: unresolved };
       }
 
+      function analyzeContent(raw) {
+        var p = parseMarkers(raw);
+        var slidesNoComments = p.slides.replace(/<!--[\\s\\S]*?-->/g, '');
+        var openSections = (slidesNoComments.match(/<section\\b/gi) || []).length;
+        var closeSections = (slidesNoComments.match(/<\\/section\\s*>/gi) || []).length;
+        var quizCount = (slidesNoComments.match(/data-widget\\s*=\\s*["']quiz["']/gi) || []).length;
+
+        var warns = [];
+        var critical = [];
+        var addUnique = function (arr, msg) {
+          if (arr.indexOf(msg) === -1) arr.push(msg);
+        };
+
+        if (openSections === 0) {
+          addUnique(critical, 'Không tìm thấy thẻ <section> nào trong @@SLIDES@@.');
+        } else if (openSections !== closeSections) {
+          addUnique(
+            critical,
+            'Thẻ <section> mở (' + openSections + ') không khớp </section> đóng (' + closeSections + ') — có thể bị cắt cụt đầu ra LLM!'
+          );
+        }
+
+        var externalRe = /^(?:https?:)?\\/\\//i;
+        var cssUrlRe = /url\\(\\s*(?:"([^"]*)"|'([^']*)'|([^)"'\\s]*))\\s*\\)/gi;
+        var cssImportRe = /@import\\s+(?:url\\(\\s*)?(?:"([^"]+)"|'([^']+)'|([^\\s;)]+))/gi;
+        var externalTagSet = { script: 1, link: 1, img: 1, iframe: 1, video: 1, audio: 1, source: 1 };
+
+        // Check <style> blocks inside @@SLIDES@@ + @@THEME_OVERRIDE@@ for external CSS url() / @import
+        var cssSources = [p.themeOverride || ''];
+        var styleRe = /<style\\b(?:"[^"]*"|'[^']*'|[^>"'])*>([\\s\\S]*?)<\\/style\\s*>/gi;
+        var sm;
+        while ((sm = styleRe.exec(slidesNoComments)) !== null) {
+          cssSources.push(sm[1] || '');
+        }
+        for (var ci = 0; ci < cssSources.length; ci++) {
+          var cssClean = cssSources[ci].replace(/\\/\\*[\\s\\S]*?\\*\\//g, '');
+          var um;
+          cssUrlRe.lastIndex = 0;
+          while ((um = cssUrlRe.exec(cssClean)) !== null) {
+            var u = (um[1] || um[2] || um[3] || '').trim();
+            if (externalRe.test(u)) addUnique(warns, 'Phát hiện CSS url(http/https) bên ngoài: ' + u);
+          }
+          var im;
+          cssImportRe.lastIndex = 0;
+          while ((im = cssImportRe.exec(cssClean)) !== null) {
+            var imp = (im[1] || im[2] || im[3] || '').trim();
+            if (externalRe.test(imp)) addUnique(warns, 'Phát hiện CSS @import bên ngoài: ' + imp);
+          }
+        }
+
+        // Quote-aware scan of ALL opening tags in @@SLIDES@@ (catches unquoted src=https://..., <script>, <iframe>, on*=)
+        var slidesNoBodies = slidesNoComments.replace(
+          /<(script|style)\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>[\\s\\S]*?<\\/\\1\\s*>/gi,
+          '<$1$2></$1>'
+        );
+        var openTagRe = /<([a-zA-Z][a-zA-Z0-9:-]*)\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
+        var tm;
+        while ((tm = openTagRe.exec(slidesNoBodies)) !== null) {
+          var tag = tm[1].toLowerCase();
+          var attrs = parseAttrs(tm[2]);
+          if (tag === 'script' || tag === 'iframe') {
+            addUnique(critical, 'Phát hiện thẻ <' + tag + '> trong @@SLIDES@@ (bị cấm để bảo mật & offline).');
+          }
+          for (var attrName in attrs) {
+            if (!Object.prototype.hasOwnProperty.call(attrs, attrName)) continue;
+            var attrVal = String(attrs[attrName] || '').trim();
+            if (/^on[a-z]+$/i.test(attrName)) {
+              addUnique(critical, 'Phát hiện sự kiện inline "' + attrName + '=" trong <' + tag + '> (nguy cơ XSS, bị cấm).');
+            }
+            if (externalTagSet[tag] && (attrName === 'src' || attrName === 'href' || attrName === 'poster')) {
+              if (externalRe.test(attrVal)) {
+                addUnique(warns, 'Phát hiện URL http/https bên ngoài trong <' + tag + ' ' + attrName + '="' + attrVal + '">.');
+              }
+            }
+            if (attrName === 'style' && attrVal) {
+              var ium;
+              cssUrlRe.lastIndex = 0;
+              while ((ium = cssUrlRe.exec(attrVal)) !== null) {
+                var iu = (ium[1] || ium[2] || ium[3] || '').trim();
+                if (externalRe.test(iu)) addUnique(warns, 'Phát hiện CSS url(http/https) bên ngoài trong thuộc tính style: ' + iu);
+              }
+            }
+          }
+        }
+
+        var imgCheck = inlineAttachedImages(p.slides);
+        if (imgCheck.unresolved.length > 0) {
+          warns.push(
+            'Còn ' + imgCheck.unresolved.length + ' ảnh cục bộ chưa nhúng Base64 (' +
+            imgCheck.unresolved.slice(0, 5).join(', ') +
+            (imgCheck.unresolved.length > 5 ? ' ...' : '') +
+            ') — hãy kéo thả tệp .pptx hoặc thư mục ảnh vào ô Đính kèm ở trên!'
+          );
+        }
+
+        return {
+          parsed: p,
+          openSections: openSections,
+          closeSections: closeSections,
+          quizCount: quizCount,
+          imgCheck: imgCheck,
+          critical: critical,
+          warns: warns
+        };
+      }
+
       async function mergeDeck(rawContent) {
-        var parsed = parseMarkers(rawContent);
+        var check = analyzeContent(rawContent);
+        if (check.critical.length > 0) {
+          throw new Error('Phát hiện LỖI NGHIÊM TRỌNG:\\n- ' + check.critical.join('\\n- '));
+        }
         var tpl = await getTemplate();
-        var imgRes = inlineAttachedImages(parsed.slides);
         var values = {
-          TITLE: escapeHtml(parsed.title),
-          THEME_OVERRIDE: escapeInlineStyle(parsed.themeOverride),
-          SLIDES: imgRes.html
+          TITLE: escapeHtml(check.parsed.title),
+          THEME_OVERRIDE: escapeInlineStyle(check.parsed.themeOverride),
+          SLIDES: check.imgCheck.html
         };
         // Single-pass callback replacement: prevents cascading substitution & KaTeX $$ corruption
         var html = tpl.replace(/\\{\\{(TITLE|THEME_OVERRIDE|SLIDES)\\}\\}/g, function (full, key) {
           return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : full;
         });
-        return { html: html, parsed: parsed, imgRes: imgRes };
+        return { html: html, parsed: check.parsed, imgRes: check.imgCheck };
       }
 
       function slugify(str) {
@@ -814,6 +1364,8 @@ export function buildMergeHtml(offlineTemplateHtml) {
       var mediaListEl = document.getElementById('mediaList');
       var mediaSummaryEl = document.getElementById('mediaSummary');
       var btnClearMedia = document.getElementById('btnClearMedia');
+      var btnPreview = document.getElementById('btnPreview');
+      var btnMergeDownload = document.getElementById('btnMergeDownload');
 
       function setStatus(kind, msg) {
         statusEl.className = 'status ' + (kind || '');
@@ -838,6 +1390,13 @@ export function buildMergeHtml(offlineTemplateHtml) {
         }
       }
 
+      function registerImageKey(key, entry, overwrite) {
+        if (!key) return;
+        if (overwrite || !attachedImages[key]) {
+          attachedImages[key] = entry;
+        }
+      }
+
       async function handleMediaFiles(fileList) {
         if (!fileList || fileList.length === 0) return;
         var added = 0;
@@ -850,18 +1409,38 @@ export function buildMergeHtml(offlineTemplateHtml) {
               var items = await extractPptxMedia(ab);
               for (var j = 0; j < items.length; j++) {
                 var it = items[j];
-                attachedImages[it.name.toLowerCase()] = it;
-                attachedImages[it.relPath.toLowerCase()] = it;
+                var baseKey = normalizeImgKey(it.name);
+                var relKey = normalizeImgKey(it.relPath);
+                registerImageKey(baseKey, it, true);
+                registerImageKey(relKey, it, true);
+                registerImageKey('media/' + baseKey, it, true);
+                registerImageKey('images/' + baseKey, it, true);
+                registerImageKey('img/' + baseKey, it, true);
+                if (it.aliases && it.aliases.length > 0) {
+                  for (var a = 0; a < it.aliases.length; a++) {
+                    var alKey = normalizeImgKey(it.aliases[a]);
+                    registerImageKey(alKey, it, false);
+                    registerImageKey('images/' + alKey, it, false);
+                    registerImageKey('img/' + alKey, it, false);
+                    registerImageKey('media/' + alKey, it, false);
+                  }
+                }
                 attachedDisplay.push({ name: it.name, size: it.size });
                 added++;
               }
             } else {
               var extM = lower.match(/\\.(png|jpe?g|gif|webp|svg)$/);
               if (!extM) continue;
+              if (file.size > MAX_ENTRY_BYTES) {
+                throw new Error('Ảnh "' + file.name + '" vượt quá giới hạn 25 MB.');
+              }
               var mime = MIME_BY_EXT[extM[1]] || 'application/octet-stream';
               var buf = new Uint8Array(await file.arrayBuffer());
               var entry = { name: file.name, dataUri: 'data:' + mime + ';base64,' + bytesToBase64(buf), size: buf.length };
-              attachedImages[file.name.toLowerCase()] = entry;
+              var fKey = normalizeImgKey(file.name);
+              registerImageKey(fKey, entry, true);
+              registerImageKey('images/' + fKey, entry, true);
+              registerImageKey('img/' + fKey, entry, true);
               attachedDisplay.push({ name: file.name, size: buf.length });
               added++;
             }
@@ -880,53 +1459,32 @@ export function buildMergeHtml(offlineTemplateHtml) {
       function inspectLive() {
         var raw = contentEl.value;
         if (!raw.trim()) {
-          setStatus('', 'Sẵn sàng. Dán nội dung từ GPTs/Gems rồi bấm Ghép & Tải HTML.');
+          btnPreview.disabled = true;
+          btnPreview.title = 'Dán nội dung 3 marker để xem thử';
+          setStatus('', 'Sẵn sàng. Dán nội dung từ Gemini Skill / ChatGPT Plugin rồi bấm Ghép & Tải HTML.');
           return;
         }
         try {
-          var p = parseMarkers(raw);
-          var slidesNoComments = p.slides.replace(/<!--[\\s\\S]*?-->/g, '');
-          var openSections = (slidesNoComments.match(/<section\\b/gi) || []).length;
-          var closeSections = (slidesNoComments.match(/<\\/section\\s*>/gi) || []).length;
-          var quizCount = (slidesNoComments.match(/data-widget=["']quiz["']/gi) || []).length;
+          var check = analyzeContent(raw);
+          var header = 'Tiêu đề: "' + check.parsed.title + '" | ' + check.openSections + ' section | ' + check.quizCount + ' quiz' +
+            (check.imgCheck.replacedCount > 0 ? ' | ' + check.imgCheck.replacedCount + ' ảnh sẽ tự nhúng' : '') + '.';
 
-          var warns = [];
-          var critical = [];
-
-          if (openSections !== closeSections) {
-            critical.push('Thẻ <section> mở (' + openSections + ') không khớp </section> đóng (' + closeSections + ') — có thể bị cắt cụt đầu ra LLM!');
-          }
-          if (/<script\\b/i.test(slidesNoComments) || /<iframe\\b/i.test(slidesNoComments)) {
-            critical.push('Phát hiện thẻ <script> hoặc <iframe> trong @@SLIDES@@ (bị cấm để bảo mật & offline).');
-          }
-          if (/url\\(\\s*["']?(?:https?:)?\\/\\//i.test(slidesNoComments + '\\n' + p.themeOverride)) {
-            warns.push('Phát hiện CSS url(http/https) bên ngoài!');
-          }
-          if (/<(?:script|link|img)\\b(?:"[^"]*"|'[^']*'|[^>"'])*\\b(?:src|href)=["'](?:https?:)?\\/\\//i.test(slidesNoComments)) {
-            warns.push('Phát hiện URL http/https bên ngoài trong script/link/img!');
-          }
-
-          var imgCheck = inlineAttachedImages(p.slides);
-          if (imgCheck.unresolved.length > 0) {
-            warns.push(
-              'Còn ' + imgCheck.unresolved.length + ' ảnh cục bộ chưa nhúng Base64 (' +
-              imgCheck.unresolved.slice(0, 5).join(', ') +
-              (imgCheck.unresolved.length > 5 ? ' ...' : '') +
-              ') — hãy kéo thả tệp .pptx hoặc thư mục ảnh vào ô Đính kèm ở trên!'
-            );
-          }
-
-          var header = 'Tiêu đề: "' + p.title + '" | ' + openSections + ' section | ' + quizCount + ' quiz' +
-            (imgCheck.replacedCount > 0 ? ' | ' + imgCheck.replacedCount + ' ảnh sẽ tự nhúng' : '') + '.';
-
-          if (critical.length > 0) {
-            setStatus('err', header + '\\nLỖI NGHIÊM TRỌNG:\\n- ' + critical.concat(warns).join('\\n- '));
-          } else if (warns.length > 0) {
-            setStatus('warn', header + '\\nCẢNH BÁO:\\n- ' + warns.join('\\n- '));
+          if (check.critical.length > 0) {
+            btnPreview.disabled = true;
+            btnPreview.title = 'Đã chặn Xem thử vì có lỗi nghiêm trọng';
+            setStatus('err', header + '\\nLỖI NGHIÊM TRỌNG:\\n- ' + check.critical.concat(check.warns).join('\\n- '));
+          } else if (check.warns.length > 0) {
+            btnPreview.disabled = false;
+            btnPreview.title = '';
+            setStatus('warn', header + '\\nCẢNH BÁO:\\n- ' + check.warns.join('\\n- '));
           } else {
+            btnPreview.disabled = false;
+            btnPreview.title = '';
             setStatus('ok', 'Hợp lệ! ' + header);
           }
         } catch (err) {
+          btnPreview.disabled = true;
+          btnPreview.title = err.message;
           setStatus('err', err.message);
         }
       }
@@ -982,7 +1540,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
         }
       });
 
-      document.getElementById('btnMergeDownload').addEventListener('click', async function () {
+      btnMergeDownload.addEventListener('click', async function () {
         try {
           var res = await mergeDeck(contentEl.value);
           var name = fileNameEl.value.trim() || (slugify(res.parsed.title) + '.html');
@@ -1008,7 +1566,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
         }
       });
 
-      document.getElementById('btnPreview').addEventListener('click', async function () {
+      btnPreview.addEventListener('click', async function () {
         try {
           var res = await mergeDeck(contentEl.value);
           var blob = new Blob([res.html], { type: 'text/html;charset=utf-8' });
@@ -1017,7 +1575,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
           setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
           setStatus('ok', 'Đã mở bản xem thử trong tab mới.');
         } catch (err) {
-          setStatus('err', 'Lỗi xem thử: ' + err.message);
+          setStatus('err', 'Đã chặn xem thử: ' + err.message);
         }
       });
 
@@ -1029,7 +1587,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
           '@@SLIDES@@',
           '<section class="slide-center">',
           '  <h1>CỔNG LOGIC CƠ BẢN</h1>',
-          '  <p class="subtitle">Học phần Điện tử số • Interactive Slides v5.1</p>',
+          `  <p class="subtitle">Học phần Điện tử số • Interactive Slides v${PACKAGE_VERSION}</p>`,
           '  <aside class="notes">Giới thiệu mục tiêu bài học.</aside>',
           '</section>',
           '<section>',
@@ -1059,6 +1617,8 @@ export function buildMergeHtml(offlineTemplateHtml) {
         fileNameEl.value = '';
         inspectLive();
       });
+
+      inspectLive();
     })();
   </script>
 </body>
@@ -1321,17 +1881,23 @@ function buildGeminiSkillReadme(geminiRootDir, files) {
 
 ## 1. Cài đặt trên Gemini Web (\`gemini.google.com\`)
 
-1. Mở [gemini.google.com](https://gemini.google.com) → chọn **Skills** ở thanh bên → bấm **Upload Skill** (hoặc **New Skill → Upload**).
+1. Mở [gemini.google.com](https://gemini.google.com) → chọn **Customize → Skills → Create → Upload** (hoặc **Skills → Upload Skill** ở thanh bên).
 2. Chọn 1 trong 2 cách tải lên:
    - **Upload ZIP (khuyên dùng):** tải thẳng tệp \`interactive-slides-gemini-skill.zip\` (\`SKILL.md\` đã đặt đúng ở thư mục gốc của ZIP theo chuẩn Google Help).
    - **Upload Folder:** chọn nguyên thư mục \`interactive-slides/\` (tên thư mục khớp chính xác \`name: interactive-slides\`).
-3. Khi soạn bài giảng, gọi skill và đính kèm tệp \`.pptx\` / \`.pdf\` / \`.md\` giáo án:
+3. Khi soạn bài giảng, gọi skill bằng \`/\` hoặc \`@interactive-slides\` và đính kèm tệp \`.pptx\` / \`.pdf\` / \`.md\` giáo án:
    - Nếu phiên Gemini có **Python sandbox**, Gemini sẽ tự chạy \`scripts/build_web.py\` để xuất thẳng 1 tệp \`.html\` offline kèm ảnh (giữ nguyên GIF động Proteus).
    - Nếu phiên Gemini không bật sandbox, Gemini sẽ xuất khối văn bản 3 marker để giảng viên ghép bằng \`merge.html\` (xem mục 3).
 
 ## 2. Cài đặt trên Gemini CLI
 
-Sao chép nguyên thư mục \`interactive-slides/\` vào thư mục skills của Gemini CLI:
+Cài trực tiếp từ GitHub:
+
+\`\`\`bash
+gemini skills install https://github.com/xuan2261/interactive-slides
+\`\`\`
+
+Hoặc sao chép thủ công nguyên thư mục \`interactive-slides/\` vào thư mục skills của Gemini CLI:
 
 \`\`\`bash
 mkdir -p ~/.gemini/skills
@@ -1344,7 +1910,7 @@ cp -r exports/gemini-skill/interactive-slides ~/.gemini/skills/interactive-slide
 
 1. Mở trực tiếp tệp \`merge.html\` trên máy tính bằng Chrome/Edge/Firefox (chạy offline 100%, không cần Node.js hay Python).
 2. Dán nội dung 3 marker (\`@@TITLE@@\`, \`@@SLIDES@@\`) mà Gemini vừa xuất ra.
-3. Nếu bài giảng gốc có hình ảnh, kéo thả tệp \`.pptx\` hoặc các tệp ảnh vào ô **Đính kèm ảnh / .pptx**.
+3. Nếu bài giảng gốc có hình ảnh, kéo thả tệp \`.pptx\` hoặc các tệp ảnh vào ô **Đính kèm ảnh / .pptx** (hỗ trợ cả tên \`imageN.ext\` lẫn bí danh \`slide-NN-img-MM.ext\`).
 4. Bấm **Ghép & Tải HTML** để nhận 1 tệp \`.html\` trình chiếu ngay trên máy chiếu giảng đường.
 
 ## Danh sách tệp đóng gói
@@ -1374,16 +1940,24 @@ function buildChatgptInstallReadme(chatgptRootDir, files) {
 ### Cách 1B — Import trực tiếp từ GitHub (Quản trị viên Workspace)
 
 1. Vào **Admin → Plugins → Import from GitHub**.
-2. Chọn repository chứa tệp \`.agents/plugins/marketplace.json\` ở thư mục gốc — hệ thống sẽ tự nhận diện plugin \`interactive-slides\` tại \`./exports/chatgpt-plugin/interactive-slides\`.
+2. Nhập địa chỉ repository \`https://github.com/xuan2261/interactive-slides\` (chứa tệp \`.agents/plugins/marketplace.json\` ở thư mục gốc) — hệ thống sẽ tự nhận diện plugin \`interactive-slides\` tại \`./exports/chatgpt-plugin/interactive-slides\`.
 
-### Cách 1C — Tải Skill trực tiếp trên ChatGPT Web
+### Cách 1C — Tải Skill trực tiếp trên ChatGPT Web (Upload 1 skill đơn lẻ)
 
 1. Vào **Sidebar → Plugins → Skills → Upload Skill**.
-2. Chọn thư mục \`interactive-slides/skills/interactive-slides/\` (hoặc tệp nén tương ứng).
+2. **Phân biệt đúng loại gói ZIP/thư mục:**
+   - Chọn **thư mục gốc skill** \`interactive-slides/skills/interactive-slides/\` (chứa trực tiếp \`SKILL.md\`), hoặc tải tệp **skill-root ZIP** \`../gemini-skill/interactive-slides-gemini-skill.zip\` (có \`SKILL.md\` ngay ở gốc ZIP) khi upload 1 skill đơn lẻ.
+   - **Không** tải nhầm tệp workspace plugin ZIP \`interactive-slides-chatgpt-plugin.zip\` vào mục Upload Skill đơn lẻ (tệp đó chứa \`plugin.json\` + thư mục con \`skills/interactive-slides/\`, dành cho **Admin → Plugins** hoặc \`@plugin-creator\` ở Cách 1A/1B).
 
 ## 2. ChatGPT Desktop & Codex CLI
 
-Chạy tại thư mục gốc repository (tự đọc \`.agents/plugins/marketplace.json\`):
+Cài trực tiếp từ GitHub marketplace:
+
+\`\`\`bash
+codex plugin marketplace add xuan2261/interactive-slides
+\`\`\`
+
+Hoặc chạy tại thư mục gốc repository (tự đọc \`.agents/plugins/marketplace.json\`):
 
 \`\`\`bash
 codex plugin marketplace add .
@@ -1393,7 +1967,7 @@ Sau đó kích hoạt \`interactive-slides\` trong danh sách plugin đã cài.
 
 ## 3. Tài khoản ChatGPT Free / Plus chưa bật Plugins
 
-- **Dùng ChatGPT Projects:** Tạo Project mới → dán nội dung \`interactive-slides/skills/interactive-slides/SKILL.md\` vào **Project Instructions** → tải 4 tệp lên **Project Files** (\`references/authoring-contract.md\`, \`references/pedagogy-hvhq.md\`, \`references/widget-catalog.md\`, \`assets/TEMPLATE-offline.html\`, kèm \`scripts/build_web.py\` nếu có Code Interpreter).
+- **Dùng ChatGPT Projects:** Tạo Project mới → dán nội dung \`interactive-slides/skills/interactive-slides/SKILL.md\` vào **Project Instructions** → tải 5 tệp lên **Project Files** (\`references/authoring-contract.md\`, \`references/slide-patterns.md\`, \`references/pedagogy-hvhq.md\`, \`references/widget-catalog.md\`, \`assets/TEMPLATE-offline.html\`, kèm \`scripts/build_web.py\` nếu có Code Interpreter).
 - **Ghép offline không cần Code Interpreter:** Sao chép đầu ra 3 marker → mở \`merge.html\` trên trình duyệt → kéo thả \`.pptx\`/ảnh nếu có → bấm **Ghép & Tải HTML**.
 
 ## Danh sách tệp đóng gói
@@ -1462,6 +2036,13 @@ function writeFilesFromEntries(rootDir, entries) {
     const target = path.join(rootDir, ...entry.name.split('/'));
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, entry.data);
+    if (entry.executable) {
+      try {
+        fs.chmodSync(target, 0o755);
+      } catch {
+        // Ignore on filesystems that do not support POSIX chmod
+      }
+    }
   }
 }
 
@@ -1484,11 +2065,13 @@ export function exportBundles(options = {}) {
   const pedagogy = readRef('references/pedagogy-hvhq.md');
   const terminology = readRef('references/terminology-vi.md');
   const buildWebPy = fs.readFileSync(path.join(PROJECT_ROOT, 'scripts', 'build_web.py'));
-  const logoPngPath = path.join(PROJECT_ROOT, 'runtime', 'vendor', 'logo-hvhq.png');
-  if (!fs.existsSync(logoPngPath)) {
-    throw new Error(`Required logo asset not found: ${logoPngPath}`);
+  const squareLogoPath = path.join(PROJECT_ROOT, 'runtime', 'vendor', 'logo-hvhq-square.png');
+  const fallbackLogoPath = path.join(PROJECT_ROOT, 'runtime', 'vendor', 'logo-hvhq.png');
+  const pluginLogoPath = fs.existsSync(squareLogoPath) ? squareLogoPath : fallbackLogoPath;
+  if (!fs.existsSync(pluginLogoPath)) {
+    throw new Error(`Required logo asset not found: ${pluginLogoPath}`);
   }
-  const logoPngBuf = fs.readFileSync(logoPngPath);
+  const logoPngBuf = fs.readFileSync(pluginLogoPath);
 
   const rawCatalog = fs.existsSync(DEFAULT_CATALOG_OUT)
     ? fs.readFileSync(DEFAULT_CATALOG_OUT, 'utf8')
@@ -1505,13 +2088,17 @@ export function exportBundles(options = {}) {
   ]);
   const combinedPedagogyTerms = combineMarkdown(
     `Sư phạm HVHQ & Chuẩn thuật ngữ Điện tử số (v${PACKAGE_VERSION})`,
-    [pedagogy, terminology]
+    [
+      stripCliReferences(pedagogy, { fallbackTool: 'kiểm chứng toán học nội bộ' }),
+      stripCliReferences(terminology, { fallbackTool: 'kiểm chứng toán học nội bộ' })
+    ]
   );
 
   // Portable Skill references (Gemini Web Skill & ChatGPT Web Plugin)
   const skillStripOpts = {
     catalogRef: 'references/widget-catalog.md',
     catalogContext: 'đi kèm trong skill',
+    templateRef: 'assets/TEMPLATE-offline.html',
     builderLabel: 'trình build offline (`scripts/build_web.py` hoặc `merge.html`)',
     fallbackTool: '`scripts/build_web.py` / `merge.html`'
   };

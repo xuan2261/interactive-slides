@@ -1,5 +1,17 @@
 # Nhật ký phiên bản (CHANGELOG)
 
+## [5.2.1] — Tăng cường bảo mật, Đồng nhất đóng gói & GitHub Actions CI (2026)
+
+### Các bản vá bảo mật & tăng cường ổn định
+
+- **Bảo mật Runtime (`runtime/vendor/reveal/reveal.js`):** đóng lỗ hổng XSS qua `postMessage` (`setState` → `previewIframe` / `previewImage` / `previewVideo`) theo hướng phòng vệ nhiều lớp, bảo toàn nguyên vẹn Speaker View (`notes.js`).
+- **Tăng cường `scripts/build_web.py`:** áp dụng giới hạn dung lượng đọc XML (bounded XML reads) và phòng vệ XXE với tệp mã hóa UTF-16; siết chặt `self_check_html`; hỗ trợ thuộc tính `src=sub/pic.png` không có dấu ngoặc kép; tự bỏ qua tệp khóa tạm `~$*.pptx`; chuẩn hóa khớp tên tệp ảnh theo UTF-8 NFC và URL-unquote.
+- **Đồng nhất `merge.html` (gói ghép offline):** bổ sung sinh alias `slide-NN-img-MM.<ext>` tương đương `build_web.py`, áp dụng giới hạn an toàn chống ZIP bomb, và siết chặt cổng kiểm tra `inspectLive()` / nút `btnPreview`.
+- **Tài liệu xuất, Schema & Biểu tượng:** sửa `stripCliReferences()` làm sạch tài liệu trong các gói phân phối web, bổ sung `"ff"` vào tài liệu schema `quiz.verify` của `quiz-engine` (đồng bộ `widget-catalog.md`), nâng biểu tượng PNG của ChatGPT Plugin lên chuẩn vuông `256×256`.
+- **Xuyên nền tảng & CI/CD:** sửa lỗi truyền `options.platform` trong `scripts/run_py.mjs`; công bố kho GitHub (`https://github.com/xuan2261/interactive-slides`) kèm luồng **GitHub Actions CI** (`.github/workflows/ci.yml`: `npm test`, `validate.mjs --strict` + `check_logic.mjs` trên 3 bài eval thật, kiểm tra hợp lệ manifest và gói xuất).
+
+---
+
 ## [5.2.0] — Gói chính thức Gemini Web Skill & ChatGPT Web Plugin (2026)
 
 ### Đóng gói đa nền tảng từ một nguồn duy nhất (`export_bundles.mjs`)
@@ -11,8 +23,8 @@
 
 ### Kết quả kiểm chứng v5.2.0
 
-- **Bộ kiểm thử (`npm test`):** **53/53 Node tests + 12/12 Python tests PASS** (65/65, gồm 7 test `build_web.py` và 4 test gói Gemini Skill / ChatGPT Plugin).
-- **Kiểm chuẩn Skill & Lint:** `quick_validate.py` và `lint_cruft.py --routing` đạt **0 lỗi / 0 cảnh báo** trên cả 3 gói (`SKILL.md` gốc, Gemini Web Skill, ChatGPT Plugin Skill).
+- **Bộ kiểm thử (`npm test`):** **53/53 Node tests PASS** + **12/12 Python tests PASS** khi đặt biến môi trường `INTERACTIVE_SLIDES_SAMPLE_DIR` (**11 PASS + 1 skip theo biến môi trường** cho `test_optional_real_pptx_env_gated` khi không đặt biến; tổng 65/65 khi chạy đủ, gồm 7 test `build_web.py` và 4 test gói Gemini Skill / ChatGPT Plugin).
+- **Kiểm chuẩn Skill & Lint:** `lint_cruft.py --routing` đạt **0 lỗi / 0 cảnh báo** trên cả 3 gói (`SKILL.md` gốc, Gemini Web Skill, ChatGPT Plugin Skill); `quick_validate.py` đạt **0 lỗi / 0 cảnh báo** trên `SKILL.md` gốc và **0 lỗi** kèm 1 thông báo `[script-tests]` dự kiến trên 2 gói ZIP phân phối web gọn nhẹ (không đóng kèm `scripts/tests/`, đã giải trình trong `SKILL.md`).
 - **Kiểm chứng thực nghiệm E2E từ tệp `.zip`:** giải nén `interactive-slides-chatgpt-plugin.zip` (~625 KB) và `interactive-slides-gemini-skill.zip` (~552 KB), chạy `scripts/build_web.py` (stdlib thuần) trực tiếp với `Bai_2_5.pptx` (trích 33 media, 41 alias slide, **4 GIF động Proteus**), đầu ra đạt `validate.mjs --strict` (0/0), `check_logic.mjs` PASS và `qa.py` Playwright offline (`ok: true`, 0 lỗi, 0 ảnh vỡ, cuộn 56px thật `scrollTopAfter=100`).
 
 ---

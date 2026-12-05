@@ -17,11 +17,12 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { exportBundles } from '../export_bundles.mjs';
+import { exportBundles, PACKAGE_VERSION } from '../export_bundles.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).version;
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const ALLOWED_PORTABLE_FRONTMATTER_KEYS = ['description', 'license', 'metadata', 'name'];
@@ -108,6 +109,47 @@ function readAndVerifyZip(zipPath) {
   return files;
 }
 
+/** Verify exported reference markdown has zero CLI leaks, phantom flags, repo-only paths, or broken backticks */
+function assertCleanExportedReference(refTxt, label) {
+  assert.ok(
+    !/extract_source\.py|build\.mjs|validate\.mjs|check_logic\.mjs|qa\.py|node scripts\//i.test(refTxt),
+    `Local Node CLI reference leaked in ${label}`
+  );
+  assert.ok(!/--outline\b|--strict\b|--generate-catalog\b/i.test(refTxt), `Phantom CLI flag leaked in ${label}`);
+  assert.ok(!/templates\/deck\.html|runtime\/css\/theme\.css|work\/images\//i.test(refTxt), `Repo-only path leaked in ${label}`);
+  assert.ok(!/Quy tắc #9/i.test(refTxt), `Misattributed Rule #9 leaked in ${label}`);
+
+  let inFence = false;
+  const lines = String(refTxt).split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim().startsWith('```')) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const backticks = (line.match(/`/g) || []).length;
+    assert.equal(backticks % 2, 0, `Unbalanced backticks in ${label}:${i + 1}: ${line}`);
+  }
+}
+
+/** Verify exported merge.html includes slide-NN-img-MM aliases, ZIP-bomb caps, XSS guards, and dynamic version */
+function assertHardenedMergeHtml(mergeHtml, label) {
+  assert.ok(mergeHtml.includes(`v${PKG_VERSION}`), `${label} must display dynamic version v${PKG_VERSION}`);
+  assert.ok(!/Interactive Slides v5\.1|Template v5\.1|GPTs\/Gems/.test(mergeHtml), `${label} must not contain stale v5.1 or GPTs/Gems labels`);
+  assert.ok(mergeHtml.includes('MAX_ENTRIES'), `${label} must enforce MAX_ENTRIES ZIP-bomb cap`);
+  assert.ok(mergeHtml.includes('MAX_TOTAL_BYTES'), `${label} must enforce MAX_TOTAL_BYTES ZIP-bomb cap`);
+  assert.ok(mergeHtml.includes('MAX_ENTRY_BYTES'), `${label} must enforce MAX_ENTRY_BYTES ZIP-bomb cap`);
+  assert.ok(mergeHtml.includes('MAX_XML_ENTRY_BYTES'), `${label} must enforce MAX_XML_ENTRY_BYTES cap`);
+  assert.ok(mergeHtml.includes('ppt/presentation.xml'), `${label} must parse ppt/presentation.xml for slide-NN-img-MM aliases`);
+  assert.ok(mergeHtml.includes("'slide-'") && mergeHtml.includes("'-img-'"), `${label} must generate slide-NN-img-MM aliases`);
+  assert.ok(mergeHtml.includes('imagedata'), `${label} must support <v:imagedata r:id> alias ordering`);
+  assert.ok(mergeHtml.includes('btnPreview.disabled'), `${label} must disable btnPreview on fatal errors`);
+  const scriptMatch = mergeHtml.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(scriptMatch, `${label} must contain inline script`);
+  assert.doesNotThrow(() => new Function(scriptMatch[1]), `${label} inline script must compile cleanly`);
+}
+
 /** Parse flat + 1-level nested YAML (sufficient & strict for SKILL.md frontmatter and openai.yaml) */
 function parseSimpleYaml(yamlText) {
   const lines = String(yamlText).replace(/\r\n/g, '\n').split('\n');
@@ -174,7 +216,7 @@ function parseSkillFrontmatter(mdText, label) {
   );
   assert.equal(fm.license, 'ISC');
   assert.equal(typeof fm.metadata, 'object');
-  assert.equal(fm.metadata.version, '5.2.0');
+  assert.equal(fm.metadata.version, PKG_VERSION);
 
   const lines = mdText.split(/\r?\n/).length;
   const bytes = Buffer.byteLength(mdText, 'utf8');
@@ -183,6 +225,10 @@ function parseSkillFrontmatter(mdText, label) {
 
   return { fm, body };
 }
+
+test('export_bundles PACKAGE_VERSION stays in lockstep with package.json', () => {
+  assert.equal(PACKAGE_VERSION, PKG_VERSION);
+});
 
 test('Gemini Web Skill directory & ZIP conform to official Nov 2026 Google Gemini Skills spec', () => {
   const geminiRoot = path.join(REPO_ROOT, 'exports', 'gemini-skill');
@@ -221,23 +267,23 @@ test('Gemini Web Skill directory & ZIP conform to official Nov 2026 Google Gemin
   ];
   assert.deepEqual(names, expectedZipEntries);
 
-  // Verify ZIP contents match disk byte-for-byte & references contain zero local Node CLI leaks
+  // Verify ZIP contents match disk byte-for-byte & references are scrubbed cleanly
   for (const rel of expectedZipEntries) {
     const diskBuf = fs.readFileSync(path.join(skillDir, ...rel.split('/')));
     assert.deepEqual(zipFiles.get(rel), diskBuf, `ZIP entry ${rel} differs from disk file`);
     if (rel.startsWith('references/')) {
-      const refTxt = diskBuf.toString('utf8');
-      assert.ok(
-        !/extract_source\.py|build\.mjs|validate\.mjs|check_logic\.mjs|qa\.py|node scripts\//i.test(refTxt),
-        `Local Node CLI reference leaked in Gemini ${rel}`
-      );
+      assertCleanExportedReference(diskBuf.toString('utf8'), `Gemini ${rel}`);
     }
   }
 
-  // Verify README-GEMINI.md covers Web upload, Gemini CLI, merge.html, and Gems->Skills transition
+  // Verify merge.html hardening & version sync
+  assertHardenedMergeHtml(fs.readFileSync(path.join(geminiRoot, 'merge.html'), 'utf8'), 'Gemini merge.html');
+
+  // Verify README-GEMINI.md covers Web upload, Gemini CLI, GitHub install, merge.html, and Gems->Skills transition
   const readme = fs.readFileSync(path.join(geminiRoot, 'README-GEMINI.md'), 'utf8');
   assert.ok(readme.includes('gemini.google.com'));
   assert.ok(readme.includes('~/.gemini/skills/interactive-slides'));
+  assert.ok(readme.includes('gemini skills install https://github.com/xuan2261/interactive-slides'));
   assert.ok(readme.includes('merge.html'));
   assert.ok(readme.includes('17/11/2026'));
 });
@@ -255,7 +301,7 @@ test('ChatGPT Web Plugin directory & ZIP conform to official 2026 OpenAI Agent P
   const pluginJson = JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8'));
   assert.equal(pluginJson.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
   assert.equal(pluginJson.name, 'interactive-slides');
-  assert.equal(pluginJson.version, '5.2.0');
+  assert.equal(pluginJson.version, PKG_VERSION);
   assert.equal(pluginJson.license, 'ISC');
   assert.ok(pluginJson.extensions && pluginJson.extensions['com.openai'] && pluginJson.extensions['com.openai'].interface);
   const iface = pluginJson.extensions['com.openai'].interface;
@@ -269,16 +315,21 @@ test('ChatGPT Web Plugin directory & ZIP conform to official 2026 OpenAI Agent P
   // 2. Validate .codex-plugin/plugin.json compatibility manifest
   const codexJson = JSON.parse(fs.readFileSync(path.join(pluginDir, '.codex-plugin', 'plugin.json'), 'utf8'));
   assert.equal(codexJson.name, 'interactive-slides');
-  assert.equal(codexJson.version, '5.2.0');
+  assert.equal(codexJson.version, PKG_VERSION);
   assert.equal(codexJson.skills, './skills/');
   assert.deepEqual(codexJson.interface, iface);
 
-  // 3. Validate PNG icons
+  // 3. Validate PNG icons are valid AND square >= 256x256 (IHDR)
   for (const imgRel of ['assets/icon.png', 'assets/logo.png']) {
     const imgPath = path.join(pluginDir, ...imgRel.split('/'));
     assert.ok(fs.existsSync(imgPath), `Missing ${imgRel}`);
-    const header = fs.readFileSync(imgPath).subarray(0, 8);
-    assert.deepEqual(header, PNG_MAGIC, `${imgRel} must be a valid PNG file`);
+    const imgBuf = fs.readFileSync(imgPath);
+    assert.deepEqual(imgBuf.subarray(0, 8), PNG_MAGIC, `${imgRel} must be a valid PNG file`);
+    assert.equal(imgBuf.subarray(12, 16).toString('ascii'), 'IHDR', `${imgRel} must start with PNG IHDR chunk`);
+    const width = imgBuf.readUInt32BE(16);
+    const height = imgBuf.readUInt32BE(20);
+    assert.equal(width, height, `${imgRel} must be square (got ${width}x${height})`);
+    assert.ok(width >= 256, `${imgRel} must be at least 256x256 (got ${width}x${height})`);
   }
 
   // 4. Validate skills/interactive-slides/SKILL.md
@@ -297,7 +348,7 @@ test('ChatGPT Web Plugin directory & ZIP conform to official 2026 OpenAI Agent P
   assert.ok(openaiYaml.interface.default_prompt.includes('$interactive-slides'));
   assert.equal(openaiYaml.policy.allow_implicit_invocation, true);
 
-  // 6. Validate ZIP structure & integrity
+  // 6. Validate ZIP structure, integrity & scrubbed references
   const zipFiles = readAndVerifyZip(zipPath);
   const expectedZipEntries = [
     '.codex-plugin/plugin.json',
@@ -318,15 +369,25 @@ test('ChatGPT Web Plugin directory & ZIP conform to official 2026 OpenAI Agent P
   for (const rel of expectedZipEntries) {
     const diskBuf = fs.readFileSync(path.join(pluginDir, ...rel.split('/')));
     assert.deepEqual(zipFiles.get(rel), diskBuf, `ChatGPT ZIP entry ${rel} differs from disk`);
+    if (rel.includes('/references/')) {
+      assertCleanExportedReference(diskBuf.toString('utf8'), `ChatGPT ${rel}`);
+    }
   }
 
-  // 7. Validate CHATGPT-WEB-INSTALL.md covers all required installation methods
+  // Verify merge.html hardening & version sync
+  assertHardenedMergeHtml(fs.readFileSync(path.join(pluginRoot, 'merge.html'), 'utf8'), 'ChatGPT merge.html');
+
+  // 7. Validate CHATGPT-WEB-INSTALL.md covers all required installation methods & GitHub URL
   const installDoc = fs.readFileSync(path.join(pluginRoot, 'CHATGPT-WEB-INSTALL.md'), 'utf8');
   assert.ok(installDoc.includes('@plugin-creator'));
   assert.ok(installDoc.includes('Import from GitHub'));
+  assert.ok(installDoc.includes('https://github.com/xuan2261/interactive-slides'));
   assert.ok(installDoc.includes('.agents/plugins/marketplace.json'));
+  assert.ok(installDoc.includes('codex plugin marketplace add xuan2261/interactive-slides'));
   assert.ok(installDoc.includes('codex plugin marketplace add .'));
   assert.ok(installDoc.includes('ChatGPT Projects'));
+  assert.ok(installDoc.includes('references/slide-patterns.md'));
+  assert.ok(installDoc.includes('interactive-slides-gemini-skill.zip'));
 });
 
 test('Root .agents/plugins/marketplace.json resolves cleanly to exports/chatgpt-plugin/interactive-slides', () => {

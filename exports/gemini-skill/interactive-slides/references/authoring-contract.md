@@ -4,13 +4,13 @@ Tài liệu này quy định cấu trúc tệp nội dung đầu vào cho trình
 
 ## 1. Cấu trúc marker 3 phần chuẩn
 
-Bộ build đọc một tệp nội dung gồm tối đa 3 marker và ghép vào khung `templates/deck.html`:
+Bộ build đọc một tệp nội dung gồm tối đa 3 marker và ghép vào khung `assets/TEMPLATE-offline.html`:
 
 - `@@TITLE@@` (bắt buộc): tiêu đề bài giảng đưa vào thẻ `<title>`.
-- `@@THEME_OVERRIDE@@` (tùy chọn): đoạn CSS chỉ ghi đè biến màu thực sự tồn tại trong `runtime/css/theme.css` (ví dụ `--accent`, `--bg-primary`), giữ nguyên độ tương phản WCAG giữa nền và chữ.
+- `@@THEME_OVERRIDE@@` (tùy chọn): đoạn CSS chỉ ghi đè biến màu thực sự tồn tại trong giao diện chuẩn HVHQ (ví dụ `--accent`, `--bg-primary`), giữ nguyên độ tương phản WCAG giữa nền và chữ.
 - `@@SLIDES@@` (bắt buộc): danh sách các thẻ `<section>...</section>` của bài giảng.
 
-Không khai báo `@@QUIZ_ENGINE@@` và không chèn `<script src>`/`<link href>` trỏ ra ngoài vì `templates/deck.html` đã nhúng sẵn toàn bộ runtime offline (Reveal.js 5.2, Chalkboard, CustomControls, Menu, Notes, KaTeX, Font Awesome nội tuyến, Toolbar, QuizEngine, RandomPicker và 17 widget Điện tử số).
+Không khai báo `@@QUIZ_ENGINE@@` và không chèn `<script src>`/`<link href>` trỏ ra ngoài vì `assets/TEMPLATE-offline.html` đã nhúng sẵn toàn bộ runtime offline (Reveal.js 5.2, Chalkboard, CustomControls, Menu, Notes, KaTeX, Font Awesome nội tuyến, Toolbar, QuizEngine, RandomPicker và 17 widget Điện tử số).
 
 ```html
 @@TITLE@@
@@ -43,7 +43,7 @@ Mọi widget tương tác và câu hỏi quiz đều dùng duy nhất một mẫ
 - **`truth-table.hidden`** (`boolean`, mặc định `true`): ẩn bảng trạng thái ban đầu sau nút **Hiện/Ẩn bảng trạng thái** theo chuẩn sư phạm giảng đường; đặt `"hidden": false` khi cần mở sẵn ngay khi chiếu.
 - **`kmap.indexing`** (`"gray"` | `"binary"`, mặc định `"gray"`): chọn thứ tự nhãn hàng/cột bìa Karnaugh — `"gray"` (`00, 01, 11, 10`) là chuẩn rút gọn liền kề; `"binary"` (`00, 01, 10, 11`) dùng để giảng viên đối chiếu lý do lập bảng nhị phân thuần không tạo được tính liền kề.
 
-Xem đầy đủ schema JSON và ví dụ cấu hình của 19 widget tại `references/widget-catalog.md` (xem tệp `references/widget-catalog.md` đi kèm trong skill).
+Xem đầy đủ schema JSON và ví dụ cấu hình của 19 widget tại `references/widget-catalog.md` (đi kèm trong skill).
 
 ## 3. Hợp đồng JSON của `quiz` và `random-picker`
 
@@ -58,7 +58,7 @@ Xem đầy đủ schema JSON và ví dụ cấu hình của 19 widget tại `ref
 | `answers` | `string[]` | `fill` | Danh sách các biến thể đáp án đúng (không phân biệt hoa/thường và khoảng trắng thừa) |
 | `placeholder` | `string` | `fill` | Gợi ý trong ô nhập (mặc định `"Nhập đáp án..."`) |
 | `explanation` | `string` | Tất cả | Giải thích ngắn hiển thị sau khi trả lời |
-| `verify` | `object` (tùy chọn) | Tất cả | Metadata để `scripts/build_web.py` / `merge.html` tự kiểm chứng đáp án (`kind`: `gate`, `radix`, `expr`, `kmap`, `ff`) |
+| `verify` | `object` (tùy chọn) | Tất cả | Metadata tùy chọn hỗ trợ kiểm chứng toán học đáp án (`kind`: `gate`, `radix`, `expr`, `kmap`, `ff`) |
 
 ```html
 <!-- Trắc nghiệm 4 lựa chọn (mcq) kèm verify:gate -->
@@ -92,13 +92,13 @@ Xem đầy đủ schema JSON và ví dụ cấu hình của 19 widget tại `ref
 
 ### Quy ước kiểm chứng tự động (`quiz.verify` & `data-verify-expr`)
 
-- **`quiz.verify` (5 loại `kind` cho `scripts/build_web.py` / `merge.html`):**
+- **`quiz.verify` (5 loại `kind` hỗ trợ kiểm chứng toán học):**
   - `gate`: `{"kind": "gate", "gate": "NAND", "inputs": [1, 1]}`
   - `radix`: `{"kind": "radix", "from": "bin", "to": "hex", "value": "101101"}` (`bin|oct|dec|hex|gray|bcd|xs3`)
   - `expr`: `{"kind": "expr", "expr": "A * !B + C", "inputs": {"A": 1, "B": 0, "C": 0}}`
   - `kmap`: `{"kind": "kmap", "vars": 3, "minterms": [1, 3, 5, 7], "dontCares": [], "varNames": ["A", "B", "C"]}` (hỗ trợ cả `maxterms`)
   - `ff`: `{"kind": "ff", "ff": "RS-NAND", "inputs": {"S": 0, "R": 1}, "q": 0}` (hỗ trợ đủ 5 loại: `RS-NOR`/`RS`, `RS-NAND`, `D`, `JK`, `T`)
-- **`data-verify-expr` trên bảng chân lý tĩnh:** gắn trực tiếp vào `<table class="truth-table" data-verify-expr="!(A * B)">` (hoặc trên `<section>`) để `scripts/build_web.py` / `merge.html` đối chiếu từng hàng nhị phân của bảng với biểu thức chuẩn:
+- **`data-verify-expr` trên bảng chân lý tĩnh:** gắn trực tiếp vào `<table class="truth-table" data-verify-expr="!(A * B)">` (hoặc trên `<section>`) để đối chiếu kiểm chứng từng hàng nhị phân của bảng với biểu thức chuẩn:
 
 ```html
 <table class="truth-table" data-verify-expr="!(A * B)">
@@ -120,7 +120,7 @@ Sĩ số mặc định là `23` (giảng viên sửa trực tiếp trên ô nh�
 
 ## 4. Công thức toán (KaTeX offline) & dấu đảo Boolean
 
-- KaTeX đã nhúng offline trong `templates/deck.html`, tự render delimiter nội tuyến `\( ... \)` và khối `$$ ... $$`.
+- KaTeX đã nhúng offline trong `assets/TEMPLATE-offline.html`, tự render delimiter nội tuyến `\( ... \)` và khối `$$ ... $$`.
 - Bên trong chuỗi JSON `data-config`, nhân đôi dấu gạch chéo ngược (`\\(`, `\\bar{A}`) để JSON hợp lệ sau khi parse.
 - Với biểu thức Boolean ngắn trong HTML thuần, dùng `<span class="over">A</span>` (lớp `.over` có `line-height: 1.35` giúp gạch phủ định không đè lên dòng trên).
 
@@ -128,23 +128,23 @@ Sĩ số mặc định là `23` (giảng viên sửa trực tiếp trên ô nh�
 
 - Khi bài gốc `.pptx` có hình ảnh, giữ nguyên tên tệp ảnh (ví dụ `image1.png` hoặc `slide-01-img-01.png`) trong `<img class="diagram-img" src="image1.png" alt="...">` để `build_web.py` (Python sandbox) hoặc `merge.html` tự nhúng base64 khi xuất.
 - Không tự gõ tay chuỗi base64 trong tệp nội dung vì dễ cắt cụt hoặc sai mã hóa; không dùng URL `http://`/`https://` vì máy chiếu không có Internet.
-- Với ảnh sơ đồ nét đen nền trong suốt, dùng lớp có sẵn **`.diagram-img`** trong `runtime/css/theme.css` (không viết mã màu hex trong inline `style="..."` để đạt Quy tắc #9 của `scripts/build_web.py` / `merge.html`):
+- Với ảnh sơ đồ nét đen nền trong suốt, dùng lớp có sẵn **`.diagram-img`** của template (không viết mã màu hex trong inline `style="..."` để giao diện tự thích ứng khi chuyển Sáng/Tối):
 
 ```html
-<img class="diagram-img" src="work/images/cau1.png" alt="Sơ đồ mạch hạn biên trên dùng diode và nguồn E">
+<img class="diagram-img" src="cau1.png" alt="Sơ đồ mạch hạn biên trên dùng diode và nguồn E">
 ```
 
-- **Thay thế ảnh nguồn bằng widget (`<!-- replaced-image: ... -->`):** khi một hình tĩnh trong PPTX (đã liệt kê trong `outline.json`) được thay bằng widget tương tác (ví dụ `gate-simulator`, `truth-table`, `kmap`, `ff-simulator`), ghi chú thích HTML ngay trong `<section>` tương ứng để `scripts/build_web.py` / `merge.html` --outline outline.json --strict` ghi nhận đủ 100% ảnh nguồn:
+- **Thay thế ảnh nguồn bằng widget (`<!-- replaced-image: ... -->`):** khi một hình tĩnh trong PPTX được thay bằng widget tương tác (ví dụ `gate-simulator`, `truth-table`, `kmap`, `ff-simulator`), ghi chú thích HTML ngay trong `<section>` tương ứng để ghi nhận đủ 100% ảnh nguồn khi đối soát:
 
 ```html
 <!-- replaced-image: slide08_img01.png (thay bảng chân lý tĩnh bằng widget truth-table + gate-simulator NAND) -->
 ```
 
-- Logo HVHQ (`.hvhq-logo`, cố định góc trên trái, cao 52px) đã có sẵn trong `templates/deck.html`; không lặp lại logo trong từng `<section>`.
+- Logo HVHQ (`.hvhq-logo`, cố định góc trên trái, cao 52px) đã có sẵn trong `assets/TEMPLATE-offline.html`; không lặp lại logo trong từng `<section>`.
 
 ## 6. Bảng CSS Token (không hardcode mã màu hex)
 
-Dùng biến CSS từ `runtime/css/theme.css` để giao diện tự thích ứng khi chuyển Sáng/Tối:
+Dùng bộ biến CSS chuẩn của template để giao diện tự thích ứng khi chuyển Sáng/Tối:
 
 | Biến CSS | Vai trò |
 |---|---|

@@ -322,7 +322,7 @@
           },
           verify: {
             type: 'object',
-            description: 'Metadata tuỳ chọn cho check_logic.mjs tự kiểm chứng đáp án (kind: "gate"|"radix"|"expr"|"kmap").'
+            description: 'Metadata tuỳ chọn cho check_logic.mjs tự kiểm chứng đáp án (kind: "gate"|"radix"|"expr"|"kmap"|"ff").'
           }
         },
         configExample: {

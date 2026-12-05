@@ -4,12 +4,12 @@ description: Tạo bài giảng tương tác HTML5 offline hoàn toàn (Reveal.j
 when_to_use: Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes into offline interactive HTML5 Reveal.js slides; not for exporting new .pptx files, codebase walkthroughs (ak-preview), marketing decks, online Google Slides, or Word reports.
 compatibility: "Linux, macOS, Windows; Node.js >=18, Python 3.10+ (requirements.txt)"
 metadata:
-  version: "5.2.0"
+  version: "5.2.1"
   domain: "digital-electronics-education"
   platforms: "linux, macos, windows"
 ---
 
-# Interactive Slides v5.2
+# Interactive Slides v5.2.1
 
 ## Phạm vi & bàn giao
 

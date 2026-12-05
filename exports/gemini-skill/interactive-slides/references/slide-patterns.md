@@ -31,7 +31,7 @@
 <section>
   <h2>KIỂM TRA BÀI CŨ — CÂU 1</h2>
   <div style="text-align:center;margin-bottom:0.4em;">
-    <img class="diagram-img" src="work/images/cau1.png" alt="Sơ đồ mạch hạn biên trên R-D"
+    <img class="diagram-img" src="cau1.png" alt="Sơ đồ mạch hạn biên trên R-D"
          style="max-height:190px;">
   </div>
   <div data-widget="quiz" data-config='{
@@ -120,7 +120,7 @@
   <h2>Cấu trúc mạch dồn kênh (MUX 4→1)</h2>
   <div class="columns" style="align-items:center;">
     <div class="column-50" style="text-align:center;">
-      <img class="diagram-img" src="work/images/mux41.png" alt="Sơ đồ khối bộ dồn kênh 4 sang 1"
+      <img class="diagram-img" src="mux41.png" alt="Sơ đồ khối bộ dồn kênh 4 sang 1"
            style="max-height:360px;">
       <p class="hint">Hình: Ký hiệu và đường chọn S1, S0 của MUX 4→1</p>
     </div>

@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test-and-verify:
+    name: Test, Validate Decks & Verify Exports
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install Python test dependencies (excluding Playwright browser)
+        run: |
+          python -m pip install --upgrade pip
+          grep -viE '^\s*(playwright|#|$)' requirements.txt > /tmp/requirements-ci.txt
+          python -m pip install -r /tmp/requirements-ci.txt
+
+      - name: Run Node & Python test suite
+        run: npm test
+
+      - name: Validate & logic-check eval decks
+        run: |
+          for deck in \
+            evals/decks/bai-2-1-v5.html \
+            evals/decks/bai-2-2-v5.html \
+            evals/decks/bai-2-5-v5.html; do
+            node scripts/validate.mjs "$deck" --strict
+            node scripts/check_logic.mjs "$deck"
+          done
+
+      - name: Verify exported bundles & manifests
+        run: |
+          python - <<'PY'
+          import json
+          import pathlib
+          import zipfile
+
+          root = pathlib.Path(".")
+
+          skill_files = [
+              root / "SKILL.md",
+              root / "exports/gemini-skill/interactive-slides/SKILL.md",
+              root / "exports/chatgpt-plugin/interactive-slides/skills/interactive-slides/SKILL.md",
+          ]
+          for path in skill_files:
+              assert path.is_file(), f"Missing skill file: {path}"
+              raw = path.read_bytes()
+              assert len(raw) > 0, f"Empty skill file: {path}"
+              assert len(raw) <= 5120, f"Skill file exceeds 5 KB ({len(raw)} bytes): {path}"
+              text = raw.decode("utf-8")
+              assert text.startswith("---\n"), f"Missing YAML frontmatter in {path}"
+
+          json_files = [
+              root / "package.json",
+              root / "exports/chatgpt-plugin/interactive-slides/plugin.json",
+              root / "exports/chatgpt-plugin/interactive-slides/.codex-plugin/plugin.json",
+              root / ".agents/plugins/marketplace.json",
+          ]
+          for path in json_files:
+              assert path.is_file(), f"Missing JSON manifest: {path}"
+              json.loads(path.read_text(encoding="utf-8"))
+
+          zip_files = [
+              root / "exports/gemini-skill/interactive-slides-gemini-skill.zip",
+              root / "exports/chatgpt-plugin/interactive-slides-chatgpt-plugin.zip",
+          ]
+          for path in zip_files:
+              assert path.is_file(), f"Missing export archive: {path}"
+              with zipfile.ZipFile(path, "r") as zf:
+                  bad = zf.testzip()
+                  assert bad is None, f"Corrupt ZIP entry {bad} in {path}"
+                  assert len(zf.namelist()) > 0, f"Empty ZIP archive: {path}"
+
+          print("All exported bundles, manifests, and SKILL.md checks passed.")
+          PY

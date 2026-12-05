@@ -3,10 +3,10 @@ name: interactive-slides
 description: "Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes into offline interactive HTML5 Reveal.js slides for digital electronics and academy courses (chuyển giáo án PPTX/PDF/MD thành bài giảng HTML5 offline Điện tử số với 19 widget, KaTeX và quiz). Not for exporting .pptx files, Google Slides, Word reports, or marketing decks."
 license: ISC
 metadata:
-  version: "5.2.0"
+  version: "5.2.1"
 ---
 
-# Interactive Slides HVHQ (v5.2.0 — ChatGPT Web Plugin & Codex)
+# Interactive Slides HVHQ (v5.2.1 — ChatGPT Web Plugin & Codex)
 
 Chuyển giáo án PPTX/PDF/Markdown (Điện tử số & học phần Học viện Hải quân) thành **1 tệp HTML5 Reveal.js 5.2 offline 100%** kèm Chalkboard (`B`/`C`), KaTeX, Toolbar 20–56px, quay số, quiz và 17 mô phỏng Điện tử số.
 

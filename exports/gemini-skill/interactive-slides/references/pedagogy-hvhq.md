@@ -1,6 +1,6 @@
-# Sư phạm HVHQ & Chuẩn thuật ngữ Điện tử số (v5.2.0)
+# Sư phạm HVHQ & Chuẩn thuật ngữ Điện tử số (v5.2.1)
 
-> Tự động đóng gói từ nguồn chuẩn Interactive Slides v5.2.0. Không chỉnh sửa tay.
+> Tự động đóng gói từ nguồn chuẩn Interactive Slides v5.2.1. Không chỉnh sửa tay.
 ---
 
 # Chuẩn Sư phạm Giảng đường (Học viện Hải quân — HVHQ)
@@ -43,7 +43,7 @@ Một bài giảng tương tác chuẩn theo tiến trình lên lớp gồm 8 ch
 | Ảnh mô phỏng Proteus | Giữ nguyên tệp `.gif` động nguyên bản từ PPTX, gắn `class="diagram-img"` và `alt` rõ nghĩa | Giữ trọn hiệu ứng chuyển trạng thái LED/xung nhịp trên máy chiếu offline mà không cần mở Proteus trực tiếp |
 | Chuyển đổi từ NAND/NOR | Có hình sơ đồ đấu nối cụ thể từng cổng tạo NOT, AND, OR | Trực quan hóa ứng dụng định luật De Morgan trong lắp ráp thực tế bằng một loại IC duy nhất |
 | Mạch phức hợp | Hiển thị rõ hình dạng các cổng kết nối nhau kèm tương tác đầu vào | Học viên thấy được luồng tín hiệu đi qua từng tầng cổng thay vì chỉ nhìn biểu thức đại số |
-| Xác thực kiến thức | Chạy kiểm chứng toán học nội bộ kiểm tra toàn bộ biểu thức, bảng chân lý, bìa Karnaugh, 5 loại FF và đáp án quiz | Loại bỏ sai lệch toán học hoặc đáp án nhầm trước khi lên lớp |
+| Xác thực kiến thức | Tự kiểm chứng toán học toàn bộ biểu thức, bảng chân lý, bìa Karnaugh, 5 loại FF và đáp án quiz | Loại bỏ sai lệch toán học hoặc đáp án nhầm trước khi lên lớp |
 
 ## 3. Cỡ chữ, bố cục & công cụ hỗ trợ giảng viên
 
@@ -95,7 +95,7 @@ Tài liệu chuẩn hóa thuật ngữ chuyên ngành Điện tử số (giáo t
 
 ## 3. Các lỗi kiến thức từng gặp cần đối chiếu kỹ
 
-Kiểm tra các điểm dưới đây bằng mắt và bằng kiểm chứng toán học nội bộ trước khi xuất bản (kiểm chứng toán học nội bộ tự động kiểm chứng đủ **5 loại Flip-Flop**: `RS-NOR`/`RS`, `RS-NAND`, `D`, `JK`, `T` cùng bảng chân lý, bìa Karnaugh, chuyển hệ đếm và `quiz.verify`):
+Tự kiểm tra kỹ các điểm dưới đây trước khi xuất bản (đối chiếu đủ **5 loại Flip-Flop**: `RS-NOR`/`RS`, `RS-NAND`, `D`, `JK`, `T` cùng bảng chân lý, bìa Karnaugh, chuyển hệ đếm và `quiz.verify`):
 
 1. **Phân biệt Luật Đồng nhất (Identity) vs Luật Cưỡng bức / Null:**
    - **Đồng nhất (Identity):** \(X + 0 = X\) và \(X \cdot 1 = X\) (biến \(X\) giữ nguyên giá trị).

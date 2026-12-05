@@ -23,12 +23,12 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 
 const WINDOWS_APP_STUB_RE = /[\\/]WindowsApps[\\/]/i;
 
-function isWindowsStoreStub(cmdPath) {
-  return process.platform === 'win32' && WINDOWS_APP_STUB_RE.test(String(cmdPath || ''));
+export function isWindowsStoreStub(cmdPath, platform = process.platform) {
+  return platform === 'win32' && WINDOWS_APP_STUB_RE.test(String(cmdPath || ''));
 }
 
-function probePython(cmd, prefixArgs = []) {
-  if (!cmd || isWindowsStoreStub(cmd)) return null;
+function probePython(cmd, prefixArgs = [], platform = process.platform) {
+  if (!cmd || isWindowsStoreStub(cmd, platform)) return null;
   try {
     const res = spawnSync(
       cmd,
@@ -53,7 +53,7 @@ function probePython(cmd, prefixArgs = []) {
     const minor = parseInt(m[2], 10);
     if (major < 3 || (major === 3 && minor < 10)) return null;
     const exePath = lines[1] || cmd;
-    if (isWindowsStoreStub(exePath)) return null;
+    if (isWindowsStoreStub(exePath, platform)) return null;
     return { cmd, prefixArgs, version: `${major}.${minor}`, executable: exePath };
   } catch {
     return null;
@@ -65,7 +65,8 @@ function probePython(cmd, prefixArgs = []) {
  * @returns {{ cmd: string, prefixArgs: string[], version: string, executable: string } | null}
  */
 export function findPython(options = {}) {
-  const { platform = process.platform, env = process.env, cwd = process.cwd() } = options;
+  const platform = options.platform || process.platform;
+  const { env = process.env, cwd = process.cwd() } = options;
   const candidates = [];
   const seen = new Set();
 
@@ -107,7 +108,7 @@ export function findPython(options = {}) {
   }
 
   for (const cand of candidates) {
-    const found = probePython(cand.cmd, cand.prefixArgs);
+    const found = probePython(cand.cmd, cand.prefixArgs, platform);
     if (found) return found;
   }
   return null;

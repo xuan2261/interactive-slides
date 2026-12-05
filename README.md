@@ -1,4 +1,7 @@
-# Interactive Slides v5.2 — Hệ thống Bài giảng Tương tác HTML5 Offline
+# Interactive Slides v5.2.1 — Hệ thống Bài giảng Tương tác HTML5 Offline
+
+[![CI](https://github.com/xuan2261/interactive-slides/actions/workflows/ci.yml/badge.svg)](https://github.com/xuan2261/interactive-slides/actions/workflows/ci.yml)
+**Phiên bản:** `v5.2.1` · **Mã nguồn:** [github.com/xuan2261/interactive-slides](https://github.com/xuan2261/interactive-slides)
 
 Bộ kỹ năng và chuỗi công cụ chuyển đổi giáo án (PowerPoint/PPTX, PDF, Markdown) thành **1 tệp HTML5 Reveal.js chạy ngoại tuyến hoàn toàn** cho môn **Điện tử số** và các học phần học viện — tích hợp sẵn 19 widget tương tác (2 core + 17 mô phỏng mạch số), KaTeX offline, bảng đen Chalkboard, Menu mục lục và bộ kiểm chứng chất lượng 3 cổng.
 
@@ -6,17 +9,19 @@ Bộ kỹ năng và chuỗi công cụ chuyển đổi giáo án (PowerPoint/PPT
 
 | Nền tảng | Gói sử dụng & Cách cài đặt |
 |---|---|
-| **Claude Code / Gemini CLI / Codex CLI** | Dùng trực tiếp thư mục gốc `interactive-slides/` (chuẩn mở Agent Skills `SKILL.md` + `references/` + `scripts/`). |
-| **Gemini Web** (`gemini.google.com` — Skills thay Gems từ 17/11/2026) | Tải lên `exports/gemini-skill/interactive-slides-gemini-skill.zip` (hoặc thư mục `exports/gemini-skill/interactive-slides/`) trong mục **Skills**; mở `merge.html` (722 KB, hỗ trợ kéo-thả `.pptx`) nếu không dùng Python sandbox. |
-| **ChatGPT Web** (`chatgpt.com` — Plugins & Skills thay Custom GPTs từ 11/12/2026) | Dùng `exports/chatgpt-plugin/interactive-slides-chatgpt-plugin.zip` (chuẩn `plugin.json` + `skills/interactive-slides/` + `agents/openai.yaml` + `scripts/build_web.py` cho Code Interpreter) hoặc cài qua `.agents/plugins/marketplace.json` / `@plugin-creator` theo `exports/chatgpt-plugin/CHATGPT-WEB-INSTALL.md`. |
+| **Claude Code / Gemini CLI / Codex CLI** | Clone kho nguồn `git clone https://github.com/xuan2261/interactive-slides.git` (dùng trực tiếp thư mục gốc chuẩn Agent Skills `SKILL.md` + `references/` + `scripts/`).<br>• **Gemini CLI:** `gemini skills install https://github.com/xuan2261/interactive-slides` (hoặc trỏ tới `exports/gemini-skill/interactive-slides`).<br>• **Codex CLI:** `codex plugin marketplace add xuan2261/interactive-slides` (tự đọc `.agents/plugins/marketplace.json`). |
+| **Gemini Web** (`gemini.google.com` — Skills thay Gems từ 17/11/2026) | Tải lên `exports/gemini-skill/interactive-slides-gemini-skill.zip` (hoặc thư mục `exports/gemini-skill/interactive-slides/`) trong mục **Skills**; mở `merge.html` (hỗ trợ kéo-thả `.pptx`, khớp cả tên tệp gốc & alias `slide-NN-img-MM`) nếu không dùng Python sandbox. |
+| **ChatGPT Web** (`chatgpt.com` — Plugins & Skills thay Custom GPTs từ 11/12/2026) | • **Workspace / Admin:** vào **Admin → Plugins → Import from GitHub** với URL `https://github.com/xuan2261/interactive-slides`.<br>• **Cài thủ công / `@plugin-creator`:** dùng `exports/chatgpt-plugin/interactive-slides-chatgpt-plugin.zip` (chuẩn `plugin.json` + `skills/interactive-slides/` + `agents/openai.yaml` + `scripts/build_web.py` cho Code Interpreter) theo `exports/chatgpt-plugin/CHATGPT-WEB-INSTALL.md`. |
 | **Dự phòng** (Custom GPTs / Gemini Gems cũ & ChatGPT Projects) | Dùng `exports/gpts/` và `exports/gems/` (đã gắn cảnh báo chuyển đổi sang Skills/Plugins). |
 
 ## Cài đặt môi trường CLI (Windows, macOS & Linux)
 
 - **Yêu cầu:** Node.js ≥ 18 và Python ≥ 3.10.
-- **Cài đặt phụ thuộc Python & trình duyệt QA (chạy giống nhau trên Windows / macOS / Linux):**
+- **Tải mã nguồn, cài phụ thuộc Python & trình duyệt QA (chạy giống nhau trên Windows / macOS / Linux):**
 
 ```bash
+git clone https://github.com/xuan2261/interactive-slides.git
+cd interactive-slides
 pip install -r requirements.txt
 playwright install chromium
 npm test
@@ -54,6 +59,8 @@ interactive-slides/
 ├── README.md                            # Bảng cài đặt 4 nền tảng (2026), lệnh CLI và xuất gói
 ├── package.json                         # Tập lệnh npm (build, validate, check-logic, catalog, export, test)
 ├── requirements.txt                     # Danh sách gói Python cố định (python-pptx, Pillow, playwright...)
+├── .github/
+│   └── workflows/ci.yml                 # GitHub Actions CI (npm test, validate --strict, check_logic, exports)
 ├── .agents/
 │   └── plugins/marketplace.json         # Manifest đăng ký ChatGPT Web Plugin / Codex marketplace
 ├── references/                          # 6 tài liệu quy chuẩn (nạp 1 cấp từ SKILL.md)
@@ -106,7 +113,7 @@ Chạy `npm run export` (tức `node scripts/export_bundles.mjs`) để sinh đ�
 
 - **Gemini Web Skill:** `exports/gemini-skill/interactive-slides/` và `exports/gemini-skill/interactive-slides-gemini-skill.zip`.
 - **ChatGPT Web Plugin:** `exports/chatgpt-plugin/` (gồm `plugin.json`, `.codex-plugin/plugin.json`, `skills/interactive-slides/`, `agents/openai.yaml`, `CHATGPT-WEB-INSTALL.md`), tệp nén `exports/chatgpt-plugin/interactive-slides-chatgpt-plugin.zip` và `.agents/plugins/marketplace.json`.
-- **Gói dự phòng:** `exports/gpts/` và `exports/gems/` (kèm `merge.html` 722 KB và cảnh báo chuyển đổi).
+- **Gói dự phòng:** `exports/gpts/` và `exports/gems/` (kèm `merge.html` và cảnh báo chuyển đổi).
 
 ## Mở rộng & Đánh giá
 

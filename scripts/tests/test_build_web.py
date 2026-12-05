@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import ast
 import base64
+import importlib.util
 import json
 import os
 import shutil
@@ -27,6 +28,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import unittest
 import zipfile
 import zlib
@@ -34,6 +36,17 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "build_web.py"
+
+
+def _load_build_web_module():
+    spec = importlib.util.spec_from_file_location("build_web_mod", SCRIPT_PATH)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+BUILD_WEB = _load_build_web_module()
 
 MINIMAL_TEMPLATE = """<!doctype html>
 <html lang="vi">
@@ -540,6 +553,330 @@ class TestBuildWeb(unittest.TestCase):
                 self.assertEqual(real_summary["leftover_markers"], [])
                 self.assertEqual(real_summary["external_urls"], [])
                 self.assertGreater(real_summary["out_size_bytes"], 500_000)
+
+    def test_bounded_xml_reads_reject_forged_header_and_oversized_xml_bombs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tpl_path = root / "TEMPLATE-offline.html"
+            tpl_path.write_text(MINIMAL_TEMPLATE, encoding="utf-8")
+            content_path = root / "content.md"
+            content_path.write_text("@@SLIDES@@\n<section><h1>XML Bomb Test</h1></section>\n", encoding="utf-8")
+
+            huge_xml = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+                + (" " * (6 * 1024 * 1024))
+                + "</p:presentation>"
+            )
+            pres_rels = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>'
+            )
+
+            # 1. Honest oversized XML (> 5 MB per-XML entry cap, even though total ZIP is < 200 MB)
+            oversized_pptx = root / "oversized-xml.pptx"
+            with zipfile.ZipFile(oversized_pptx, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("ppt/presentation.xml", huge_xml)
+                zf.writestr("ppt/_rels/presentation.xml.rels", pres_rels)
+            proc1 = self._run_cli(
+                "--content",
+                str(content_path),
+                "--template",
+                str(tpl_path),
+                "--pptx",
+                str(oversized_pptx),
+                "--out",
+                str(root / "out1.html"),
+            )
+            self.assertEqual(proc1.returncode, 1)
+            self.assertIn("safety limit", proc1.stderr.lower())
+
+            # 2. Oversized slide1.xml (> 5 MB per-XML cap during slide XML walk)
+            png_bytes = _make_png_bytes((1, 2, 3, 255))
+            oversized_slide_pptx = root / "oversized-slide.pptx"
+            with zipfile.ZipFile(oversized_slide_pptx, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr(
+                    "ppt/slides/slide1.xml",
+                    '<?xml version="1.0" encoding="UTF-8"?><p:sld>'
+                    + (" " * (6 * 1024 * 1024))
+                    + "</p:sld>",
+                )
+                zf.writestr(
+                    "ppt/slides/_rels/slide1.xml.rels",
+                    '<?xml version="1.0" encoding="UTF-8"?>'
+                    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                    '<Relationship Id="rId1" Target="../media/image1.png"/>'
+                    "</Relationships>",
+                )
+                zf.writestr("ppt/media/image1.png", png_bytes)
+            proc_slide = self._run_cli(
+                "--content",
+                str(content_path),
+                "--template",
+                str(tpl_path),
+                "--pptx",
+                str(oversized_slide_pptx),
+                "--out",
+                str(root / "out-slide.html"),
+            )
+            self.assertEqual(proc_slide.returncode, 1)
+            self.assertIn("safety limit", proc_slide.stderr.lower())
+
+            # 3. Forged-header XML bomb: LFH + CDH uncompressed_size forged to 50 bytes while stream expands to 6 MB
+            raw = bytearray(oversized_pptx.read_bytes())
+            target_name = b"ppt/presentation.xml"
+            lfh_idx = raw.find(b"PK\x03\x04")
+            self.assertNotEqual(lfh_idx, -1)
+            struct.pack_into("<I", raw, lfh_idx + 22, 50)
+            cd_idx = raw.find(b"PK\x01\x02")
+            patched_cd = False
+            while cd_idx != -1:
+                nlen = struct.unpack_from("<H", raw, cd_idx + 28)[0]
+                if raw[cd_idx + 46 : cd_idx + 46 + nlen] == target_name:
+                    struct.pack_into("<I", raw, cd_idx + 24, 50)
+                    patched_cd = True
+                    break
+                cd_idx = raw.find(b"PK\x01\x02", cd_idx + 4)
+            self.assertTrue(patched_cd, "Expected to patch CDH uncompressed size for ppt/presentation.xml")
+
+            forged_pptx = root / "forged-xml-bomb.pptx"
+            forged_pptx.write_bytes(raw)
+            proc2 = self._run_cli(
+                "--content",
+                str(content_path),
+                "--template",
+                str(tpl_path),
+                "--pptx",
+                str(forged_pptx),
+                "--out",
+                str(root / "out2.html"),
+            )
+            self.assertEqual(proc2.returncode, 1)
+            err_low = proc2.stderr.lower()
+            self.assertTrue(
+                "safety limit" in err_low or "bad crc" in err_low,
+                msg=f"Expected safety limit or CRC rejection for forged XML bomb, got: {proc2.stderr}",
+            )
+
+            # 4. Direct _read_zip_bounded check: enforces strict cap on XML entry
+            with zipfile.ZipFile(oversized_pptx, "r") as zf:
+                with self.assertRaises(ValueError) as ctx:
+                    BUILD_WEB._read_zip_bounded(
+                        zf, "ppt/presentation.xml", budget_remaining=10_000_000, max_bytes=1024
+                    )
+                self.assertIn("safety limit", str(ctx.exception).lower())
+
+    def test_safe_parse_xml_blocks_utf8_and_utf16_doctype_and_entity_xxe(self) -> None:
+        xxe_xml = '<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY a "HELLO">]><root>&a;</root>'
+        doctype_only = '<?xml version="1.0"?><!doctype bar><root/>'
+        valid_xml = '<?xml version="1.0" encoding="UTF-16"?><root><item id="1"/></root>'
+
+        # Raw UTF-8
+        self.assertIsNone(BUILD_WEB._safe_parse_xml(xxe_xml.encode("utf-8")))
+        self.assertIsNone(BUILD_WEB._safe_parse_xml(doctype_only.encode("utf-8")))
+
+        # UTF-16LE with BOM & without BOM
+        self.assertIsNone(BUILD_WEB._safe_parse_xml(xxe_xml.encode("utf-16")))
+        self.assertIsNone(BUILD_WEB._safe_parse_xml(xxe_xml.encode("utf-16-le")))
+        self.assertIsNone(BUILD_WEB._safe_parse_xml(doctype_only.encode("utf-16-le")))
+
+        # UTF-16BE with BOM & without BOM
+        self.assertIsNone(BUILD_WEB._safe_parse_xml(b"\xfe\xff" + xxe_xml.encode("utf-16-be")))
+        self.assertIsNone(BUILD_WEB._safe_parse_xml(xxe_xml.encode("utf-16-be")))
+        self.assertIsNone(BUILD_WEB._safe_parse_xml(doctype_only.encode("utf-16-be")))
+
+        # Valid UTF-16 XML without DOCTYPE/ENTITY still parses cleanly
+        parsed_le = BUILD_WEB._safe_parse_xml(valid_xml.encode("utf-16"))
+        self.assertIsNotNone(parsed_le)
+        self.assertEqual(parsed_le.tag, "root")
+        parsed_be = BUILD_WEB._safe_parse_xml(b"\xfe\xff" + valid_xml.encode("utf-16-be"))
+        self.assertIsNotNone(parsed_be)
+        self.assertEqual(parsed_be.tag, "root")
+
+    def test_self_check_flags_inline_script_iframe_event_handlers_and_external_css_url(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tpl_path = root / "TEMPLATE-offline.html"
+            tpl_path.write_text(MINIMAL_TEMPLATE, encoding="utf-8")
+
+            hazards_md = root / "hazards.md"
+            hazards_md.write_text(
+                "@@TITLE@@\nXSS & Offline Guard Test\n"
+                "@@THEME_OVERRIDE@@\n"
+                'body { background: url("https://evil.example/bg.png"); }\n'
+                "@@SLIDES@@\n"
+                "<section>\n"
+                "  <script>alert('xss')</script>\n"
+                '  <iframe src="https://evil.example/frame"></iframe>\n'
+                '  <img src="data:image/png;base64,AAAA" alt="x" onerror=alert(1)>\n'
+                '  <div style="background-image: url(https://evil.example/inline.png)">Hi</div>\n'
+                "  <img src=https://evil.example/unquoted.png alt=\"u\">\n"
+                "</section>\n",
+                encoding="utf-8",
+            )
+            proc = self._run_cli(
+                "--content",
+                str(hazards_md),
+                "--template",
+                str(tpl_path),
+                "--out",
+                str(root / "hazards.html"),
+                "--strict",
+            )
+            self.assertEqual(proc.returncode, 1)
+            summary = json.loads(proc.stdout)
+            self.assertFalse(summary["ok"])
+            self.assertIn("<script>", summary["forbidden_tags"])
+            self.assertIn("<iframe>", summary["forbidden_tags"])
+            self.assertTrue(any("onerror" in t for t in summary["forbidden_tags"]), msg=summary["forbidden_tags"])
+            self.assertTrue(any("https://evil.example/bg.png" in u for u in summary["external_urls"]))
+            self.assertTrue(any("https://evil.example/inline.png" in u for u in summary["external_urls"]))
+            self.assertTrue(any("https://evil.example/unquoted.png" in u for u in summary["external_urls"]))
+            self.assertIn("WARNING", proc.stderr)
+
+    def test_unquoted_src_with_slash_self_closing_and_tight_quotes_replace_cleanly(self) -> None:
+        png_bytes = _make_png_bytes((40, 180, 90, 255))
+        expected_uri = "data:image/png;base64," + base64.b64encode(png_bytes).decode("ascii")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tpl_path = root / "TEMPLATE-offline.html"
+            tpl_path.write_text(MINIMAL_TEMPLATE, encoding="utf-8")
+
+            img_dir = root / "assets_dir"
+            (img_dir / "sub").mkdir(parents=True)
+            (img_dir / "sub" / "pic.png").write_bytes(png_bytes)
+
+            content_path = root / "content.md"
+            content_path.write_text(
+                "@@TITLE@@\nUnquoted Attr Test\n@@SLIDES@@\n"
+                "<section>\n"
+                '  <img src=sub/pic.png alt="unquoted">\n'
+                "  <img src=sub/pic.png/>\n"
+                "  <img src=sub/pic.png />\n"
+                '  <img alt="a"src="sub/pic.png">\n'
+                "</section>\n",
+                encoding="utf-8",
+            )
+            out_path = root / "out.html"
+            proc = self._run_cli(
+                "--content",
+                str(content_path),
+                "--template",
+                str(tpl_path),
+                "--images-dir",
+                str(img_dir),
+                "--out",
+                str(out_path),
+                "--strict",
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            summary = json.loads(proc.stdout)
+            self.assertTrue(summary["ok"], msg=summary)
+            self.assertEqual(summary["inlined_images"], 4)
+            self.assertEqual(summary["unresolved_images"], [])
+
+            out_html = out_path.read_text(encoding="utf-8")
+            self.assertEqual(out_html.count(expected_uri), 4)
+            self.assertNotIn("/pic.png", out_html)
+            self.assertIn(f'<img src="{expected_uri}"/>', out_html)
+            self.assertIn(f'<img src="{expected_uri}" />', out_html)
+
+    def test_pptx_auto_skips_office_lockfiles_and_dotfiles(self) -> None:
+        png_bytes = _make_png_bytes((15, 95, 220, 255))
+        gif_bytes = _make_animated_gif_bytes()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tpl_path = root / "TEMPLATE-offline.html"
+            tpl_path.write_text(MINIMAL_TEMPLATE, encoding="utf-8")
+
+            work_dir = root / "work"
+            work_dir.mkdir()
+            # '~$' (U+007E) sorts BEFORE 'Đ' (U+0110), simulating Office temp lock file
+            (work_dir / "~$Đề_cương.pptx").write_bytes(b"NOT A REAL ZIP LOCK FILE")
+            (work_dir / "._hidden.pptx").write_bytes(b"APPLE DOUBLE")
+            real_pptx = work_dir / "Đề_cương.pptx"
+            _create_synthetic_pptx(real_pptx, png_bytes, gif_bytes)
+
+            content_path = work_dir / "content.md"
+            content_path.write_text(
+                "@@TITLE@@\nLockfile Skip Test\n@@SLIDES@@\n"
+                '<section><img src="image1.png" alt="Real PPTX image"></section>\n',
+                encoding="utf-8",
+            )
+            out_path = work_dir / "out.html"
+            proc = self._run_cli(
+                "--content",
+                str(content_path),
+                "--template",
+                str(tpl_path),
+                "--pptx",
+                "auto",
+                "--out",
+                str(out_path),
+                "--strict",
+                cwd=work_dir,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            summary = json.loads(proc.stdout)
+            self.assertTrue(summary["ok"], msg=summary)
+            self.assertEqual(summary["inlined_images"], 1)
+            self.assertTrue(summary["pptx"]["pptx_path"].endswith("Đề_cương.pptx"))
+
+    def test_url_encoded_and_nfd_vietnamese_image_filenames_resolve_cleanly(self) -> None:
+        png_nfc = _make_png_bytes((200, 120, 10, 255))
+        png_nfd = _make_png_bytes((10, 120, 200, 255))
+        png_secret = _make_png_bytes((255, 0, 0, 255))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tpl_path = root / "TEMPLATE-offline.html"
+            tpl_path.write_text(MINIMAL_TEMPLATE, encoding="utf-8")
+            (root / "secret.png").write_bytes(png_secret)
+
+            img_dir = root / "images"
+            img_dir.mkdir()
+            nfc_name = unicodedata.normalize("NFC", "Hình_1_Cổng_AND.png")
+            nfd_name = unicodedata.normalize("NFD", "Bìa_Kmap.png")
+            (img_dir / nfc_name).write_bytes(png_nfc)
+            (img_dir / nfd_name).write_bytes(png_nfd)
+
+            nfd_ref_for_nfc_file = unicodedata.normalize("NFD", "Hình_1_Cổng_AND.png")
+            nfc_ref_for_nfd_file = unicodedata.normalize("NFC", "Bìa_Kmap.png")
+
+            content_path = root / "content.md"
+            content_path.write_text(
+                "@@TITLE@@\nVietnamese Filename Test\n@@SLIDES@@\n"
+                "<section>\n"
+                '  <img src="H%C3%ACnh_1_C%E1%BB%95ng_AND.png" alt="URL-encoded Vietnamese">\n'
+                f'  <img src="{nfd_ref_for_nfc_file}" alt="NFD ref to NFC file">\n'
+                f'  <img src="{nfc_ref_for_nfd_file}" alt="NFC ref to NFD file">\n'
+                '  <img src="%2e%2e/secret.png" alt="URL-encoded traversal blocked">\n'
+                "</section>\n",
+                encoding="utf-8",
+            )
+            out_path = root / "out.html"
+            proc = self._run_cli(
+                "--content",
+                str(content_path),
+                "--template",
+                str(tpl_path),
+                "--images-dir",
+                str(img_dir),
+                "--out",
+                str(out_path),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            summary = json.loads(proc.stdout)
+            self.assertEqual(summary["inlined_images"], 3, msg=summary)
+            self.assertEqual(summary["unresolved_images"], [], msg=summary)
+            self.assertIn("%2e%2e/secret.png", summary["blocked_images"])
+            self.assertFalse(summary["ok"])
+            out_html = out_path.read_text(encoding="utf-8")
+            self.assertIn(base64.b64encode(png_nfc).decode("ascii"), out_html)
+            self.assertIn(base64.b64encode(png_nfd).decode("ascii"), out_html)
+            self.assertNotIn(base64.b64encode(png_secret).decode("ascii"), out_html)
 
 
 if __name__ == "__main__":

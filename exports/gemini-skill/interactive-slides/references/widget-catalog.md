@@ -1,6 +1,6 @@
 # EduWidgets Catalog (v5.1 — Auto-Generated)
 
-> Nguồn chân lý duy nhất sinh tự động bởi `scripts/build_web.py` / `merge.html`. Không sửa tay.
+> Danh mục chuẩn 19 widget tương tác (tự động đồng bộ từ mã nguồn Interactive Slides). Không sửa tay.
 
 ## Cú pháp chuẩn duy nhất
 
@@ -39,7 +39,7 @@
 
 | ID (`data-widget`) | Thuộc tính (`meta.schema`) |
 |---|---|
-| `quiz` | `type`: "mcq"\|"tf"\|"fill" = "mcq" — Loại câu hỏi: trắc nghiệm (mcq), đúng/sai (tf), hoặc điền khuyết (fill).; `question`*: string — Nội dung câu hỏi (hỗ trợ HTML an toàn như <span class="over">, <sub>, <sup> và công thức KaTeX).; `options`: array — Danh sách phương án cho mcq/tf (tf mặc định ["Đúng", "Sai"]).; `correct`*: number\|boolean\|string — Chỉ số đáp án đúng (0-based cho mcq/tf), boolean cho tf (true=0, false=1), hoặc đáp án chuỗi cho fill.; `answers`: array — Danh sách các chuỗi đáp án được chấp nhận cho loại fill (không phân biệt hoa/thường và khoảng trắng thừa).; `placeholder`: string = "Nhập đáp án..." — Văn bản gợi ý trong ô nhập liệu cho loại fill.; `explanation`: string = "" — Giải thích chi tiết hiển thị sau khi trả lời hoặc khi giáo viên nhấn phím R.; `verify`: object — Metadata tuỳ chọn cho `scripts/build_web.py` / `merge.html` tự kiểm chứng đáp án (kind: "gate"\|"radix"\|"expr"\|"kmap"). |
+| `quiz` | `type`: "mcq"\|"tf"\|"fill" = "mcq" — Loại câu hỏi: trắc nghiệm (mcq), đúng/sai (tf), hoặc điền khuyết (fill).; `question`*: string — Nội dung câu hỏi (hỗ trợ HTML an toàn như <span class="over">, <sub>, <sup> và công thức KaTeX).; `options`: array — Danh sách phương án cho mcq/tf (tf mặc định ["Đúng", "Sai"]).; `correct`*: number\|boolean\|string — Chỉ số đáp án đúng (0-based cho mcq/tf), boolean cho tf (true=0, false=1), hoặc đáp án chuỗi cho fill.; `answers`: array — Danh sách các chuỗi đáp án được chấp nhận cho loại fill (không phân biệt hoa/thường và khoảng trắng thừa).; `placeholder`: string = "Nhập đáp án..." — Văn bản gợi ý trong ô nhập liệu cho loại fill.; `explanation`: string = "" — Giải thích chi tiết hiển thị sau khi trả lời hoặc khi giáo viên nhấn phím R.; `verify`: object — Metadata tùy chọn hỗ trợ đối chiếu kiểm chứng đáp án toán học (kind: "gate"\|"radix"\|"expr"\|"kmap"\|"ff"). |
 | `random-picker` | `max`: number = 23 — Sĩ số tối đa của lớp (quay số ngẫu nhiên không lặp từ 1 đến max). |
 | `boolean-demo` | `law`: "all"\|"commutative"\|"associative"\|"distributive"\|"absorption"\|"domination"\|"simplification"\|"demorgan" = "all" — Nhóm định luật Boolean cần hiển thị (hoặc "all" để hiện tất cả) |
 | `boolean-steps` | `example`: "1"\|"2"\|"3" = "1" — Mã ví dụ rút gọn có sẵn (1, 2 hoặc 3); `title`: string — Tiêu đề biểu thức tùy chỉnh (hỗ trợ <span class="over">); `steps`: array — Danh sách bước rút gọn tùy chỉnh { expr, law } |
