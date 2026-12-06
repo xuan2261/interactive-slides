@@ -107,7 +107,7 @@
       question: rawCfg.question || '',
       options: resolvedOptions,
       correct: rawCfg.correct,
-      answers: Array.isArray(rawCfg.answers) ? rawCfg.answers : null,
+      answers: Array.isArray(rawCfg.answers) && rawCfg.answers.length > 0 ? rawCfg.answers : null,
       tolerance: resolvedTolerance,
       placeholder: rawCfg.placeholder || t('quiz.placeholder', null, 'Nhập đáp án...'),
       explanation: rawCfg.explanation || '',
@@ -168,8 +168,33 @@
 
     render();
     el._quizReveal = function () {
-      if (state.revealed || type === 'fill') return;
+      if (state.revealed) return;
       state.revealed = true;
+      if (type === 'fill') {
+        var displayAns = (cfg.answers && cfg.answers.length > 0)
+          ? cfg.answers[0]
+          : (cfg.correct != null ? cfg.correct : '');
+        var ansStr = displayAns !== '' ? String(displayAns) : '';
+        var inputEl = el.querySelector('.quiz-fill-input');
+        var submitEl = el.querySelector('.quiz-fill-submit');
+        if (inputEl) {
+          inputEl.value = String(displayAns);
+          inputEl.classList.add('correct');
+          inputEl.disabled = true;
+        }
+        if (submitEl) {
+          submitEl.disabled = true;
+        }
+        var expFill = el.querySelector('.quiz-explanation');
+        if (expFill && cfg.explanation) expFill.classList.add('visible');
+        if (!el.querySelector('.quiz-badge')) {
+          var badge = document.createElement('div');
+          badge.className = 'quiz-badge quiz-badge-correct';
+          badge.textContent = t('quiz.correct', null, '✓ Chính xác!') + (ansStr !== '' ? ' ' + ansStr : '');
+          el.appendChild(badge);
+        }
+        return;
+      }
       var opts = el.querySelectorAll('.quiz-option');
       opts.forEach(function (opt, idx) {
         opt.classList.add(idx === cfg.correct ? 'correct' : 'wrong');
@@ -243,7 +268,7 @@
     btn.className = 'quiz-fill-submit';
     btn.textContent = t('quiz.check', null, 'Kiểm tra');
 
-    var rawAccepted = cfg.answers || (cfg.correct !== undefined && cfg.correct !== null ? [cfg.correct] : []);
+    var rawAccepted = (cfg.answers && cfg.answers.length > 0) ? cfg.answers : (cfg.correct !== undefined && cfg.correct !== null ? [cfg.correct] : []);
     var accepted = rawAccepted.map(normalizeText).filter(Boolean);
     var hasTolerance = typeof cfg.tolerance === 'number' && Number.isFinite(cfg.tolerance) && cfg.tolerance >= 0;
     var acceptedNums = hasTolerance

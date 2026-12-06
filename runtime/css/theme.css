@@ -3,13 +3,13 @@
 
 /* -- Dark Theme (default) -- */
 :root {
-  --bg-primary: #1e1e2e;
-  --bg-secondary: #181828;
-  --bg-card: #252540;
-  --text-primary: #e8e8f0;
-  --text-secondary: #8888a0;
-  --accent: #00b8d4;
-  --accent-dim: #007a8c;
+  --bg-primary: #1a1b2e;
+  --bg-secondary: #15182b;
+  --bg-card: #222640;
+  --text-primary: #f0f2f8;
+  --text-secondary: #a6adc8;
+  --accent: #00d4ff;
+  --accent-dim: #38bdf8;
   --accent2: #e64173;
   --signal-0: #ff4444;
   --signal-1: #44ff44;
@@ -17,7 +17,7 @@
   --signal-1-glow: rgba(68, 255, 68, 0.4);
   --quiz-correct: #44ff44;
   --quiz-wrong: #ff4444;
-  --border-color: #2a2a44;
+  --border-color: #3a4266;
   --radius: 6px;
   --r-link-color: var(--accent);
   --r-link-color-hover: var(--accent2);
@@ -30,7 +30,7 @@
   --bg-secondary: #eef0f5;
   --bg-card: #ffffff;
   --text-primary: #1e1e2e;
-  --text-secondary: #555570;
+  --text-secondary: #4b5563;
   --accent: #0077cc;
   --accent-dim: #005599;
   --accent2: #d63384;
@@ -40,10 +40,14 @@
   --signal-1-glow: rgba(0, 136, 0, 0.3);
   --quiz-correct: #008800;
   --quiz-wrong: #cc0000;
-  --border-color: #d8d8e8;
+  --border-color: #cbd5e1;
 }
 
 /* -- Reveal.js Base -- */
+
+html, body, .reveal-viewport {
+  background: var(--bg-primary);
+}
 
 .reveal {
   font-family: 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial, sans-serif;
@@ -133,6 +137,11 @@
   border-left: 4px solid var(--accent);
 }
 
+.reveal .slides section.slide-center > h2 {
+  border-left: none;
+  padding-left: 0;
+}
+
 /* Logo safe zone: reserve space for fixed top-left .deck-logo / .hvhq-logo (52px tall at top:10px; left:14px) */
 body.has-deck-logo .reveal .slides section:not(.slide-center):not(:first-child) > h2,
 body.has-deck-logo .reveal .slides > section.stack:not(:first-child) > section:not(.slide-center) > h2,
@@ -156,6 +165,12 @@ body:has(.deck-logo, .hvhq-logo) .reveal .slides > section.stack:not(:first-chil
   line-height: 1.5;
   margin: 0.15em 0;
 }
+
+.reveal strong, .reveal b { font-weight: 700; }
+.reveal em, .reveal i { font-style: italic; }
+.reveal sub, .reveal sup { font-size: 0.72em; line-height: 0; }
+.reveal sub { vertical-align: sub; }
+.reveal sup { vertical-align: super; }
 
 /* -- Lists (clean theme inspired, scoped strictly to slide content) -- */
 
@@ -242,6 +257,14 @@ body:has(.deck-logo, .hvhq-logo) .reveal .slides > section.stack:not(:first-chil
   background: rgba(0, 184, 212, 0.06);
 }
 
+.reveal table.truth-table,
+.reveal table.ge-truth-table,
+.reveal table.km-grid {
+  width: auto;
+  margin-left: auto;
+  margin-right: auto;
+}
+
 /* -- Utility Classes (clean theme) -- */
 
 .reveal .subtitle {
@@ -295,6 +318,15 @@ body:has(.deck-logo, .hvhq-logo) .reveal .slides > section.stack:not(:first-chil
   gap: 1em;
   width: 100%;
   align-items: flex-start;
+}
+
+.reveal .column,
+.reveal .column-30,
+.reveal .column-40,
+.reveal .column-50,
+.reveal .column-60,
+.reveal .column-70 {
+  min-width: 0;
 }
 
 .reveal .column { flex: 1; }
@@ -480,4 +512,38 @@ body:has(.deck-logo, .hvhq-logo) .reveal .slides > section.stack:not(:first-chil
   border-radius: var(--radius);
   font-size: 0.78em;
   margin: 0.4em 0;
+}
+
+.card-box {
+  background: var(--bg-card);
+  padding: 0.6em 0.9em;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-color);
+  margin-bottom: 0.45em;
+}
+
+.card-accent {
+  background: var(--bg-card);
+  padding: 0.6em 0.9em;
+  border-radius: var(--radius);
+  border-left: 4px solid var(--accent);
+  margin-bottom: 0.45em;
+}
+
+.svg-diagram {
+  width: 100%;
+  max-width: 820px;
+  height: auto;
+  display: block;
+  margin: 0.35em auto;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.mono {
+  font-family: 'Consolas', 'Fira Code', monospace;
+  overflow-wrap: anywhere;
 }

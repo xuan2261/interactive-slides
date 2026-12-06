@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { exportBundles, PACKAGE_VERSION } from '../export_bundles.mjs';
+import { exportBundles, PACKAGE_VERSION, PORTABLE_SKILL_DESCRIPTION } from '../export_bundles.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -133,7 +133,7 @@ function assertCleanExportedReference(refTxt, label) {
   }
 }
 
-/** Verify exported merge.html includes slide-NN-img-MM aliases, ZIP-bomb caps, XSS guards, v5.3.0 sentinel stripping, and dynamic version */
+/** Verify exported merge.html includes slide-NN-img-MM aliases, ZIP-bomb caps, H1/H2 XSS guards, v5.3+ sentinel stripping, chunked append UI, and dynamic version */
 function assertHardenedMergeHtml(mergeHtml, label) {
   assert.ok(mergeHtml.includes(`v${PKG_VERSION}`), `${label} must display dynamic version v${PKG_VERSION}`);
   assert.ok(!/Interactive Slides v5\.1|Template v5\.1|GPTs\/Gems/.test(mergeHtml), `${label} must not contain stale v5.1 or GPTs/Gems labels`);
@@ -149,8 +149,15 @@ function assertHardenedMergeHtml(mergeHtml, label) {
   assert.ok(mergeHtml.includes('logoMode'), `${label} must include #logoMode selector`);
   assert.ok(mergeHtml.includes('@@META@@'), `${label} must support optional @@META@@ marker`);
   assert.ok(mergeHtml.includes('data-config') && mergeHtml.includes('JSON.parse'), `${label} must validate widget data-config JSON`);
+  assert.ok(mergeHtml.includes('scanHtmlTags') && mergeHtml.includes('stripHtmlComments'), `${label} must use HTML5 scanHtmlTags for H1/M1`);
+  assert.ok(mergeHtml.includes('assertSafeSvgBytes'), `${label} must enforce multi-encoding assertSafeSvgBytes for H2`);
+  assert.ok(mergeHtml.includes('btnAppendPart') && mergeHtml.includes('appendPartToContent'), `${label} must include chunked append UI`);
+  assert.ok(mergeHtml.includes('(detectedDtso || detectedHvhq)'), `${label} effectiveProfile must use detectedDtso (M6)`);
   const scriptMatch = mergeHtml.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(scriptMatch, `${label} must contain inline script`);
+  assert.ok(!scriptMatch[1].includes('<!--'), `${label} inline script must not contain literal <!-- (HTML5 double-escape trap)`);
+  assert.ok(!/<script\b/i.test(scriptMatch[1]), `${label} inline script must not contain literal <script`);
+  assert.ok(!/<\/script/i.test(scriptMatch[1]), `${label} inline script must not contain literal </script`);
   assert.doesNotThrow(() => new Function(scriptMatch[1]), `${label} inline script must compile cleanly`);
 }
 
@@ -214,6 +221,7 @@ function parseSkillFrontmatter(mdText, label) {
   assert.equal(fm.name, 'interactive-slides');
   assert.equal(typeof fm.description, 'string');
   assert.ok(fm.description.startsWith('Use when'), `${label} description must start with "Use when"`);
+  assert.ok(fm.description.includes('codebase walkthroughs'), `${label} description must explicitly exclude codebase walkthroughs (neg-02)`);
   assert.ok(
     fm.description.length <= 500,
     `${label} description must be <= 500 chars (got ${fm.description.length})`
@@ -225,13 +233,14 @@ function parseSkillFrontmatter(mdText, label) {
   const lines = mdText.split(/\r?\n/).length;
   const bytes = Buffer.byteLength(mdText, 'utf8');
   assert.ok(lines <= 120, `${label} must be <= 120 lines (got ${lines})`);
-  assert.ok(bytes <= 4915, `${label} must be <= 4.8 KB (got ${bytes} bytes)`);
+  assert.ok(bytes <= 4800, `${label} must be <= 4,800 B (got ${bytes} bytes)`);
 
   return { fm, body };
 }
 
 test('export_bundles PACKAGE_VERSION stays in lockstep with package.json', () => {
   assert.equal(PACKAGE_VERSION, PKG_VERSION);
+  assert.ok(PORTABLE_SKILL_DESCRIPTION.includes('codebase walkthroughs'));
 });
 
 test('Gemini Web Skill directory & ZIP conform to official Nov 2026 Google Gemini Skills spec', () => {
@@ -249,6 +258,7 @@ test('Gemini Web Skill directory & ZIP conform to official Nov 2026 Google Gemin
   const { body } = parseSkillFrontmatter(skillMd, 'Gemini SKILL.md');
   assert.ok(body.includes('scripts/build_web.py'), 'Gemini SKILL.md must document scripts/build_web.py path');
   assert.ok(body.includes('merge.html'), 'Gemini SKILL.md must document merge.html fallback path');
+  assert.ok(body.includes('part1.md part2.md'), 'Gemini SKILL.md must document chunked part1/part2 workflow');
   assert.ok(body.includes('references/authoring-contract.md'));
   assert.ok(body.includes('references/pedagogy-general.md'));
   assert.ok(body.includes('references/pedagogy-hvhq.md'));

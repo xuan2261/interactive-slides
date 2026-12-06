@@ -9,7 +9,8 @@ Uses ONLY Python 3 standard library modules (NO python-pptx, NO Pillow, NO pip).
 
 CLI:
   python3 build_web.py \\
-    --content <content.md|txt> \\
+    --content <content.md|txt> [<part2.md> ...] \\
+    [--parts <part2.md> ...] \\
     [--template <TEMPLATE-offline.html>] \\
     --out <deck.html> \\
     [--pptx <file.pptx|auto>] \\
@@ -17,6 +18,7 @@ CLI:
     [--profile <auto|general|hvhq>] \\
     [--pack <auto|all|none|dtso>] \\
     [--logo <auto|none|hvhq|path>] \\
+    [--logo-alt <text>] \\
     [--lang <bcp47>] \\
     [--no-katex] \\
     [--strict]
@@ -121,6 +123,15 @@ HVHQ_CONTEXT_RE = re.compile(
     re.IGNORECASE,
 )
 
+_HTML_WS = frozenset(" \t\n\r\f")
+COMMENT_END_RE = re.compile(r"--!?>")
+RAW_SCRIPT_CLOSE_RE = re.compile(r"</script(?:[\s/][^>]*)?>", re.IGNORECASE)
+RAW_STYLE_CLOSE_RE = re.compile(r"</style(?:[\s/][^>]*)?>", re.IGNORECASE)
+DANGEROUS_URI_ATTRS = frozenset(("href", "xlink:href", "src", "action", "formaction", "data", "poster"))
+DANGEROUS_URI_SCHEME_RE = re.compile(r"^(?:javascript|vbscript):", re.IGNORECASE)
+DANGEROUS_DATA_URI_RE = re.compile(r"^data:(?:text/html|application/xhtml)", re.IGNORECASE)
+FORBIDDEN_SLIDE_TAGS = frozenset(("script", "iframe", "object", "embed", "base"))
+
 # Quote-aware HTML patterns (aligned with scripts/build.mjs & scripts/validate.mjs)
 TAG_ATTRS_PATTERN = r'(?:"[^"]*"|\'[^\']*\'|[^>"\'])*'
 BLOCK_SKIP_RE = re.compile(
@@ -135,15 +146,6 @@ ATTR_PAIR_RE = re.compile(
 ATTR_REPLACE_RE = re.compile(
     r"""(\s*)([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?"""
 )
-HTML_TOKEN_EXT_RE = re.compile(
-    rf"(<!--[\s\S]*?-->)"
-    rf"|<style\b{TAG_ATTRS_PATTERN}>([\s\S]*?)</style\s*>"
-    rf"|<script\b({TAG_ATTRS_PATTERN})>(?:[\s\S]*?</script\s*>)?"
-    rf"|<link\b({TAG_ATTRS_PATTERN})>"
-    rf"|<img\b({TAG_ATTRS_PATTERN})>"
-    rf"|<iframe\b({TAG_ATTRS_PATTERN})>",
-    re.IGNORECASE,
-)
 EXTERNAL_URL_RE = re.compile(r"^(?:https?:)?//", re.IGNORECASE)
 CSS_URL_RE = re.compile(r"""url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)""", re.IGNORECASE)
 CSS_IMPORT_RE = re.compile(
@@ -155,9 +157,179 @@ XML_ENCODING_RE = re.compile(r"""encoding\s*=\s*["']([a-zA-Z0-9._-]+)["']""", re
 EVENT_HANDLER_ATTR_RE = re.compile(r"^on[a-z]+$", re.IGNORECASE)
 H1_RE = re.compile(rf"<h1\b{TAG_ATTRS_PATTERN}>([\s\S]*?)</h1\s*>", re.IGNORECASE)
 
+SVG_FORBIDDEN_ELEMENT_RE = re.compile(
+    r"<\s*(?:script|foreignobject|iframe|object|embed)\b",
+    re.IGNORECASE,
+)
+SVG_EVENT_HANDLER_RE = re.compile(r"\bon[a-z]+\s*=", re.IGNORECASE)
+SVG_DANGEROUS_SCHEME_RE = re.compile(r"(?:javascript|vbscript)\s*:", re.IGNORECASE)
+SVG_DANGEROUS_DATA_RE = re.compile(r"data\s*:\s*(?:text/html|application/xhtml)", re.IGNORECASE)
+SVG_URL_ATTR_RE = re.compile(
+    r"""(?:^|[\s<"'/;])(xlink:href|href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""",
+    re.IGNORECASE,
+)
 
-def unwrap_outer_code_fence(raw: str) -> str:
-    """Strip an outer markdown code fence only if the entire payload is fenced and contains @@ markers."""
+# Side registry of unsafe SVGs detected by load_images_dir(), keyed by resolved root Path
+_BLOCKED_DIR_SVGS: dict[Path, set[str]] = {}
+
+
+def _find_html_comment_end(text: str, start: int) -> int:
+    """Given index at '<!--', return exclusive end index per HTML5 comment rules."""
+    n = len(text)
+    body_start = start + 4
+    if body_start >= n:
+        return n
+    if text[body_start] == ">":
+        return body_start + 1
+    if text.startswith("->", body_start):
+        return body_start + 2
+    m = COMMENT_END_RE.search(text, body_start)
+    return m.end() if m else n
+
+
+def strip_html_comments(text: str) -> str:
+    """Strip HTML5 comments including abrupt (<!-->, <!--->, --!>) and unclosed (<!--) comments in O(N)."""
+    s = str(text or "")
+    out: list[str] = []
+    i = 0
+    n = len(s)
+    while i < n:
+        idx = s.find("<!--", i)
+        if idx == -1:
+            out.append(s[i:])
+            break
+        out.append(s[i:idx])
+        i = _find_html_comment_end(s, idx)
+    return "".join(out)
+
+
+def scan_html_tags(html_text: str, skip_raw_text: bool = True) -> list[dict[str, Any]]:
+    """
+    Deterministic O(N) HTML5 tag tokenizer.
+    - Skips HTML5 comments (<!-->, <!--->, <!--...--!?>, unclosed <!--) and <!...>/<?...>.
+    - Tokenizes <tag ...> and </tag> using an HTML5 attribute loop:
+      * skips whitespace and '/' between attributes (catching <img/onerror=...> and <img alt="a"onerror=...>)
+      * reads quoted "..."/'...' ONLY if first non-ws char after '=' is a quote
+      * reads unquoted values until whitespace or '>' (defeating <img title=a"b src=x alt="a" onerror=...>)
+    - Emits {tag, is_close, attrs, attr_entries, start, end}.
+    - When skip_raw_text=True and opening <script>/<style>, skips to matching </script\\s*>/</style\\s*>.
+    """
+    s = str(html_text or "")
+    n = len(s)
+    tokens: list[dict[str, Any]] = []
+    i = 0
+
+    while i < n:
+        lt = s.find("<", i)
+        if lt == -1:
+            break
+
+        if s.startswith("<!--", lt):
+            i = _find_html_comment_end(s, lt)
+            continue
+
+        if lt + 1 >= n:
+            break
+
+        nxt = s[lt + 1]
+        if nxt in ("!", "?"):
+            gt = s.find(">", lt + 2)
+            i = gt + 1 if gt != -1 else n
+            continue
+
+        is_close = nxt == "/"
+        pos = lt + 2 if is_close else lt + 1
+        if pos >= n or not (s[pos].isascii() and s[pos].isalpha()):
+            i = lt + 1
+            continue
+
+        tag_start = pos
+        while pos < n and s[pos] not in _HTML_WS and s[pos] not in (">", "/"):
+            pos += 1
+        tag_name = s[tag_start:pos].lower()
+
+        attrs: dict[str, str] = {}
+        attr_entries: list[tuple[str, str]] = []
+        closed_tag = False
+
+        while pos < n:
+            while pos < n and (s[pos] in _HTML_WS or s[pos] == "/"):
+                pos += 1
+            if pos >= n:
+                break
+            if s[pos] == ">":
+                pos += 1
+                closed_tag = True
+                break
+
+            name_start = pos
+            if s[pos] == "=":
+                pos += 1
+            while pos < n and s[pos] not in _HTML_WS and s[pos] not in ("=", ">", "/"):
+                pos += 1
+            attr_name = s[name_start:pos].lower()
+
+            while pos < n and s[pos] in _HTML_WS:
+                pos += 1
+
+            attr_val = ""
+            if pos < n and s[pos] == "=":
+                pos += 1
+                while pos < n and s[pos] in _HTML_WS:
+                    pos += 1
+                if pos >= n:
+                    break
+                ch = s[pos]
+                if ch == '"' or ch == "'":
+                    pos += 1
+                    close_q = s.find(ch, pos)
+                    if close_q == -1:
+                        pos = n
+                        break
+                    attr_val = s[pos:close_q]
+                    pos = close_q + 1
+                elif ch != ">":
+                    val_start = pos
+                    while pos < n and s[pos] not in _HTML_WS and s[pos] != ">":
+                        pos += 1
+                    attr_val = s[val_start:pos]
+
+            if attr_name:
+                attr_entries.append((attr_name, attr_val))
+                attrs.setdefault(attr_name, attr_val)
+
+        if not closed_tag:
+            i = n
+            break
+
+        tokens.append(
+            {
+                "tag": tag_name,
+                "is_close": is_close,
+                "attrs": attrs,
+                "attr_entries": attr_entries,
+                "start": lt,
+                "end": pos,
+            }
+        )
+
+        if skip_raw_text and not is_close and tag_name in ("script", "style"):
+            close_re = RAW_SCRIPT_CLOSE_RE if tag_name == "script" else RAW_STYLE_CLOSE_RE
+            cm = close_re.search(s, pos)
+            i = cm.end() if cm else n
+        else:
+            i = pos
+
+    return tokens
+
+
+def _normalize_uri_for_scheme_check(raw_val: str) -> str:
+    decoded = html.unescape(str(raw_val or ""))
+    return re.sub(r"[\x00-\x20]+", "", decoded)
+
+
+def unwrap_outer_code_fence(raw: str, allow_section_only: bool = False) -> str:
+    """Strip an outer markdown code fence only if the entire payload is fenced and contains @@ markers (or <section> when allowed)."""
     text = str(raw or "").lstrip("\ufeff")
     trimmed = text.strip()
     if trimmed.startswith("```") and trimmed.endswith("```"):
@@ -165,7 +337,7 @@ def unwrap_outer_code_fence(raw: str) -> str:
         last_fence = trimmed.rfind("```")
         if first_nl != -1 and last_fence > first_nl:
             inner = trimmed[first_nl + 1 : last_fence]
-            if MARKER_RE.search(inner):
+            if MARKER_RE.search(inner) or (allow_section_only and re.search(r"<section\b", inner, re.IGNORECASE)):
                 return inner
     return text
 
@@ -239,6 +411,52 @@ def parse_markers(raw_content: str) -> dict[str, Any]:
     }
 
 
+def merge_content_parts(raw_parts: list[str]) -> dict[str, Any]:
+    """
+    Merge 1 or more marker content parts into a single parsed content dictionary.
+    - Part 1 is parsed with parse_markers().
+    - Parts 2..N append @@SLIDES@@ (or unwrapped raw <section> HTML if no @@SLIDES@@ marker)
+      and concatenate any @@THEME_OVERRIDE@@ CSS.
+    """
+    if not raw_parts:
+        raise ValueError("At least one content part is required.")
+
+    base = parse_markers(raw_parts[0])
+    theme_chunks: list[str] = [base["theme_override"]] if base.get("theme_override") else []
+    slide_chunks: list[str] = [base["slides"]]
+
+    for idx, raw_part in enumerate(raw_parts[1:], start=2):
+        unwrapped = unwrap_outer_code_fence(raw_part, allow_section_only=True).strip()
+        if not unwrapped:
+            raise ValueError(f"Content part #{idx} is empty.")
+
+        if MARKER_RE.search(unwrapped):
+            parsed_part = parse_markers(unwrapped)
+            part_slides = parsed_part["slides"].strip()
+            part_theme = (parsed_part.get("theme_override") or "").strip()
+        else:
+            if not re.search(r"<section\b", unwrapped, re.IGNORECASE):
+                raise ValueError(
+                    f"Content part #{idx} must contain @@SLIDES@@ marker or at least one <section> tag."
+                )
+            part_slides = unwrapped
+            part_theme = ""
+
+        if part_slides:
+            slide_chunks.append(part_slides)
+        if part_theme:
+            theme_chunks.append(part_theme)
+
+    return {
+        "meta": base["meta"],
+        "title": base["title"],
+        "theme_override": "\n".join(theme_chunks),
+        "slides": "\n".join(slide_chunks),
+        "found_markers": base["found_markers"],
+        "parts_count": len(raw_parts),
+    }
+
+
 def escape_inline_style(css_code: str) -> str:
     """Safely escape closing </style tags (case-insensitive) inside inline <style> blocks."""
     return re.sub(r"</style", r"<\/style", str(css_code or ""), flags=re.IGNORECASE)
@@ -260,28 +478,61 @@ def parse_tag_attrs(attr_str: str) -> dict[str, str]:
 
 
 def _replace_img_src_attr_checked(tag_html: str, new_src: str) -> tuple[str, bool]:
-    """Replace ONLY the exact `src` attribute on an `<img ...>` tag, returning (updated_html, replaced)."""
-    hdr = re.match(r"^<img\b", tag_html, re.IGNORECASE)
+    """Replace ONLY the exact `src` attribute on an `<img ...>` tag using deterministic HTML5 attr scan."""
+    hdr = re.match(r"^<img(?=\s|/|>)", tag_html, re.IGNORECASE)
     if not hdr:
         return tag_html, False
-    prefix = hdr.group(0)
-    rest = tag_html[len(prefix) :]
-    end_match = re.search(r"(\s*/\s*>|\s*>)$", rest)
-    suffix = end_match.group(1) if end_match else ""
-    body = rest[: len(rest) - len(suffix)] if suffix else rest
-    replaced = False
 
-    def _repl(match: re.Match[str]) -> str:
-        nonlocal replaced
-        ws, name = match.group(1), match.group(2)
-        if not replaced and name.lower() == "src":
-            replaced = True
-            sep = ws if ws else " "
-            return f'{sep}{name}="{new_src}"'
-        return match.group(0)
+    s = tag_html
+    n = len(s)
+    pos = hdr.end()
+    while pos < n:
+        while pos < n and (s[pos] in _HTML_WS or s[pos] == "/"):
+            pos += 1
+        if pos >= n or s[pos] == ">":
+            break
 
-    updated = prefix + ATTR_REPLACE_RE.sub(_repl, body) + suffix
-    return updated, replaced
+        name_start = pos
+        if s[pos] == "=":
+            pos += 1
+        while pos < n and s[pos] not in _HTML_WS and s[pos] not in ("=", ">", "/"):
+            pos += 1
+        orig_name = s[name_start:pos]
+        attr_name = orig_name.lower()
+
+        while pos < n and s[pos] in _HTML_WS:
+            pos += 1
+
+        val_end = pos
+        if pos < n and s[pos] == "=":
+            pos += 1
+            while pos < n and s[pos] in _HTML_WS:
+                pos += 1
+            if pos < n:
+                ch = s[pos]
+                if ch == '"' or ch == "'":
+                    pos += 1
+                    close_q = s.find(ch, pos)
+                    if close_q == -1:
+                        return tag_html, False
+                    pos = close_q + 1
+                    val_end = pos
+                elif ch != ">":
+                    while pos < n and s[pos] not in _HTML_WS and s[pos] != ">":
+                        pos += 1
+                    val_end = pos
+                    # Preserve trailing '/>' on unquoted self-closing <img src=sub/pic.png/>
+                    if pos < n and s[pos] == ">" and val_end > name_start and s[val_end - 1] == "/":
+                        val_end -= 1
+                else:
+                    val_end = pos
+
+        if attr_name == "src":
+            sep = "" if (name_start > hdr.end() and s[name_start - 1] in _HTML_WS) else " "
+            updated = s[:name_start] + sep + f'{orig_name}="{new_src}"' + s[val_end:]
+            return updated, True
+
+    return tag_html, False
 
 
 def replace_img_src_attr(tag_html: str, new_src: str) -> str:
@@ -368,6 +619,116 @@ def _safe_parse_xml(raw_bytes: bytes) -> ET.Element | None:
         return ET.fromstring(raw_bytes)
     except ET.ParseError:
         return None
+
+
+def _svg_views(raw_bytes: bytes) -> list[str]:
+    """Decode raw SVG bytes across UTF-8, NUL-stripped ASCII/UTF-8, UTF-16LE/BE, UTF-32, and declared encoding."""
+    if not raw_bytes:
+        return []
+    views: list[str] = []
+    seen: set[str] = set()
+
+    def _add(val: str) -> None:
+        if val and val not in seen:
+            seen.add(val)
+            views.append(val)
+
+    _add(raw_bytes.decode("utf-8", errors="ignore"))
+    if b"\x00" in raw_bytes:
+        _add(raw_bytes.replace(b"\x00", b"").decode("utf-8", errors="ignore"))
+
+    for enc in ("utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be"):
+        try:
+            _add(raw_bytes.decode(enc, errors="ignore"))
+        except (LookupError, UnicodeError):
+            continue
+
+    extra_encs: set[str] = set()
+    for view in list(views):
+        m_enc = XML_ENCODING_RE.search(view[:512])
+        if m_enc:
+            extra_encs.add(m_enc.group(1).strip().lower())
+    for enc in extra_encs:
+        if enc in ("utf-8", "utf8", "utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-32-le", "utf-32-be"):
+            continue
+        try:
+            _add(raw_bytes.decode(enc, errors="ignore"))
+        except (LookupError, UnicodeError):
+            continue
+
+    return views
+
+
+def is_safe_svg_bytes(raw_bytes: bytes) -> tuple[bool, str]:
+    """
+    Validate SVG bytes across multiple encodings.
+    Rejects DTD/ENTITY, <script>/<foreignObject>/<iframe>/<object>/<embed>, inline on*= handlers,
+    javascript:/vbscript:/data:text/html schemes, and external URLs in href/xlink:href/src/CSS url()/@import,
+    while preserving standard xmlns="http://www.w3.org/2000/svg" and xmlns:xlink="http://www.w3.org/1999/xlink".
+    """
+    for view in _svg_views(raw_bytes):
+        if DTD_FORBIDDEN_RE.search(view):
+            return False, "contains forbidden <!DOCTYPE> or <!ENTITY> declaration"
+        if SVG_FORBIDDEN_ELEMENT_RE.search(view):
+            return False, "contains forbidden <script>/<foreignObject>/<iframe>/<object>/<embed> element"
+        if SVG_EVENT_HANDLER_RE.search(view):
+            return False, "contains inline on*= event handler"
+        if SVG_DANGEROUS_SCHEME_RE.search(view):
+            return False, "contains javascript: or vbscript: URI"
+        if SVG_DANGEROUS_DATA_RE.search(view):
+            return False, "contains data:text/html or data:application/xhtml URI"
+
+        for tok in scan_html_tags(view, skip_raw_text=False):
+            if tok["is_close"]:
+                continue
+            tname = tok["tag"]
+            if tname in ("script", "foreignobject", "iframe", "object", "embed"):
+                return False, f"contains forbidden <{tname}> element"
+            for an, av in tok["attr_entries"]:
+                if EVENT_HANDLER_ATTR_RE.match(an):
+                    return False, f"contains inline event handler {an}="
+                if an in ("href", "xlink:href", "src"):
+                    norm_av = _normalize_uri_for_scheme_check(av)
+                    if EXTERNAL_URL_RE.match(norm_av):
+                        return False, f"contains external URL in SVG {an}"
+                    if DANGEROUS_URI_SCHEME_RE.match(norm_av) or DANGEROUS_DATA_URI_RE.match(norm_av):
+                        return False, f"contains dangerous URI scheme in SVG {an}"
+
+        for m in SVG_URL_ATTR_RE.finditer(view):
+            attr_name = m.group(1).lower()
+            raw_val = m.group(2) if m.group(2) is not None else (
+                m.group(3) if m.group(3) is not None else (m.group(4) or "")
+            )
+            norm_val = _normalize_uri_for_scheme_check(raw_val)
+            if EXTERNAL_URL_RE.match(norm_val):
+                return False, f"contains external URL in SVG {attr_name}"
+            if DANGEROUS_URI_SCHEME_RE.match(norm_val) or DANGEROUS_DATA_URI_RE.match(norm_val):
+                return False, f"contains dangerous URI scheme in SVG {attr_name}"
+
+        for css_source in (view, html.unescape(view)):
+            for um in CSS_URL_RE.finditer(css_source):
+                raw_u = um.group(1) or um.group(2) or um.group(3) or ""
+                norm_u = _normalize_uri_for_scheme_check(raw_u).strip("\"'")
+                if EXTERNAL_URL_RE.match(norm_u):
+                    return False, "contains external URL in SVG CSS url()"
+                if DANGEROUS_URI_SCHEME_RE.match(norm_u) or DANGEROUS_DATA_URI_RE.match(norm_u):
+                    return False, "contains dangerous URI in SVG CSS url()"
+            for im in CSS_IMPORT_RE.finditer(css_source):
+                raw_imp = im.group(1) or im.group(2) or im.group(3) or ""
+                norm_imp = _normalize_uri_for_scheme_check(raw_imp).strip("\"'")
+                if EXTERNAL_URL_RE.match(norm_imp):
+                    return False, "contains external URL in SVG CSS @import"
+                if DANGEROUS_URI_SCHEME_RE.match(norm_imp) or DANGEROUS_DATA_URI_RE.match(norm_imp):
+                    return False, "contains dangerous URI in SVG CSS @import"
+
+    return True, ""
+
+
+def assert_safe_svg_bytes(raw_bytes: bytes, label: str = "svg") -> None:
+    """Raise ValueError if raw SVG bytes fail multi-encoding security checks."""
+    ok, reason = is_safe_svg_bytes(raw_bytes)
+    if not ok:
+        raise ValueError(f"Unsafe SVG rejected ({label}): {reason}")
 
 
 def _resolve_ooxml_target(base_dir: str, target: str) -> str:
@@ -492,10 +853,19 @@ def _discover_pptx_slide_order(
     return ordered
 
 
+class _ImageMap(dict):
+    """dict subclass carrying optional blocked_svg_keys metadata without altering dict/tuple signatures."""
+
+    def __init__(self, *args: Any, blocked_svg_keys: set[str] | None = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.blocked_svg_keys: set[str] = set(blocked_svg_keys or ())
+
+
 def extract_pptx_media(pptx_path: Path) -> tuple[dict[str, str], dict[str, Any]]:
     """
     Extract all supported ppt/media/* images from a .pptx ZIP archive using Python stdlib only.
-    Enforces ZIP safety limits (<= 5000 entries, <= 200 MB uncompressed total, <= 5 MB per XML).
+    Enforces ZIP safety limits (<= 5000 entries, <= 200 MB uncompressed total, <= 5 MB per XML)
+    and multi-encoding SVG sanitization (unsafe SVGs are excluded and recorded in meta['blocked_svg_keys']).
     Preserves animated GIF bytes verbatim.
     Maps BOTH raw media basenames (e.g. image1.png) AND slide-indexed aliases
     (slide-NN-img-MM.ext from ppt/slides/_rels/slideN.xml.rels + slideN.xml order).
@@ -525,7 +895,9 @@ def extract_pptx_media(pptx_path: Path) -> tuple[dict[str, str], dict[str, Any]]
         budget_state = [MAX_ZIP_UNCOMPRESSED_BYTES]
         name_map: dict[str, str] = {}
         media_by_path: dict[str, tuple[str, str, int, str]] = {}
-        image_map: dict[str, str] = {}
+        unsafe_media_by_path: dict[str, str] = {}
+        blocked_svg_keys: set[str] = set()
+        image_map = _ImageMap()
         gif_count = 0
 
         for info in infos:
@@ -545,6 +917,23 @@ def extract_pptx_media(pptx_path: Path) -> tuple[dict[str, str], dict[str, Any]]
 
             raw_bytes = _read_zip_bounded(zf, info, budget_state[0])
             budget_state[0] -= len(raw_bytes)
+            low_base = _normalize_image_key(base)
+
+            if ext == "svg":
+                ok_svg, _reason = is_safe_svg_bytes(raw_bytes)
+                if not ok_svg:
+                    unsafe_media_by_path[low] = ext
+                    blocked_svg_keys.update(
+                        {
+                            low_base,
+                            low,
+                            f"media/{low_base}",
+                            f"images/{low_base}",
+                            f"img/{low_base}",
+                        }
+                    )
+                    continue
+
             b64 = base64.b64encode(raw_bytes).decode("ascii")
             data_uri = f"data:{mime};base64,{b64}"
             if ext == "gif":
@@ -553,7 +942,6 @@ def extract_pptx_media(pptx_path: Path) -> tuple[dict[str, str], dict[str, Any]]
             media_by_path[low] = (ext, data_uri, len(raw_bytes), base)
 
             # Raw media basename & path aliases (NFC + lowercase)
-            low_base = _normalize_image_key(base)
             image_map[low_base] = data_uri
             image_map[low] = data_uri
             image_map[f"media/{low_base}"] = data_uri
@@ -589,7 +977,7 @@ def extract_pptx_media(pptx_path: Path) -> tuple[dict[str, str], dict[str, Any]]
                 if not rid or not target:
                     continue
                 resolved = _normalize_image_key(_resolve_ooxml_target("ppt/slides", target))
-                if resolved in media_by_path:
+                if resolved in media_by_path or resolved in unsafe_media_by_path:
                     rid_to_media[rid] = resolved
 
             if not rid_to_media:
@@ -630,6 +1018,17 @@ def extract_pptx_media(pptx_path: Path) -> tuple[dict[str, str], dict[str, Any]]
                     ordered_media.append(rid_to_media[rid])
 
             for img_idx, media_low in enumerate(ordered_media, start=1):
+                if media_low in unsafe_media_by_path:
+                    u_ext = unsafe_media_by_path[media_low]
+                    u_aliases = {
+                        f"slide-{slide_num:02d}-img-{img_idx:02d}.{u_ext}",
+                    }
+                    if file_num != slide_num:
+                        u_aliases.add(f"slide-{file_num:02d}-img-{img_idx:02d}.{u_ext}")
+                    for u_alias in u_aliases:
+                        blocked_svg_keys.update({u_alias, f"images/{u_alias}", f"img/{u_alias}"})
+                    continue
+
                 ext, data_uri, _size, _orig_base = media_by_path[media_low]
                 canonical_ext = "jpg" if ext == "jpeg" else ext
                 alias_names = {
@@ -647,25 +1046,32 @@ def extract_pptx_media(pptx_path: Path) -> tuple[dict[str, str], dict[str, Any]]
                     image_map.setdefault(f"images/{alias}", data_uri)
                     image_map.setdefault(f"img/{alias}", data_uri)
 
+    image_map.blocked_svg_keys = set(blocked_svg_keys)
     meta = {
         "pptx_path": str(pptx_path),
         "raw_media_count": len(media_by_path),
         "slide_aliases_count": slide_aliases_created,
         "gif_count": gif_count,
+        "blocked_svg_keys": sorted(blocked_svg_keys),
     }
     return image_map, meta
 
 
-def load_images_dir(images_dir: Path) -> tuple[dict[str, str], Path]:
+def load_images_dir(
+    images_dir: Path,
+    blocked_keys: set[str] | None = None,
+) -> tuple[dict[str, str], Path]:
     """
-    Load all supported images inside images_dir with strict .is_relative_to() symlink/path guard.
+    Load all supported images inside images_dir with strict .is_relative_to() symlink/path guard
+    and multi-encoding SVG sanitization.
     Keys are Unicode NFC normalized and lowercased so NFD/NFC Vietnamese filenames match seamlessly.
     """
     root = Path(images_dir).resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"Images directory not found: {images_dir}")
 
-    dir_map: dict[str, str] = {}
+    local_blocked: set[str] = set()
+    dir_map = _ImageMap()
     root_name = unicodedata.normalize("NFC", root.name).lower()
 
     for candidate in sorted(root.rglob("*")):
@@ -684,16 +1090,29 @@ def load_images_dir(images_dir: Path) -> tuple[dict[str, str], Path]:
             continue
 
         raw_bytes = resolved.read_bytes()
-        data_uri = f"data:{mime};base64,{base64.b64encode(raw_bytes).decode('ascii')}"
         rel_posix = unicodedata.normalize("NFC", resolved.relative_to(root).as_posix()).lower()
         base = unicodedata.normalize("NFC", resolved.name).lower()
 
+        if ext == "svg":
+            ok_svg, _reason = is_safe_svg_bytes(raw_bytes)
+            if not ok_svg:
+                local_blocked.add(rel_posix)
+                local_blocked.add(f"{root_name}/{rel_posix}")
+                if base not in dir_map:
+                    local_blocked.update({base, f"images/{base}", f"img/{base}"})
+                continue
+
+        data_uri = f"data:{mime};base64,{base64.b64encode(raw_bytes).decode('ascii')}"
         dir_map[rel_posix] = data_uri
         dir_map[f"{root_name}/{rel_posix}"] = data_uri
         dir_map.setdefault(base, data_uri)
         dir_map.setdefault(f"images/{base}", data_uri)
         dir_map.setdefault(f"img/{base}", data_uri)
 
+    dir_map.blocked_svg_keys = set(local_blocked)
+    _BLOCKED_DIR_SVGS[root] = set(local_blocked)
+    if blocked_keys is not None:
+        blocked_keys.update(local_blocked)
     return dir_map, root
 
 
@@ -710,26 +1129,32 @@ def inline_slide_images(
     slides_html: str,
     image_map: dict[str, str],
     images_root: Path | None = None,
+    blocked_svg_keys: set[str] | frozenset[str] | list[str] | tuple[str, ...] | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """
     Replace matching local `<img ... src="...">` inside `@@SLIDES@@` with base64 data URIs.
-    - Quote-aware, comment-safe, skips `<script>`/`<style>` blocks.
+    - Deterministic HTML5 comment-safe, skips `<script>`/`<style>` blocks via scan_html_tags().
     - Handles unquoted paths with `/` (e.g. `src=sub/pic.png` and `src=sub/pic.png/`), URL-encoded
       filenames, and NFC/NFD Vietnamese filenames cleanly.
     - Preserves `data-src` and all other attributes untouched.
-    - Blocks path traversal outside `--images-dir` using `Path.is_relative_to()`.
+    - Blocks path traversal outside `--images-dir` using `Path.is_relative_to()` and unsafe SVGs.
     """
     inlined_count = 0
     already_data_count = 0
     unresolved: list[str] = []
     blocked: list[str] = []
 
-    def _process_img(match: re.Match[str]) -> str:
+    effective_blocked: set[str] = {_normalize_image_key(k) for k in (blocked_svg_keys or ())}
+    if hasattr(image_map, "blocked_svg_keys"):
+        effective_blocked.update(
+            _normalize_image_key(k) for k in getattr(image_map, "blocked_svg_keys")
+        )
+    if images_root is not None and images_root in _BLOCKED_DIR_SVGS:
+        effective_blocked.update(_BLOCKED_DIR_SVGS[images_root])
+
+    def _process_img_token(full_tag: str, attrs: dict[str, str]) -> str:
         nonlocal inlined_count, already_data_count
-        full_tag = match.group(0)
-        attr_str = match.group(1)
-        attrs = parse_tag_attrs(attr_str)
-        raw_src = (attrs.get("src") or "").strip()
+        raw_src = html.unescape(attrs.get("src") or "").strip()
         if not raw_src:
             return full_tag
         if raw_src.lower().startswith("data:"):
@@ -738,7 +1163,17 @@ def inline_slide_images(
         if _is_external_or_special_url(raw_src):
             return full_tag
 
-        clean_raw = re.split(r"[?#]", raw_src, maxsplit=1)[0].strip().replace("\\", "/")
+        # Handle unquoted self-closing <img src=sub/pic.png/> where '/' was part of unquoted attr token
+        if (
+            raw_src.endswith("/")
+            and full_tag.rstrip().endswith("/>")
+            and not re.search(r"""src\s*=\s*["']""", full_tag, re.IGNORECASE)
+        ):
+            raw_src_clean = raw_src.rstrip("/")
+        else:
+            raw_src_clean = raw_src
+
+        clean_raw = re.split(r"[?#]", raw_src_clean, maxsplit=1)[0].strip().replace("\\", "/")
         clean_unquoted = unquote(clean_raw).replace("\\", "/")
         while clean_raw.startswith("./"):
             clean_raw = clean_raw[2:]
@@ -764,7 +1199,11 @@ def inline_slide_images(
                 ext = cand.suffix.lower().lstrip(".")
                 mime = MIME_BY_EXT.get(ext)
                 if cand.is_file() and mime:
-                    b64 = base64.b64encode(cand.read_bytes()).decode("ascii")
+                    cand_bytes = cand.read_bytes()
+                    if ext == "svg" and not is_safe_svg_bytes(cand_bytes)[0]:
+                        blocked.append(raw_src)
+                        return full_tag
+                    b64 = base64.b64encode(cand_bytes).decode("ascii")
                     updated, was_replaced = _replace_img_src_attr_checked(
                         full_tag, f"data:{mime};base64,{b64}"
                     )
@@ -779,6 +1218,9 @@ def inline_slide_images(
                         if was_replaced:
                             inlined_count += 1
                             return updated
+                    if rel_key in effective_blocked:
+                        blocked.append(raw_src)
+                        return full_tag
                 unresolved.append(raw_src)
                 return full_tag
             blocked.append(raw_src)
@@ -787,8 +1229,8 @@ def inline_slide_images(
         # Direct lookup in loaded image_map (URL-unquoted + Unicode NFC normalized path, then basename)
         low = _normalize_image_key(clean_raw)
         data_uri = image_map.get(low)
+        base = posixpath.basename(low)
         if data_uri is None:
-            base = posixpath.basename(low)
             data_uri = image_map.get(base)
             # Unambiguous image-extension fallback (e.g. .webp/.jpg vs raw PPTX .jpeg/.png)
             if data_uri is None and "." in base:
@@ -808,18 +1250,38 @@ def inline_slide_images(
                 inlined_count += 1
                 return updated
 
+        if low in effective_blocked or base in effective_blocked:
+            blocked.append(raw_src)
+            return full_tag
+
+        if images_root is not None:
+            try:
+                cand = (images_root / clean_unquoted).resolve()
+                if (
+                    cand.is_relative_to(images_root)
+                    and cand.is_file()
+                    and cand.suffix.lower() == ".svg"
+                    and not is_safe_svg_bytes(cand.read_bytes())[0]
+                ):
+                    blocked.append(raw_src)
+                    return full_tag
+            except OSError:
+                pass
+
         unresolved.append(raw_src)
         return full_tag
 
-    # Transform only outside HTML comments, <script>, and <style> blocks
+    # Transform only <img> tokens outside HTML5 comments, <script>, and <style> blocks
     parts: list[str] = []
     last_idx = 0
-    for block in BLOCK_SKIP_RE.finditer(slides_html):
-        chunk = slides_html[last_idx : block.start()]
-        parts.append(IMG_TAG_RE.sub(_process_img, chunk))
-        parts.append(block.group(0))
-        last_idx = block.end()
-    parts.append(IMG_TAG_RE.sub(_process_img, slides_html[last_idx:]))
+    for tok in scan_html_tags(slides_html, skip_raw_text=True):
+        if tok["tag"] != "img" or tok["is_close"]:
+            continue
+        parts.append(slides_html[last_idx : tok["start"]])
+        full_tag = slides_html[tok["start"] : tok["end"]]
+        parts.append(_process_img_token(full_tag, tok["attrs"]))
+        last_idx = tok["end"]
+    parts.append(slides_html[last_idx:])
 
     return "".join(parts), {
         "inlined_images": inlined_count,
@@ -852,17 +1314,104 @@ def replace_sentinel_block(html_text: str, kind: str, name: str, replacement: st
     return pattern.subn(lambda _m: replacement, str(html_text or ""))
 
 
+def _strip_ignored_blocks(html_text: str, strip_code_pre: bool = False) -> str:
+    """
+    Remove HTML5 comments (including abrupt/unclosed) and <script>/<style> blocks
+    (plus <code>/<pre> blocks when strip_code_pre=True) in deterministic O(N).
+    """
+    s = str(html_text or "")
+    n = len(s)
+    out: list[str] = []
+    i = 0
+
+    while i < n:
+        lt = s.find("<", i)
+        if lt == -1:
+            out.append(s[i:])
+            break
+        out.append(s[i:lt])
+
+        if s.startswith("<!--", lt):
+            i = _find_html_comment_end(s, lt)
+            continue
+
+        if lt + 1 < n and s[lt + 1].isascii() and s[lt + 1].isalpha():
+            pos = lt + 1
+            while pos < n and s[pos] not in _HTML_WS and s[pos] not in (">", "/"):
+                pos += 1
+            tname = s[lt + 1 : pos].lower()
+            if tname in ("script", "style") or (strip_code_pre and tname in ("code", "pre")):
+                closed = False
+                while pos < n:
+                    while pos < n and (s[pos] in _HTML_WS or s[pos] == "/"):
+                        pos += 1
+                    if pos >= n:
+                        break
+                    if s[pos] == ">":
+                        pos += 1
+                        closed = True
+                        break
+                    if s[pos] == "=":
+                        pos += 1
+                    while pos < n and s[pos] not in _HTML_WS and s[pos] not in ("=", ">", "/"):
+                        pos += 1
+                    while pos < n and s[pos] in _HTML_WS:
+                        pos += 1
+                    if pos < n and s[pos] == "=":
+                        pos += 1
+                        while pos < n and s[pos] in _HTML_WS:
+                            pos += 1
+                        if pos >= n:
+                            break
+                        ch = s[pos]
+                        if ch == '"' or ch == "'":
+                            cq = s.find(ch, pos + 1)
+                            if cq == -1:
+                                pos = n
+                                break
+                            pos = cq + 1
+                        elif ch != ">":
+                            while pos < n and s[pos] not in _HTML_WS and s[pos] != ">":
+                                pos += 1
+                if not closed:
+                    i = n
+                    break
+                if tname in ("script", "style"):
+                    close_re = RAW_SCRIPT_CLOSE_RE if tname == "script" else RAW_STYLE_CLOSE_RE
+                    cm = close_re.search(s, pos)
+                    i = cm.end() if cm else n
+                    continue
+                close_re = re.compile(rf"<(/?){tname}(?:[\s/][^>]*)?>", re.IGNORECASE)
+                depth = 1
+                cur = pos
+                while cur < n and depth > 0:
+                    m = close_re.search(s, cur)
+                    if not m:
+                        cur = n
+                        break
+                    depth += -1 if m.group(1) == "/" else 1
+                    cur = m.end()
+                i = cur
+                continue
+
+        out.append("<")
+        i = lt + 1
+
+    return "".join(out)
+
+
 def has_math_delimiters(slides_html: str) -> bool:
-    """Return True if slides HTML contains KaTeX delimiters (\\(, \\[, $$) or data-katex markers."""
-    cleaned = BLOCK_SKIP_RE.sub("", str(slides_html or ""))
+    """Return True if slides HTML contains KaTeX delimiters (\\(, \\[, $$) or data-katex markers outside comments/script/style/code/pre."""
+    cleaned = _strip_ignored_blocks(str(slides_html or ""), strip_code_pre=True)
     return bool(MATH_DELIMITER_RE.search(cleaned))
 
 
 def uses_dtso_pack(slides_html: str) -> bool:
     """Return True if slides HTML uses any of the 17 DTSo canonical widgets or legacy DTSo classes."""
-    cleaned = BLOCK_SKIP_RE.sub("", str(slides_html or ""))
-    for m in OPEN_TAG_RE.finditer(cleaned):
-        attrs = parse_tag_attrs(m.group(2))
+    for tok in scan_html_tags(slides_html, skip_raw_text=True):
+        if tok["is_close"]:
+            continue
+        attrs = tok["attrs"]
         w_id = (attrs.get("data-widget") or "").strip().lower()
         if w_id in DTSO_WIDGET_ID_SET:
             return True
@@ -878,7 +1427,7 @@ def uses_dtso_pack(slides_html: str) -> bool:
 
 def uses_hvhq_context(title: str, slides_html: str) -> bool:
     """Return True if title or slides HTML explicitly reference Học viện Hải quân / HVHQ."""
-    cleaned_slides = BLOCK_SKIP_RE.sub("", str(slides_html or ""))
+    cleaned_slides = _strip_ignored_blocks(str(slides_html or ""), strip_code_pre=False)
     combined = unicodedata.normalize("NFC", f"{title or ''}\n{cleaned_slides}")
     return bool(HVHQ_CONTEXT_RE.search(combined))
 
@@ -974,8 +1523,34 @@ def set_body_deck_logo_class(html_text: str, enabled: bool) -> str:
     return "".join(parts)
 
 
+def _set_img_alt_attr(tag_html: str, new_alt: str) -> str:
+    """Set or replace alt="..." on an <img ...> tag with HTML-escaped new_alt."""
+    safe_alt = html.escape(new_alt, quote=True)
+    hdr = re.match(r"^<img\b", tag_html, re.IGNORECASE)
+    if not hdr:
+        return tag_html
+    if re.search(r"""\balt\s*=""", tag_html, re.IGNORECASE):
+        rest = tag_html[hdr.end() :]
+        end_m = re.search(r"(\s*/\s*>|\s*>)$", rest)
+        suffix = end_m.group(1) if end_m else ">"
+        body = rest[: len(rest) - len(suffix)] if end_m else rest
+        replaced = False
+
+        def _repl(am: re.Match[str]) -> str:
+            nonlocal replaced
+            ws, name = am.group(1), am.group(2)
+            if not replaced and name.lower() == "alt":
+                replaced = True
+                sep = ws if ws else " "
+                return f'{sep}{name}="{safe_alt}"'
+            return am.group(0)
+
+        return hdr.group(0) + ATTR_REPLACE_RE.sub(_repl, body) + suffix
+    return re.sub(r"(\s*/?\s*>)$", rf' alt="{safe_alt}"\1', tag_html, count=1)
+
+
 def load_custom_logo_data_uri(logo_path: Path) -> str:
-    """Safely read a local custom logo file, validate MIME type & size, and return a base64 data URI."""
+    """Safely read a local custom logo file, validate MIME type & size & SVG safety, and return a base64 data URI."""
     p = Path(logo_path).resolve()
     if not p.is_file():
         raise FileNotFoundError(f"Custom logo file not found: {logo_path}")
@@ -990,8 +1565,7 @@ def load_custom_logo_data_uri(logo_path: Path) -> str:
         raise ValueError(f"Custom logo file exceeds safety limit ({size} bytes > {MAX_LOGO_BYTES} bytes).")
     raw_bytes = p.read_bytes()
     if ext == "svg":
-        if _has_forbidden_dtd(raw_bytes) or re.search(rb"<script\b", raw_bytes, re.IGNORECASE):
-            raise ValueError(f"Unsafe SVG custom logo rejected (contains DTD/ENTITY or <script>): {logo_path}")
+        assert_safe_svg_bytes(raw_bytes, str(logo_path))
     b64 = base64.b64encode(raw_bytes).decode("ascii")
     return f"data:{mime};base64,{b64}"
 
@@ -1002,65 +1576,81 @@ def self_check_html(
     image_stats: dict[str, Any],
 ) -> dict[str, Any]:
     """
-    Run built-in self-check on generated offline HTML:
+    Run built-in self-check on generated offline HTML using deterministic HTML5 tag scanning:
       - 0 leftover {{...}} / @@...@@ markers
       - 0 external http(s):// (or //) URLs in <script src>, <link href>, <img src>, <iframe src>,
-        CSS <style> url()/@import, and inline style="..." url()
-      - 0 forbidden inline <script>, <iframe>, or on*= event handler attributes inside @@SLIDES@@
+        <video>/<audio>/<source>, CSS <style> url()/@import, and inline style="..." url()
+      - 0 forbidden inline <script>, <iframe>, <object>, <embed>, <base>, <meta http-equiv>,
+        srcdoc, on*= event handlers, or dangerous URI schemes inside @@SLIDES@@
       - valid JSON object syntax on every [data-widget][data-config] attribute
       - slide count, section balance, quiz/widget counts, inlined/unresolved/blocked images
     """
     leftover_markers = sorted(set(LEFTOVER_MARKER_RE.findall(final_html)))
 
     external_urls: list[str] = []
-    for m in HTML_TOKEN_EXT_RE.finditer(final_html):
-        comment, style_body, script_attrs, link_attrs, img_attrs, iframe_attrs = m.groups()
-        if comment:
+    for tok in scan_html_tags(final_html, skip_raw_text=True):
+        if tok["is_close"]:
             continue
-        if style_body is not None:
+        tag = tok["tag"]
+        if tag == "style":
+            m_close = RAW_STYLE_CLOSE_RE.search(final_html, tok["end"])
+            style_body = final_html[tok["end"] : (m_close.start() if m_close else len(final_html))]
             css_no_comments = re.sub(r"/\*[\s\S]*?\*/", "", style_body)
             for im in CSS_IMPORT_RE.finditer(css_no_comments):
                 target = (im.group(1) or im.group(2) or im.group(3) or "").strip()
-                if EXTERNAL_URL_RE.match(target):
+                target_norm = re.sub(r"[\x00-\x20]+", "", target)
+                if EXTERNAL_URL_RE.match(target_norm):
                     external_urls.append(f'css @import "{target}"')
             for um in CSS_URL_RE.finditer(css_no_comments):
                 u = (um.group(1) or um.group(2) or um.group(3) or "").strip()
-                if EXTERNAL_URL_RE.match(u):
+                u_norm = re.sub(r"[\x00-\x20]+", "", u)
+                if EXTERNAL_URL_RE.match(u_norm):
                     external_urls.append(f'css url("{u}")')
-        elif script_attrs is not None:
-            src = (parse_tag_attrs(script_attrs).get("src") or "").strip()
-            if EXTERNAL_URL_RE.match(src):
-                external_urls.append(f'<script src="{src}">')
-        elif link_attrs is not None:
-            href = (parse_tag_attrs(link_attrs).get("href") or "").strip()
-            if EXTERNAL_URL_RE.match(href):
-                external_urls.append(f'<link href="{href}">')
-        elif img_attrs is not None:
-            src = (parse_tag_attrs(img_attrs).get("src") or "").strip()
-            if EXTERNAL_URL_RE.match(src):
-                external_urls.append(f'<img src="{src}">')
-        elif iframe_attrs is not None:
-            src = (parse_tag_attrs(iframe_attrs).get("src") or "").strip()
-            if EXTERNAL_URL_RE.match(src):
-                external_urls.append(f'<iframe src="{src}">')
 
-    slides_no_comments = re.sub(r"<!--[\s\S]*?-->", "", slides_html)
+        for attr_name, attr_val in tok["attr_entries"]:
+            val_decoded = html.unescape(attr_val).strip()
+            val_norm = re.sub(r"[\x00-\x20]+", "", val_decoded)
+            if tag == "script" and attr_name == "src" and EXTERNAL_URL_RE.match(val_norm):
+                external_urls.append(f'<script src="{val_decoded}">')
+            elif tag == "link" and attr_name == "href" and EXTERNAL_URL_RE.match(val_norm):
+                external_urls.append(f'<link href="{val_decoded}">')
+            elif tag == "img" and attr_name == "src" and EXTERNAL_URL_RE.match(val_norm):
+                external_urls.append(f'<img src="{val_decoded}">')
+            elif tag == "iframe" and attr_name == "src" and EXTERNAL_URL_RE.match(val_norm):
+                external_urls.append(f'<iframe src="{val_decoded}">')
+            elif tag in ("video", "audio", "source") and attr_name in ("src", "poster") and EXTERNAL_URL_RE.match(val_norm):
+                external_urls.append(f'<{tag} {attr_name}="{val_decoded}">')
+
     forbidden_tags: list[str] = []
     invalid_widget_configs: list[str] = []
-    # Scan opening tags inside @@SLIDES@@ (quote-aware so data-config text never false-positives)
-    slides_no_script_style_bodies = re.sub(
-        rf"<(script|style)\b({TAG_ATTRS_PATTERN})>[\s\S]*?</\1\s*>",
-        r"<\1\2></\1>",
-        slides_no_comments,
-        flags=re.IGNORECASE,
-    )
-    for m in OPEN_TAG_RE.finditer(slides_no_script_style_bodies):
-        tag = m.group(1).lower()
-        attrs = parse_tag_attrs(m.group(2))
-        if tag == "script":
-            forbidden_tags.append("<script>")
-        elif tag == "iframe":
-            forbidden_tags.append("<iframe>")
+    open_sections = 0
+    close_sections = 0
+    quiz_count = 0
+    widget_count = 0
+
+    for tok in scan_html_tags(slides_html, skip_raw_text=False):
+        tag = tok["tag"]
+        if tag == "section":
+            if tok["is_close"]:
+                close_sections += 1
+            else:
+                open_sections += 1
+        if tok["is_close"]:
+            continue
+
+        attrs = tok["attrs"]
+        attr_entries = tok["attr_entries"]
+
+        if tag in FORBIDDEN_SLIDE_TAGS:
+            forbidden_tags.append(f"<{tag}>")
+        elif tag == "meta" and any(an == "http-equiv" for an, _av in attr_entries):
+            forbidden_tags.append("<meta http-equiv>")
+
+        if "data-widget" in attrs:
+            widget_count += 1
+            if (attrs.get("data-widget") or "").strip().lower() == "quiz":
+                quiz_count += 1
+
         if "data-widget" in attrs and "data-config" in attrs:
             w_name = (attrs.get("data-widget") or "").strip() or tag
             raw_cfg = html.unescape(attrs.get("data-config") or "")
@@ -1075,19 +1665,23 @@ def self_check_html(
                     invalid_widget_configs.append(
                         f'data-widget="{w_name}": invalid JSON in data-config ({exc.msg} at col {exc.colno})'
                     )
-        for attr_name, attr_val in attrs.items():
-            if EVENT_HANDLER_ATTR_RE.match(attr_name):
-                forbidden_tags.append(f"<{tag} {attr_name}=...>")
-            elif attr_name == "style" and attr_val:
-                for um in CSS_URL_RE.finditer(attr_val):
-                    u = (um.group(1) or um.group(2) or um.group(3) or "").strip()
-                    if EXTERNAL_URL_RE.match(u):
-                        external_urls.append(f'inline style url("{u}")')
 
-    open_sections = len(re.findall(r"<section\b", slides_no_comments, re.IGNORECASE))
-    close_sections = len(re.findall(r"</section\s*>", slides_no_comments, re.IGNORECASE))
-    quiz_count = len(re.findall(r"""data-widget\s*=\s*(?:"quiz"|'quiz')""", slides_no_comments, re.IGNORECASE))
-    widget_count = len(re.findall(r"\bdata-widget\s*=", slides_no_comments, re.IGNORECASE))
+        for attr_name, attr_val in attr_entries:
+            if EVENT_HANDLER_ATTR_RE.match(attr_name) or attr_name == "srcdoc":
+                forbidden_tags.append(f"<{tag} {attr_name}=...>")
+            if attr_name in DANGEROUS_URI_ATTRS:
+                norm_uri = _normalize_uri_for_scheme_check(attr_val)
+                if DANGEROUS_URI_SCHEME_RE.match(norm_uri) or DANGEROUS_DATA_URI_RE.match(norm_uri):
+                    forbidden_tags.append(f"<{tag} {attr_name}={norm_uri[:32]}>")
+            if attr_name == "style" and attr_val:
+                decoded_style = html.unescape(attr_val)
+                for um in CSS_URL_RE.finditer(decoded_style):
+                    u = (um.group(1) or um.group(2) or um.group(3) or "").strip()
+                    u_norm = re.sub(r"[\x00-\x20]+", "", u)
+                    if EXTERNAL_URL_RE.match(u_norm):
+                        external_urls.append(f'inline style url("{u}")')
+                    elif DANGEROUS_URI_SCHEME_RE.match(u_norm) or DANGEROUS_DATA_URI_RE.match(u_norm):
+                        forbidden_tags.append(f"<{tag} style=url({u_norm[:32]})>")
 
     unresolved = list(image_stats.get("unresolved_images") or [])
     blocked = list(image_stats.get("blocked_images") or [])
@@ -1108,7 +1702,7 @@ def self_check_html(
             f"Unbalanced <section> tags: {open_sections} opening vs {close_sections} closing."
         )
     if blocked:
-        warnings.append(f"Blocked {len(blocked)} path-traversal image reference(s): {', '.join(blocked)}")
+        warnings.append(f"Blocked {len(blocked)} unsafe or path-traversal image reference(s): {', '.join(blocked)}")
     if unresolved:
         warnings.append(f"Unresolved <img src> reference(s) ({len(unresolved)}): {', '.join(unresolved)}")
 
@@ -1179,7 +1773,7 @@ def discover_pptx(search_dirs: list[Path] | None = None) -> Path | None:
 
 
 def build_web_deck(
-    content_path: Path,
+    content_path: Path | list[Path],
     out_path: Path,
     template_path: Path | None = None,
     pptx_path: str | Path | None = None,
@@ -1189,11 +1783,22 @@ def build_web_deck(
     logo: str = "auto",
     lang: str | None = None,
     no_katex: bool = False,
+    parts_paths: list[Path] | None = None,
+    logo_alt: str | None = None,
 ) -> dict[str, Any]:
-    """Build a self-contained offline HTML5 deck and return a structured JSON-ready summary."""
-    content_file = Path(content_path)
-    if not content_file.is_file():
-        raise FileNotFoundError(f"Content file not found: {content_file}")
+    """Build a self-contained offline HTML5 deck (from 1 or more part files) and return a JSON-ready summary."""
+    if isinstance(content_path, (list, tuple)):
+        primary_paths = [Path(p) for p in content_path]
+    else:
+        primary_paths = [Path(content_path)]
+    extra_paths = [Path(p) for p in (parts_paths or ())]
+    all_part_paths = primary_paths + extra_paths
+    if not all_part_paths:
+        raise ValueError("At least one content file must be provided.")
+    for part_p in all_part_paths:
+        if not part_p.is_file():
+            raise FileNotFoundError(f"Content file not found: {part_p}")
+    content_file = all_part_paths[0]
 
     resolved_template = Path(template_path) if template_path else discover_template()
     if resolved_template is None or not resolved_template.is_file():
@@ -1201,11 +1806,12 @@ def build_web_deck(
             "TEMPLATE-offline.html not found. Pass --template <path> or place it at ../assets/TEMPLATE-offline.html."
         )
 
-    raw_content = content_file.read_text(encoding="utf-8")
-    parsed = parse_markers(raw_content)
+    raw_parts = [p.read_text(encoding="utf-8") for p in all_part_paths]
+    parsed = merge_content_parts(raw_parts)
     meta: dict[str, Any] = parsed.get("meta") or {}
 
     image_map: dict[str, str] = {}
+    blocked_svg_keys: set[str] = set()
     pptx_meta: dict[str, Any] | None = None
     images_root: Path | None = None
 
@@ -1217,21 +1823,32 @@ def build_web_deck(
             if discovered is not None:
                 pptx_imgs, pptx_meta = extract_pptx_media(discovered)
                 image_map.update(pptx_imgs)
+                blocked_svg_keys.update(pptx_meta.get("blocked_svg_keys") or [])
         elif pptx_str:
             pptx_imgs, pptx_meta = extract_pptx_media(Path(pptx_str))
             image_map.update(pptx_imgs)
+            blocked_svg_keys.update(pptx_meta.get("blocked_svg_keys") or [])
 
     # 2. Load images from --images-dir if provided (overrides/extends pptx map)
     if images_dir is not None:
-        dir_imgs, images_root = load_images_dir(Path(images_dir))
+        dir_blocked: set[str] = set()
+        dir_imgs, images_root = load_images_dir(Path(images_dir), blocked_keys=dir_blocked)
         image_map.update(dir_imgs)
+        blocked_svg_keys.update(dir_blocked)
 
     # 3. Inline matching <img src> inside @@SLIDES@@
-    inlined_slides, img_stats = inline_slide_images(parsed["slides"], image_map, images_root=images_root)
+    inlined_slides, img_stats = inline_slide_images(
+        parsed["slides"],
+        image_map,
+        images_root=images_root,
+        blocked_svg_keys=blocked_svg_keys,
+    )
 
     # 4. Resolve multi-subject options (lang, KaTeX, DTSo pack, profile, logo)
-    raw_lang = lang if (lang is not None and str(lang).strip()) else (meta.get("lang") or "vi")
-    effective_lang = validate_lang_tag(str(raw_lang))
+    cli_lang = str(lang).strip() if lang is not None else ""
+    raw_meta_lang = str(meta.get("lang") or "").strip()
+    raw_lang = cli_lang or raw_meta_lang or "vi"
+    effective_lang = validate_lang_tag(raw_lang)
 
     has_math = has_math_delimiters(inlined_slides)
     detected_dtso = uses_dtso_pack(inlined_slides)
@@ -1292,6 +1909,10 @@ def build_web_deck(
     raw_logo = cli_logo if from_cli_logo else (meta_logo if meta_logo else "auto")
     raw_logo_low = raw_logo.lower()
 
+    cli_logo_alt = str(logo_alt).strip() if logo_alt is not None else ""
+    meta_logo_alt = str(meta.get("logoAlt") or "").strip() if meta.get("logoAlt") is not None else ""
+    effective_logo_alt = cli_logo_alt or meta_logo_alt
+
     # 5. Smart sentinel stripping & metadata updates BEFORE injecting @@SLIDES@@
     template_html = resolved_template.read_text(encoding="utf-8")
 
@@ -1315,6 +1936,20 @@ def build_web_deck(
         )
         if has_logo_slot:
             template_html = set_body_deck_logo_class(template_html, True)
+            if effective_logo_alt:
+                for tok in scan_html_tags(template_html, skip_raw_text=True):
+                    if tok["is_close"] or tok["tag"] != "img":
+                        continue
+                    cls_tokens = (tok["attrs"].get("class") or "").split()
+                    if "hvhq-logo" in cls_tokens or "deck-logo" in cls_tokens:
+                        orig_img = template_html[tok["start"] : tok["end"]]
+                        updated_img = _set_img_alt_attr(orig_img, effective_logo_alt)
+                        template_html = (
+                            template_html[: tok["start"]]
+                            + updated_img
+                            + template_html[tok["end"] :]
+                        )
+                        break
         effective_logo_mode = "hvhq"
     else:
         if not from_cli_logo:
@@ -1330,7 +1965,8 @@ def build_web_deck(
             resolved_logo_path = Path(raw_logo)
 
         logo_data_uri = load_custom_logo_data_uri(resolved_logo_path)
-        custom_logo_img = f'<img class="deck-logo" src="{logo_data_uri}" alt="Logo">'
+        custom_alt = effective_logo_alt or "Logo"
+        custom_logo_img = f'<img class="deck-logo" src="{logo_data_uri}" alt="{html.escape(custom_alt, quote=True)}">'
         template_html, n_replaced = replace_sentinel_block(template_html, "PROFILE", "logo", custom_logo_img)
         if n_replaced == 0:
             template_html = re.sub(
@@ -1372,6 +2008,7 @@ def build_web_deck(
         "keep_katex": keep_katex,
         "keep_dtso": keep_dtso,
         "packs": ["dtso"] if keep_dtso else [],
+        "parts_merged": len(all_part_paths),
         "out_path": str(out_file),
         "out_size_bytes": out_file.stat().st_size,
         "out_size_kb": round(out_file.stat().st_size / 1024.0, 1),
@@ -1398,8 +2035,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--content",
+        nargs="+",
         required=True,
-        help="Path to marker content file (.md/.txt/.html) with @@SLIDES@@ and optional @@META@@/@@TITLE@@/@@THEME_OVERRIDE@@",
+        help="Path(s) to marker content file(s) (.md/.txt/.html); pass multiple part files in order to merge",
+    )
+    parser.add_argument(
+        "--parts",
+        nargs="+",
+        default=None,
+        help="Optional extra content part files (part2.md part3.md ...) to append after --content",
     )
     parser.add_argument(
         "--template",
@@ -1435,6 +2079,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Logo mode: auto, none, hvhq, or path to a custom logo image (.png/.svg/.jpg/.webp)",
     )
     parser.add_argument(
+        "--logo-alt",
+        default=None,
+        help="Optional custom alt text for the deck logo (overrides @@META@@.logoAlt and default alt)",
+    )
+    parser.add_argument(
         "--lang",
         default=None,
         help="Override document BCP-47 language tag on <html lang='...'> (e.g. vi, en, en-US)",
@@ -1453,7 +2102,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         summary = build_web_deck(
-            content_path=Path(args.content),
+            content_path=[Path(p) for p in args.content],
+            parts_paths=[Path(p) for p in args.parts] if args.parts else None,
             out_path=Path(args.out),
             template_path=Path(args.template) if args.template else None,
             pptx_path=args.pptx,
@@ -1461,6 +2111,7 @@ def main(argv: list[str] | None = None) -> int:
             profile=args.profile,
             pack=args.pack,
             logo=args.logo,
+            logo_alt=args.logo_alt,
             lang=args.lang,
             no_katex=args.no_katex,
         )
@@ -1478,7 +2129,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     if summary["blocked_images"]:
         print(
-            f"WARNING: {len(summary['blocked_images'])} path-traversal image reference(s) were BLOCKED: "
+            f"WARNING: {len(summary['blocked_images'])} unsafe/path-traversal image reference(s) were BLOCKED: "
             + ", ".join(summary["blocked_images"]),
             file=sys.stderr,
         )

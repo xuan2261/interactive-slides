@@ -1325,8 +1325,8 @@ test('karnaugh-map v5.1: binary vs gray indexing equivalence, legacy data-var-na
 
 test('Core widgets v5.1: random-picker 23 non-repeating spins + reset, quiz-engine legacy TF, and registry unknown widget isolation', () => {
   const prevDoc = globalThis.document;
-  const origSetInterval = globalThis.setInterval;
-  const origClearInterval = globalThis.clearInterval;
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
   globalThis.document = createMiniDOM();
 
   try {
@@ -1337,16 +1337,16 @@ test('Core widgets v5.1: random-picker 23 non-repeating spins + reset, quiz-engi
     assert.ok(errNode, 'Unknown widget must render .widget-error placeholder');
     assert.ok(errNode.textContent.includes('non-existent-widget-xyz'));
 
-    // 2. random-picker: 23 non-repeating spins + exhaustion + reset
+    // 2. random-picker: 23 non-repeating spins (decelerating setTimeout chain) + exhaustion + reset
     if (EduWidgets.has('random-picker')) {
       const timers = new Map();
       let nextId = 1;
-      globalThis.setInterval = (fn) => {
+      globalThis.setTimeout = (fn) => {
         const id = nextId++;
         timers.set(id, fn);
         return id;
       };
-      globalThis.clearInterval = (id) => { timers.delete(id); };
+      globalThis.clearTimeout = (id) => { timers.delete(id); };
 
       const rpEl = globalThis.document.createElement('div');
       assert.equal(EduWidgets.mountElement('random-picker', rpEl, { max: 23 }), true);
@@ -1358,9 +1358,12 @@ test('Core widgets v5.1: random-picker 23 non-repeating spins + reset, quiz-engi
       for (let i = 0; i < 23; i++) {
         spinBtn.listeners.click[0]();
         let guard = 0;
-        while (timers.size > 0 && guard++ < 50) {
+        while (timers.size > 0 && guard++ < 40) {
           for (const [id, fn] of [...timers.entries()]) {
-            if (timers.has(id)) fn();
+            if (timers.has(id)) {
+              timers.delete(id);
+              fn();
+            }
           }
         }
         const picked = parseInt(display.textContent, 10);
@@ -1374,21 +1377,30 @@ test('Core widgets v5.1: random-picker 23 non-repeating spins + reset, quiz-engi
       spinBtn.listeners.click[0]();
       assert.equal(display.textContent, '✓ Hết!');
 
-      // Reset clears history & allows spinning again
+      // Reset clears history & allows spinning again (and mid-spin reset cancels pending setTimeout via clearTimeout)
       resetBtn.listeners.click[0]();
       assert.equal(display.textContent, '?');
       spinBtn.listeners.click[0]();
+      assert.ok(timers.size > 0, 'Spin must schedule pending setTimeout step');
+      resetBtn.listeners.click[0]();
+      assert.equal(timers.size, 0, 'Reset mid-spin must cancel pending setTimeout');
+      assert.equal(display.textContent, '?');
+
+      spinBtn.listeners.click[0]();
       let guard = 0;
-      while (timers.size > 0 && guard++ < 50) {
+      while (timers.size > 0 && guard++ < 40) {
         for (const [id, fn] of [...timers.entries()]) {
-          if (timers.has(id)) fn();
+          if (timers.has(id)) {
+            timers.delete(id);
+            fn();
+          }
         }
       }
       const afterReset = parseInt(display.textContent, 10);
       assert.ok(afterReset >= 1 && afterReset <= 23, 'Spin after reset must produce valid number 1..23');
 
-      globalThis.setInterval = origSetInterval;
-      globalThis.clearInterval = origClearInterval;
+      globalThis.setTimeout = origSetTimeout;
+      globalThis.clearTimeout = origClearTimeout;
     }
 
     // 3. quiz-engine legacy TF parsing & mount
@@ -1413,8 +1425,8 @@ test('Core widgets v5.1: random-picker 23 non-repeating spins + reset, quiz-engi
       assert.equal(opts[1].classList.contains('correct'), true);
     }
   } finally {
-    globalThis.setInterval = origSetInterval;
-    globalThis.clearInterval = origClearInterval;
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
     globalThis.document = prevDoc;
   }
 });
@@ -1575,20 +1587,20 @@ test('quiz v5.3: numeric fill tolerance accepts values within |x - expected| <= 
 
 test('random-picker v5.3: custom items ["Team A", "Team B", "Team C"] non-repeating spin, exhaustion, and reset', () => {
   const prevDoc = globalThis.document;
-  const origSetInterval = globalThis.setInterval;
-  const origClearInterval = globalThis.clearInterval;
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
   const dom = createMiniDOM();
   dom.documentElement = { lang: 'en', getAttribute: (k) => (k === 'lang' ? 'en' : null) };
   globalThis.document = dom;
 
   const timers = new Map();
   let nextId = 1;
-  globalThis.setInterval = (fn) => {
+  globalThis.setTimeout = (fn) => {
     const id = nextId++;
     timers.set(id, fn);
     return id;
   };
-  globalThis.clearInterval = (id) => { timers.delete(id); };
+  globalThis.clearTimeout = (id) => { timers.delete(id); };
 
   try {
     const teams = ['Team A', 'Team B', 'Team C'];
@@ -1607,9 +1619,12 @@ test('random-picker v5.3: custom items ["Team A", "Team B", "Team C"] non-repeat
     for (let i = 0; i < teams.length; i++) {
       spinBtn.listeners.click[0]();
       let guard = 0;
-      while (timers.size > 0 && guard++ < 50) {
+      while (timers.size > 0 && guard++ < 40) {
         for (const [id, fn] of [...timers.entries()]) {
-          if (timers.has(id)) fn();
+          if (timers.has(id)) {
+            timers.delete(id);
+            fn();
+          }
         }
       }
       const picked = display.textContent;
@@ -1630,18 +1645,95 @@ test('random-picker v5.3: custom items ["Team A", "Team B", "Team C"] non-repeat
 
     spinBtn.listeners.click[0]();
     let guard = 0;
-    while (timers.size > 0 && guard++ < 50) {
+    while (timers.size > 0 && guard++ < 40) {
       for (const [id, fn] of [...timers.entries()]) {
-        if (timers.has(id)) fn();
+        if (timers.has(id)) {
+          timers.delete(id);
+          fn();
+        }
       }
     }
     assert.ok(teams.includes(display.textContent), 'Spin after reset must pick a valid team');
   } finally {
-    globalThis.setInterval = origSetInterval;
-    globalThis.clearInterval = origClearInterval;
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
     globalThis.document = prevDoc;
   }
 });
+
+test('Core & DTSO widgets v5.3.1: quiz fill empty answers fallback (M2), R-key reveal on fill, localized controls tooltips, and white text on red chip 0', () => {
+  const prevDoc = globalThis.document;
+  const dom = createMiniDOM();
+  dom.documentElement = { lang: 'en', getAttribute: (k) => (k === 'lang' ? 'en' : null) };
+  globalThis.document = dom;
+
+  try {
+    // 1. M2: fill quiz with answers: [] must fall back to `correct`
+    const m2El = globalThis.document.createElement('div');
+    assert.equal(
+      EduWidgets.mountElement('quiz', m2El, {
+        type: 'fill',
+        question: 'Binary of 5:',
+        answers: [],
+        correct: '101',
+        explanation: '5 = 4 + 1 = 101.'
+      }),
+      true
+    );
+    const m2Input = m2El.querySelector('.quiz-fill-input');
+    const m2Submit = m2El.querySelector('.quiz-fill-submit');
+    m2Input.value = '101';
+    m2Submit.listeners.click[0]();
+    assert.equal(m2Input.classList.contains('correct'), true, 'Empty answers: [] must accept cfg.correct');
+
+    // 2. R-key reveal (`_quizReveal`) on fill quiz
+    const rEl = globalThis.document.createElement('div');
+    assert.equal(
+      EduWidgets.mountElement('quiz', rEl, {
+        type: 'fill',
+        question: 'Speed of light in vacuum (10^8 m/s)?',
+        answers: ['3.0'],
+        explanation: 'c ≈ 3.0 × 10^8 m/s.'
+      }),
+      true
+    );
+    rEl._quizReveal();
+    const rInput = rEl.querySelector('.quiz-fill-input');
+    const rSubmit = rEl.querySelector('.quiz-fill-submit');
+    const rBadge = rEl.querySelector('.quiz-badge-correct');
+    const rExp = rEl.querySelector('.quiz-explanation');
+    assert.equal(rInput.value, '3.0');
+    assert.equal(rInput.disabled, true);
+    assert.equal(rSubmit.disabled, true);
+    assert.equal(rInput.classList.contains('correct'), true);
+    assert.ok(rBadge && rBadge.textContent.includes('✓ Correct!') && rBadge.textContent.includes('3.0'));
+    assert.equal(rExp.classList.contains('visible'), true);
+    // Calling _quizReveal a second time is idempotent
+    rEl._quizReveal();
+    assert.equal(rEl.querySelectorAll('.quiz-badge').length, 1);
+
+    // 3. Localized Chalkboard/Pen control tooltips in registry
+    assert.equal(EduWidgets.t('controls.pen'), 'Toggle slide annotation pen (C)');
+    assert.equal(EduWidgets.t('controls.chalkboard'), 'Toggle chalkboard (B)');
+    dom.documentElement.lang = 'vi';
+    assert.equal(EduWidgets.t('controls.pen'), 'Bật/tắt bút ghi chú trên slide (C)');
+    assert.equal(EduWidgets.t('controls.chalkboard'), 'Bật/tắt bảng đen (B)');
+
+    // 4. gate-exercise chip "0" uses crisp white text (#ffffff) on red background in both pool and dropzone
+    const geEl = globalThis.document.createElement('div');
+    assert.equal(EduWidgets.mountElement('tt-exercise', geEl, { gate: 'NAND' }), true);
+    const chip0 = geEl.querySelectorAll('.ge-chip').find((c) => c.dataset.value === '0');
+    assert.ok(chip0, 'Expected chip with value 0');
+    assert.equal(chip0.style.color, '#ffffff');
+    const dz0 = geEl.querySelector('.ge-drop');
+    chip0.listeners.click[0]({ stopPropagation() {} });
+    dz0.listeners.click[0]({ stopPropagation() {} });
+    assert.equal(dz0.style.color, '#ffffff');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
 
 
 

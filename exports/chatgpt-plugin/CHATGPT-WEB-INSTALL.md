@@ -1,4 +1,4 @@
-# Hướng dẫn cài đặt ChatGPT Web Plugin & Codex (Interactive Slides v5.3.0)
+# Hướng dẫn cài đặt ChatGPT Web Plugin & Codex (Interactive Slides v5.3.1)
 
 > **Lưu ý chuyển đổi (11/12/2026):** OpenAI ngừng hỗ trợ Custom GPTs từ ngày 11/12/2026 và chuyển sang **ChatGPT Web Plugins & Agent Skills**. Hãy sử dụng gói `exports/chatgpt-plugin/` và catalog `.agents/plugins/marketplace.json` dưới đây.
 
@@ -52,10 +52,10 @@ Sau đó kích hoạt `interactive-slides` trong danh sách plugin đã cài.
 
 | Tệp | Kích thước | Vai trò |
 |---|---:|---|
-| `interactive-slides-chatgpt-plugin.zip` | 713.3 KB | Gói ZIP chuẩn Agent Plugins v1.0.0 dùng với @plugin-creator / phân phối nội bộ |
+| `interactive-slides-chatgpt-plugin.zip` | 721.5 KB | Gói ZIP chuẩn Agent Plugins v1.0.0 dùng với @plugin-creator / phân phối nội bộ |
 | `interactive-slides/plugin.json` | 1.8 KB | Manifest chính thức Agent Plugins v1.0.0 + extensions.com.openai.interface |
 | `interactive-slides/.codex-plugin/plugin.json` | 1.7 KB | Manifest tương thích Codex CLI & ChatGPT Desktop |
-| `interactive-slides/skills/interactive-slides/SKILL.md` | 4.6 KB | Skill chính chuẩn portable Agent Skills (Code Interpreter build trực tiếp .html) |
+| `interactive-slides/skills/interactive-slides/SKILL.md` | 4.3 KB | Skill chính chuẩn portable Agent Skills (Code Interpreter build trực tiếp .html) |
 | `interactive-slides/skills/interactive-slides/agents/openai.yaml` | 0.4 KB | Cấu hình giao diện & chính sách tự kích hoạt OpenAI Skill |
-| `interactive-slides/skills/interactive-slides/scripts/build_web.py` | 59.2 KB | Trình build Python 3 stdlib chạy trực tiếp trong Code Interpreter |
-| `merge.html` | 765.0 KB | Công cụ ghép offline dự phòng trên trình duyệt (không cần Code Interpreter) |
+| `interactive-slides/skills/interactive-slides/scripts/build_web.py` | 85.0 KB | Trình build Python 3 stdlib chạy trực tiếp trong Code Interpreter |
+| `merge.html` | 792.7 KB | Công cụ ghép offline dự phòng trên trình duyệt (không cần Code Interpreter) |

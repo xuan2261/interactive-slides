@@ -2,9 +2,9 @@
   "ok": true,
   "deck": "evals/decks/bai-2-1-v5.html",
   "reveal_ready": true,
-  "total_slides": 51,
-  "unique_slides_visited": 51,
-  "steps_taken": 107,
+  "total_slides": 60,
+  "unique_slides_visited": 60,
+  "steps_taken": 122,
   "console_errors": [],
   "page_errors": [],
   "external_requests": [],
@@ -15,7 +15,8 @@
     "broken_images": [],
     "widget_errors": 0,
     "katex_errors": 0,
-    "logo_h2_overlaps": []
+    "logo_h2_overlaps": [],
+    "logo_indent_leaks": []
   },
   "plugin_checks": {
     "passed": true,
@@ -64,7 +65,7 @@
     "random_picker": {
       "present": true,
       "passed": true,
-      "picked": "5"
+      "picked": "16"
     }
   },
   "font_scale_56px": {
@@ -95,7 +96,7 @@
       },
       {
         "slide": [
-          12,
+          15,
           0
         ],
         "rect_ok": true,
@@ -106,7 +107,7 @@
           "rectHeight": 705.6,
           "scrollWidth": 1280,
           "clientWidth": 1280,
-          "scrollHeight": 1409,
+          "scrollHeight": 1057,
           "clientHeight": 720,
           "overflowY": "auto",
           "hasOverflowClass": true,
@@ -116,7 +117,7 @@
       },
       {
         "slide": [
-          25,
+          30,
           0
         ],
         "rect_ok": true,
@@ -127,7 +128,7 @@
           "rectHeight": 705.6,
           "scrollWidth": 1280,
           "clientWidth": 1280,
-          "scrollHeight": 1265,
+          "scrollHeight": 1546,
           "clientHeight": 720,
           "overflowY": "auto",
           "hasOverflowClass": true,
@@ -137,7 +138,7 @@
       },
       {
         "slide": [
-          38,
+          45,
           0
         ],
         "rect_ok": true,
@@ -158,7 +159,7 @@
       },
       {
         "slide": [
-          50,
+          59,
           0
         ],
         "rect_ok": true,
@@ -169,7 +170,7 @@
           "rectHeight": 705.6,
           "scrollWidth": 1280,
           "clientWidth": 1280,
-          "scrollHeight": 3445,
+          "scrollHeight": 2552,
           "clientHeight": 720,
           "overflowY": "auto",
           "hasOverflowClass": true,

@@ -3,20 +3,6 @@
 @@TITLE@@
 Lịch sử Quân sự — Chiến dịch Điện Biên Phủ 1954
 @@THEME_OVERRIDE@@
-.card-box {
-  background: var(--bg-card);
-  padding: 0.6em 0.95em;
-  border-radius: var(--radius);
-  border: 1px solid var(--border-color);
-  margin-bottom: 0.45em;
-}
-.card-accent {
-  background: var(--bg-card);
-  padding: 0.6em 0.95em;
-  border-radius: var(--radius);
-  border-left: 4px solid var(--accent);
-  margin-bottom: 0.45em;
-}
 .reveal .columns {
   flex-wrap: wrap;
 }
@@ -24,13 +10,6 @@ Lịch sử Quân sự — Chiến dịch Điện Biên Phủ 1954
 .reveal .column-50 {
   min-width: 0;
   flex: 1 1 340px;
-}
-.svg-diagram {
-  width: 100%;
-  max-width: 820px;
-  height: auto;
-  display: block;
-  margin: 0.35em auto;
 }
 @@SLIDES@@
 <section class="slide-center">
@@ -115,15 +94,15 @@ Lịch sử Quân sự — Chiến dịch Điện Biên Phủ 1954
   <h2>Kiểm tra nhanh — Câu 1 (Trắc nghiệm)</h2>
   <div data-widget="quiz" data-config='{
     "type": "mcq",
-    "question": "Quyết định chiến lược mang tính bước ngoặt của Đại tướng Võ Nguyên Giáp ngày 26/1/1954 là gì?",
+    "question": "Quyết định bước ngoặt ngày 26/1/1954 của Đại tướng Võ Nguyên Giáp là gì?",
     "options": [
-      "Chuyển phương châm từ \"Đánh nhanh, thắng nhanh\" sang \"Đánh chắc, tiến chắc\"",
-      "Rút toàn bộ bộ đội chủ lực khỏi khu vực Tây Bắc để bảo toàn lực lượng",
-      "Chuyển hướng tiến công chính sang mặt trận phân khu Nam (Hồng Cúm)",
-      "Giữ nguyên kế hoạch tổng công kích trong 2 ngày 3 đêm ngay cuối tháng 1/1954"
+      "\"Đánh nhanh, thắng nhanh\" → \"Đánh chắc, tiến chắc\"",
+      "Rút toàn bộ chủ lực khỏi Tây Bắc",
+      "Chuyển hướng tiến công sang Hồng Cúm",
+      "Giữ nguyên kế hoạch 2 ngày 3 đêm"
     ],
     "correct": 0,
-    "explanation": "Ngày 26/1/1954, nhận thấy tập đoàn cứ điểm đã được địch tăng cường kiên cố, Bộ Chỉ huy chiến dịch quyết định kéo pháo ra và chuyển sang phương châm \"Đánh chắc, tiến chắc\"."
+    "explanation": "Ngày 26/1/1954, thấy địch phòng ngự kiên cố, Bộ Chỉ huy quyết định kéo pháo ra và chuyển sang phương châm \"Đánh chắc, tiến chắc\"."
   }'></div>
   <aside class="notes">Gọi học viên trả lời và giải thích thêm ý nghĩa của việc nắm vững nguyên tắc chỉ đánh khi chắc thắng. Bấm R nếu cần mở nhanh đáp án.</aside>
 </section>

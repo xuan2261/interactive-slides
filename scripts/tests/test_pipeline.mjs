@@ -9,17 +9,26 @@ import { fileURLToPath } from 'node:url';
 
 import {
   parseMarkers,
+  mergeContentParts,
   applyTemplate,
   escapeInlineScript,
   escapeInlineStyle,
   hasMathContent,
   inlineHtmlAssets,
+  assertSafeSvgBytes,
+  setBodyDeckLogoClass,
   buildFromContent,
   buildFromSrc,
   buildOfflineTemplate,
   generateCatalog
 } from '../build.mjs';
-import { validateDeck, extractLeafSections } from '../validate.mjs';
+import {
+  validateDeck,
+  extractLeafSections,
+  extractSlidesRegion,
+  scanHtmlTags,
+  stripHtmlComments
+} from '../validate.mjs';
 import {
   checkDeckLogic,
   normalizeBooleanHtmlToExpr,
@@ -35,6 +44,7 @@ import {
 } from '../export_bundles.mjs';
 import {
   loadPacksConfig,
+  getProfileConfig,
   getCanonicalWidgets,
   getExerciseWidgets,
   detectUsedPacks,
@@ -1033,5 +1043,203 @@ test('check_logic.mjs runs universal quiz sanity on non-DTSo decks and catches o
   assert.equal(goodReport.ok, true, `Unexpected errors on valid non-DTSo deck: ${goodReport.errors.join('; ')}`);
   assert.equal(goodReport.verifiersRun.includes('dtso'), false);
 });
+
+// ===== 8. v5.3.1 Security (H1, H2), Parity (H3, M3, M4, M5, M6, L3) & Multi-Part Tests =====
+
+test('validate.mjs H1 security gates block abrupt comments, unquoted quote-injection, javascript:/data: URIs, active tags, stack parents, and inter-section markup', () => {
+  // 1. Abrupt HTML5 comment + unquoted attribute quote-injection + dangerous URIs + active tags
+  const xssVectors = buildValidDeckHtml(`
+    <section>
+      <h2>Security Vectors</h2>
+      <!--><script>window.__xss1=1;</script><!-- -->
+      <img title=a"b src="data:image/png;base64,${PNG_1X1_B64}" alt="a" onerror="window.__xss2=1">
+      <a href="JaVaScRiPt:alert(1)">js</a>
+      <a href="data:text/html,<script>alert(1)</script>">datahtml</a>
+      <object data="x"></object>
+      <embed src="y">
+      <base href="/">
+      <meta http-equiv="refresh" content="0;url=https://evil.example">
+      <aside class="notes">Notes.</aside>
+    </section>`);
+  const r1 = validateDeck(xssVectors, { strict: true });
+  assert.equal(r1.ok, false);
+  for (const needle of [/<script>/i, /onerror/i, /javascript:/i, /data:text\/html/i, /<object>/i, /<embed>/i, /<base>/i, /http-equiv/i]) {
+    assert.ok(r1.errors.some((e) => needle.test(e)), `Expected error matching ${needle}; got: ${r1.errors.join(' | ')}`);
+  }
+
+  // 2. Parent vertical stack <section onclick=...> + inter-section markup inside .slides
+  const stackAndBetween = buildValidDeckHtml(`
+    <section onclick="alert(1)">
+      <section><h2>Child 1</h2><aside class="notes">N1</aside></section>
+      <section><h2>Child 2</h2><aside class="notes">N2</aside></section>
+    </section>
+    <div onmouseover="alert(2)">between sections</div>`);
+  const r2 = validateDeck(stackAndBetween, { strict: true });
+  assert.equal(r2.ok, false);
+  assert.ok(r2.errors.some((e) => /onclick/i.test(e)), `Expected parent <section onclick> error: ${r2.errors.join(' | ')}`);
+  assert.ok(r2.errors.some((e) => /onmouseover/i.test(e)), `Expected inter-section onmouseover error: ${r2.errors.join(' | ')}`);
+
+  // 3. Abrupt comment + quote-injection inside <div class="slides"> outside any <section> (caught in full .slides scan)
+  const regionCheck = extractSlidesRegion(xssVectors);
+  assert.ok(regionCheck && regionCheck.innerHtml.length > 0);
+  const tokens = scanHtmlTags(stripHtmlComments('<img title=a"b src=x alt="a" onerror=1>'));
+  assert.equal(tokens.length, 1);
+  assert.ok(tokens[0].attrs.onerror !== undefined, 'HTML5 scanner must parse unquoted attr containing " without swallowing onerror');
+});
+
+test('build.mjs H2/H3/M3/M6/L3 & --parts: blocks non-image/unsafe SVG logos & imgs, handles logo=auto, meta.katex, unquoted src=sub/pic.png, TEMPLATE-offline logo stripping, buildFromSrc sentinels, and code $$ ignore', () => {
+  const tmp = makeTempDir();
+  try {
+    const tplPath = makeMiniTemplate(tmp);
+    fs.mkdirSync(path.join(tmp, 'sub'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'sub', 'pic.png'), Buffer.from(PNG_1X1_B64, 'base64'));
+    fs.writeFileSync(
+      path.join(tmp, 'safe.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(tmp, 'bad-onload.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect/></svg>',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(tmp, 'bad-utf16.svg'),
+      Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'utf16le')
+    );
+
+    // H2: Unit test assertSafeSvgBytes + buildFromContent blocks package.json and unsafe SVG logos
+    assert.doesNotThrow(() => assertSafeSvgBytes(fs.readFileSync(path.join(tmp, 'safe.svg')), 'safe'));
+    assert.throws(() => assertSafeSvgBytes(fs.readFileSync(path.join(tmp, 'bad-onload.svg')), 'bad-onload'), /event handler/i);
+    assert.throws(() => assertSafeSvgBytes(fs.readFileSync(path.join(tmp, 'bad-utf16.svg')), 'bad-utf16'), /active\/embedded/i);
+    assert.throws(
+      () => assertSafeSvgBytes('<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><body/></foreignObject></svg>', 'fo'),
+      /active\/embedded/i
+    );
+    assert.throws(
+      () => assertSafeSvgBytes('<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/a.png"/></svg>', 'ext'),
+      /external href/i
+    );
+
+    const logoNonImg = path.join(tmp, 'meta-nonimg.md');
+    fs.writeFileSync(
+      logoNonImg,
+      `@@META@@\n{"logo":"package.json"}\n@@TITLE@@\nBad Logo\n@@SLIDES@@\n<section><h1>Hi</h1></section>`,
+      'utf8'
+    );
+    assert.throws(() => buildFromContent({ contentPath: logoNonImg, templatePath: tplPath, outPath: null }), /disallowed logo/i);
+
+    const logoBadSvg = path.join(tmp, 'meta-badsvg.md');
+    fs.writeFileSync(
+      logoBadSvg,
+      `@@META@@\n{"logo":"bad-onload.svg"}\n@@TITLE@@\nBad SVG\n@@SLIDES@@\n<section><h1>Hi</h1></section>`,
+      'utf8'
+    );
+    assert.throws(() => buildFromContent({ contentPath: logoBadSvg, templatePath: tplPath, outPath: null }), /unsafe SVG/i);
+
+    const imgBadSvg = path.join(tmp, 'img-badsvg.md');
+    fs.writeFileSync(
+      imgBadSvg,
+      `@@TITLE@@\nBad Img SVG\n@@SLIDES@@\n<section><img src="bad-utf16.svg" alt="Bad SVG"></section>`,
+      'utf8'
+    );
+    assert.throws(() => buildFromContent({ contentPath: imgBadSvg, templatePath: tplPath, outPath: null, noLogo: true }), /unsafe SVG/i);
+
+    // H3 + M3 + L3: logo=auto, META.katex true/false, unquoted src=sub/pic.png, <code>$$ignored$$</code>, and TEMPLATE-offline body.has-deck-logo stripping
+    const offlineTplPath = path.join(PROJECT_ROOT, 'exports', 'gemini-skill', 'interactive-slides', 'assets', 'TEMPLATE-offline.html');
+    const tplToUse = fs.existsSync(offlineTplPath) ? offlineTplPath : path.join(PROJECT_ROOT, 'templates', 'deck.html');
+
+    const part1 = path.join(tmp, 'part1.md');
+    const part2 = path.join(tmp, 'part2.md');
+    fs.writeFileSync(
+      part1,
+      `@@META@@\n{"lang":"en","profile":"general","packs":["auto"],"logo":"auto","katex":false}\n@@TITLE@@\nParity + MultiPart\n@@SLIDES@@\n<section class="slide-center"><h1>Title</h1><p>Literal <code>$$a+b$$</code> only</p><img src=sub/pic.png alt="Unquoted Pic"><aside class="notes">N1</aside></section>`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      part2,
+      `<section><h2>Part 2</h2><div data-widget="quiz" data-config='{"type":"tf","question":"OK?","correct":true,"explanation":"Yes"}'></div><aside class="notes">N2</aside></section>\n<section><h2>Summary</h2><div data-widget="quiz" data-config='{"type":"fill","question":"g=","answers":["9.81"],"tolerance":0.1,"explanation":"9.81"}'></div><aside class="notes">N3</aside></section>`,
+      'utf8'
+    );
+
+    const mergedParsed = mergeContentParts([fs.readFileSync(part1, 'utf8'), fs.readFileSync(part2, 'utf8')]);
+    assert.ok(mergedParsed.slides.includes('Part 2'));
+    assert.equal(hasMathContent('<div><code>$$x^2$$</code><pre>\\(a\\)</pre></div>'), false, 'L3: code/pre math must not trigger KaTeX');
+
+    const outMulti = path.join(tmp, 'multi-out.html');
+    const procMulti = spawnSync(
+      process.execPath,
+      [BUILD_SCRIPT, '--content', part1, '--parts', part2, '--template', tplToUse, '--out', outMulti],
+      { encoding: 'utf8' }
+    );
+    assert.equal(procMulti.status, 0, procMulti.stderr);
+    const builtMulti = fs.readFileSync(outMulti, 'utf8');
+    assert.match(builtMulti, /<body\b[^>]*\bclass=""/i, 'M3: TEMPLATE-offline general build must strip has-deck-logo from <body>');
+    assert.doesNotMatch(builtMulti, /<body\b[^>]*has-deck-logo/i, 'M3: <body> must not retain has-deck-logo');
+    assert.ok(!builtMulti.includes('src=sub/pic.png'), 'M3: unquoted src=sub/pic.png must be base64 inlined');
+    assert.ok(builtMulti.includes(`src="data:image/png;base64,${PNG_1X1_B64}" alt="Unquoted Pic"`));
+    assert.ok(!builtMulti.includes('katex-inline') && !builtMulti.includes('window.katex'), 'H3: katex:false must strip KaTeX');
+
+    // H3: meta.katex === true preserves KaTeX even without delimiters
+    const katexTruePath = path.join(tmp, 'katex-true.md');
+    fs.writeFileSync(
+      katexTruePath,
+      `@@META@@\n{"profile":"general","katex":true,"logo":"auto"}\n@@TITLE@@\nKaTeX On\n@@SLIDES@@\n<section><h1>No Delim</h1></section>`,
+      'utf8'
+    );
+    const resKatexOn = buildFromContent({ contentPath: katexTruePath, outPath: null });
+    assert.equal(resKatexOn.keepKatex, true);
+
+    // M3: setBodyDeckLogoClass unit verification
+    assert.equal(setBodyDeckLogoClass('<body class="has-deck-logo dark">', false), '<body class="dark">');
+    assert.equal(setBodyDeckLogoClass('<body>', true), '<body class="has-deck-logo">');
+
+    // M6: detectHvhqContext ignores HTML comments & buildFromSrc preserves sentinel blocks inside .slides
+    assert.equal(detectHvhqContext('Course 101', '<!-- Học viện Hải quân HVHQ -->\n<section><h1>Intro</h1></section>'), false);
+    const srcInsideSlides = path.join(tmp, 'src-sentinel.html');
+    fs.writeFileSync(
+      srcInsideSlides,
+      `<!doctype html><html lang="en"><head><!-- PACK:dtso:START --><style>.x{}</style><!-- PACK:dtso:END --></head><body><div class="reveal"><div class="slides"><section><p><!-- PACK:dtso:START -->Example Doc<!-- PACK:dtso:END --></p></section></div></div></body></html>`,
+      'utf8'
+    );
+    const resSrc = buildFromSrc({ srcPath: srcInsideSlides, outPath: null, pack: 'auto' });
+    assert.ok(!resSrc.html.includes('<style>.x{}</style>'), 'Head sentinel must still be stripped');
+    assert.ok(resSrc.html.includes('Example Doc'), 'Sentinel example inside .slides must NOT be deleted by buildFromSrc');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('validate.mjs M5 (general minQuizzes=2 vs hvhq=3) & check_logic.mjs M4 (comma decimal "9,81" tolerance)', () => {
+  // M5: 2 quizzes passes in general profile, fails in hvhq profile
+  const twoQuizGeneralHtml = `<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>General 2-Quiz</title></head>
+<body class="">
+  <div class="reveal"><div class="slides">
+    <section><h1>Môn học chung</h1><aside class="notes">Mở bài</aside></section>
+    <section><div data-widget="quiz" data-config='{"type":"mcq","question":"Q1?","options":["A","B"],"correct":0,"explanation":"E1"}'></div><aside class="notes">N1</aside></section>
+    <section><div data-widget="quiz" data-config='{"type":"fill","question":"Gia tốc g (m/s^2)?","answers":["9,81"],"tolerance":0.05,"explanation":"E2"}'></div><aside class="notes">N2</aside></section>
+    <section><h2>Tổng kết</h2><aside class="notes">Chốt</aside></section>
+  </div></div>
+</body>
+</html>`;
+  const genCfg = getProfileConfig('general', PROJECT_ROOT);
+  const hvhqCfg = getProfileConfig('hvhq', PROJECT_ROOT);
+  assert.equal(genCfg.minQuizzes, 2);
+  assert.equal(hvhqCfg.minQuizzes, 3);
+
+  const repGen = validateDeck(twoQuizGeneralHtml, { strict: true, profile: 'general' });
+  assert.equal(repGen.ok, true, `Expected 2 quizzes to pass general strict mode: ${repGen.errors.join('; ')}`);
+
+  const repHvhq = validateDeck(twoQuizGeneralHtml, { strict: true, profile: 'hvhq' });
+  assert.equal(repHvhq.ok, false, '2 quizzes must fail strict hvhq profile (minQuizzes=3)');
+  assert.ok(repHvhq.errors.some((e) => /below recommended minimum 3/i.test(e)));
+
+  // M4: check_logic.mjs accepts comma decimal "9,81" when tolerance is set
+  const logicRep = checkDeckLogic(twoQuizGeneralHtml);
+  assert.equal(logicRep.ok, true, `Expected check_logic.mjs to accept "9,81" with tolerance: ${logicRep.errors.join('; ')}`);
+});
+
 
 

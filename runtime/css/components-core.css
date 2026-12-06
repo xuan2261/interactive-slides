@@ -204,7 +204,7 @@
   border: 1px solid var(--border-color);
   border-radius: var(--radius);
   padding: 1.1em 1.5em;
-  max-width: 520px;
+  max-width: 560px;
   margin: 0.5em auto;
   text-align: center;
   display: flex;
@@ -242,20 +242,22 @@
 }
 
 .rp-display {
-  min-width: 180px;
-  min-height: 110px;
+  min-width: 220px;
+  min-height: 155px;
   padding: 0.25em 0.6em;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: 'Consolas', 'Fira Code', monospace;
-  font-size: 2.8em;
+  font-size: 4.8em;
+  line-height: 1.1;
   font-weight: 800;
   letter-spacing: 0.04em;
   color: var(--accent);
   background: var(--bg-secondary);
   border: 2px solid var(--border-color);
   border-radius: var(--radius);
+  text-shadow: 0 0 24px rgba(0, 212, 255, 0.35);
   transition: border-color 0.25s ease, color 0.25s ease, transform 0.2s ease, box-shadow 0.25s ease;
   user-select: none;
 }
@@ -263,12 +265,14 @@
 .rp-display.rp-display-text {
   width: 100%;
   box-sizing: border-box;
+  min-height: 110px;
   padding: 0.45em 0.8em;
   font-family: inherit;
-  font-size: 1.45em;
+  font-size: 1.55em;
   letter-spacing: normal;
   line-height: 1.25;
   text-align: center;
+  text-shadow: none;
   word-break: break-word;
 }
 
@@ -282,6 +286,7 @@
   color: var(--signal-1);
   border-color: var(--signal-1);
   box-shadow: 0 0 18px var(--signal-1-glow);
+  text-shadow: 0 0 20px var(--signal-1-glow);
   transform: scale(1.04);
 }
 

@@ -57,7 +57,7 @@
     dz.textContent = chip.dataset.value;
     dz.classList.add('ge-drop-filled');
     dz.style.background = chip.dataset.value === '1' ? 'var(--signal-1)' : 'var(--signal-0)';
-    dz.style.color = 'var(--bg-primary)';
+    dz.style.color = chip.dataset.value === '1' ? 'var(--bg-primary)' : '#ffffff';
     if (typeof dz._render === 'function') dz._render();
   }
 
@@ -89,7 +89,7 @@
       chip.draggable = true;
       chip.dataset.value = vals[i];
       chip.style.background = vals[i] === '1' ? 'var(--signal-1)' : 'var(--signal-0)';
-      chip.style.color = 'var(--bg-primary)';
+      chip.style.color = vals[i] === '1' ? 'var(--bg-primary)' : '#ffffff';
 
       (function (ch) {
         ch.addEventListener('dragstart', function (e) {

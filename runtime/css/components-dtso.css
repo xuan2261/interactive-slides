@@ -856,6 +856,10 @@
   padding: 0.6em 1em;
   text-align: center;
   min-width: 260px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.4em auto;
+  box-sizing: border-box;
 }
 .ge-title {
   font-size: 0.75em;
@@ -881,7 +885,7 @@
 .ge-drop-hover { border-color: var(--accent); background: rgba(0,212,255,0.1); }
 .ge-drop-filled { border-style: solid; }
 .ge-drop-correct { border-color: var(--signal-1) !important; box-shadow: 0 0 6px rgba(0,255,100,0.3); }
-.ge-drop-wrong { border-color: #ff4444 !important; box-shadow: 0 0 6px rgba(255,68,68,0.3); }
+.ge-drop-wrong { border-color: var(--quiz-wrong) !important; box-shadow: 0 0 6px rgba(255,68,68,0.3); }
 .ge-td-drop { height: 30px; text-align: center; }
 .ge-pool {
   display: flex;
@@ -917,7 +921,7 @@
   margin-top: 0.3em;
 }
 .ge-result-correct { color: var(--signal-1); background: rgba(0,255,100,0.1); }
-.ge-result-wrong { color: #ff4444; background: rgba(255,68,68,0.1); }
+.ge-result-wrong { color: var(--quiz-wrong); background: rgba(255,68,68,0.1); }
 
 /* -- v5 Sequential Widgets: Flip-Flop & Counter Simulators -- */
 .seq-sim {

@@ -4,12 +4,12 @@ description: Tạo bài giảng HTML5 offline (Reveal.js) cho mọi môn (STEM, 
 when_to_use: Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes for any subject (STEM, Economics, Law, History, Medicine, Languages, Military, Digital Electronics) into 100% offline interactive HTML5 Reveal.js slides; not for exporting .pptx, codebase walkthroughs (ak-preview), marketing decks, online Google Slides, or Word reports.
 compatibility: "Linux, macOS, Windows; Node.js >=18, Python 3.10+ (requirements.txt)"
 metadata:
-  version: "5.3.0"
+  version: "5.3.1"
   domain: "multi-subject-education"
   platforms: "linux, macos, windows"
 ---
 
-# Interactive Slides v5.3.0
+# Interactive Slides v5.3.1
 
 ## Phạm vi & bàn giao
 
@@ -22,7 +22,7 @@ metadata:
 1. **Trích xuất:** `node scripts/run_py.mjs scripts/extract_source.py --input <file> --out-dir <dir>` (chữ, dàn ý, ảnh, GIF).
 2. **Duyệt dàn ý:** theo `references/pedagogy-general.md` (hoặc `references/pedagogy-hvhq.md` khi dạy tại HVHQ), lập dàn ý widget/quiz, chờ duyệt.
 3. **Soạn nội dung:** viết `@@META@@` (`{"lang":"vi"|"en","profile":"general"|"hvhq","logo":"none"}`), `@@TITLE@@`, `@@THEME_OVERRIDE@@`, `@@SLIDES@@`, `<div data-widget="<name>" data-config='{...}'></div>`. Thay ảnh PPTX bằng widget cần `<!-- replaced-image: filename (lý do) -->`. Cấm CDN URL & hex nội tuyến (dùng `.diagram-img`, CSS vars).
-4. **Build offline:** `node scripts/build.mjs --content <content.md> --out <deck.html> [--profile general|hvhq] [--pack auto] [--logo none|hvhq|<path>] [--lang vi|en]`.
+4. **Build offline:** `node scripts/build.mjs --content <content.md> --out <deck.html> [--profile general|hvhq] [--pack auto] [--logo none|hvhq|<path>] [--lang vi|en]`. Deck dài (>25 slide) chia phần với `--parts` hoặc nối dần trong `merge.html`.
 5. **Kiểm chứng 3 cổng:**
    - `node scripts/validate.mjs <deck.html> [--profile general|hvhq] [--outline <outline.json>] --strict`
    - `node scripts/check_logic.mjs <deck.html>` (tự nạp verifier theo pack)

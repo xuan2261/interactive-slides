@@ -158,20 +158,23 @@
       spinBtn.disabled = true;
 
       var finalPick = available[Math.floor(Math.random() * available.length)];
-      var steps = 16;
+      var delays = [50, 50, 55, 60, 65, 75, 85, 95, 110, 125, 145, 170, 200, 235, 270];
       var step = 0;
 
-      timer = setInterval(function () {
-        step++;
+      function tick() {
+        if (!spinning) return;
         var curTotal = getTotal();
-        if (step < steps) {
+        if (step < delays.length) {
           if (isItemsMode) {
             display.textContent = items[Math.floor(Math.random() * items.length)];
           } else {
             display.textContent = String(Math.floor(Math.random() * curTotal) + 1);
           }
+          var delay = delays[step];
+          step++;
+          var nextTimer = setTimeout(tick, delay);
+          if (spinning) timer = nextTimer;
         } else {
-          clearInterval(timer);
           timer = null;
           if (!isItemsMode && (finalPick > curTotal || pickedSet.has(finalPick))) {
             var curAvailable = [];
@@ -197,11 +200,13 @@
           spinning = false;
           spinBtn.disabled = false;
         }
-      }, 65);
+      }
+
+      tick();
     }
 
     function reset() {
-      if (timer) { clearInterval(timer); timer = null; }
+      if (timer !== null) { clearTimeout(timer); timer = null; }
       spinning = false;
       spinBtn.disabled = false;
       pickedSet.clear();
@@ -219,8 +224,8 @@
         maxVal = getTotal();
         input.value = String(maxVal);
         // Cancel any active spin so an out-of-range result is never committed
-        if (timer) {
-          clearInterval(timer);
+        if (timer !== null) {
+          clearTimeout(timer);
           timer = null;
         }
         if (spinning) {

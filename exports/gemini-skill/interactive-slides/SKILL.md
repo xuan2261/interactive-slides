@@ -1,12 +1,12 @@
 ---
 name: interactive-slides
-description: "Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes for any subject (STEM, Economics, Law, History, Medicine, Languages, Military, or Digital Electronics) into offline interactive HTML5 Reveal.js slides with quizzes, KaTeX math, chalkboard, and optional domain widget packs (chuyển giáo án PPTX/PDF/MD mọi môn học thành bài giảng HTML5 offline). Not for exporting .pptx files, Google Slides, Word reports, or marketing decks."
+description: "Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes for any subject (STEM, Economics, Law, History, Medicine, Languages, Military, or Digital Electronics) into offline interactive HTML5 Reveal.js slides with quizzes, KaTeX math, chalkboard, and optional domain widget packs (chuyển giáo án PPTX/PDF/MD mọi môn học thành bài giảng HTML5 offline). Not for exporting .pptx files, codebase walkthroughs, Google Slides, Word reports, or marketing decks."
 license: ISC
 metadata:
-  version: "5.3.0"
+  version: "5.3.1"
 ---
 
-# Interactive Slides (v5.3.0 — Gemini Web & CLI)
+# Interactive Slides (v5.3.1 — Gemini Web & CLI)
 
 Convert PPTX, PDF, or Markdown lecture notes for **any subject** (STEM, Economics, Law, History, Medicine, Languages, Military, Digital Electronics) into **1 self-contained offline HTML5 Reveal.js 5.2 deck** with Chalkboard (`B`/`C`), Menu (`M`), Speaker Notes (`S`), A+/A- scaling (20–56px), bilingual UI (`vi`/`en`), quizzes, random picker, optional KaTeX, and optional subject packs.
 
@@ -28,8 +28,9 @@ Load only what the current lesson needs:
      ```bash
      python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --out lecture-offline.html
      ```
-     Add `--pptx <file.pptx|auto>` for PPTX images/GIFs; flags: `--profile general|hvhq`, `--pack auto|none|dtso`, `--logo auto|none|hvhq|<path>`, `--lang <bcp47>`, `--no-katex`. Unused KaTeX, DTSo pack & HVHQ logo are auto-stripped.
-   - **Path 2 (Gemini Web without Python):** output plain-text markers (`@@META@@`, `@@TITLE@@`, `@@THEME_OVERRIDE@@`, `@@SLIDES@@`), keeping images as `<img class="diagram-img" src="image1.png" alt="Description">`. Tell the user to paste into `merge.html` (+ drag-drop `.pptx`) → **Ghép & Tải HTML**.
+     Add `--pptx <file.pptx|auto>` for PPTX images/GIFs; flags: `--profile general|hvhq`, `--pack auto|none|dtso`, `--logo auto|none|hvhq|<path>`, `--logo-alt <text>`, `--lang <bcp47>`, `--no-katex`.
+   - **Path 2 (Gemini Web without Python):** output plain-text markers (`@@META@@`, `@@TITLE@@`, `@@THEME_OVERRIDE@@`, `@@SLIDES@@`), keeping images as `<img class="diagram-img" src="image1.png" alt="Description">`. Paste into `merge.html` (+ drag-drop `.pptx`) → **Ghép & Tải HTML**.
+   - **Large decks (> 25 slides):** split into `part1.md`, `part2.md`...; pass `--content part1.md part2.md` to `scripts/build_web.py` or append in `merge.html` via **+ Nối thêm phần**.
 
 ## 4-Marker Format (`@@META@@` Optional)
 

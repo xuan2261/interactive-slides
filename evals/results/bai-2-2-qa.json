@@ -15,7 +15,8 @@
     "broken_images": [],
     "widget_errors": 0,
     "katex_errors": 0,
-    "logo_h2_overlaps": []
+    "logo_h2_overlaps": [],
+    "logo_indent_leaks": []
   },
   "plugin_checks": {
     "passed": true,
@@ -64,7 +65,7 @@
     "random_picker": {
       "present": true,
       "passed": true,
-      "picked": "7"
+      "picked": "17"
     }
   },
   "font_scale_56px": {
@@ -127,7 +128,7 @@
           "rectHeight": 705.6,
           "scrollWidth": 1280,
           "clientWidth": 1280,
-          "scrollHeight": 1934,
+          "scrollHeight": 2015,
           "clientHeight": 720,
           "overflowY": "auto",
           "hasOverflowClass": true,

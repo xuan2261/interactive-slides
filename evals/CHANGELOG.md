@@ -1,5 +1,19 @@
 # Nhật ký phiên bản (CHANGELOG)
 
+## [5.3.1] — Tinh chỉnh Giao diện, Bảo mật/Đồng nhất & Ghép nối Theo phần (2026)
+
+### Cải tiến giao diện, nội dung & công cụ
+
+- **Thống nhất tiện ích CSS & nâng cấp Bài 2.1 vượt chuẩn tham chiếu (`N6th4`):**
+  - Chuyển các lớp dùng chung (`.card-box`, `.card-accent`, `.table-wrap`, `.mono`, `.svg-diagram`) vào `runtime/css/theme.css` và xóa khai báo trùng lặp khỏi `@@THEME_OVERRIDE@@` của `evals/cases/bai-2-1.content.md` và `evals/cases/demo-history-vi.content.md`.
+  - Mở rộng `evals/cases/bai-2-1.content.md` từ `51` lên **60 slide**: tinh gọn Slide 7 (`CĐR1–CĐR4`, ~445 ký tự), tách slide kết thành `TỔNG KẾT BÀI 2.1` + `ÔN TẬP & HƯỚNG DẪN TỰ HỌC`, bổ sung **Bảng tra cứu hệ đếm `0–15`** (`0–7 | 8–15`), **Ma trận quan hệ `4×4`**, nâng cấp **Mã Gray `0–15`** (`n ^ (n >> 1)`), khôi phục đủ **11** `conversion-exercise` + **2** `tt-exercise` + **2** `td-exercise` (**15** bài tập, **tối đa 1 bài/slide**), giữ trọn `60/60` `<aside class="notes">`, `0` hex nội tuyến và `17` chú thích `<!-- replaced-image: ... -->`.
+  - Siết gọn câu hỏi & 4 phương án tại Slide 6 (`Kiểm tra nhanh — Câu 1`) của `evals/cases/demo-history-vi.content.md` để vừa khít khung `≤ 720px` ở `28px` (hết tràn dọc 33px) mà vẫn giữ nguyên mốc `26/1/1954` và `"Đánh nhanh, thắng nhanh"` → `"Đánh chắc, tiến chắc"`.
+- **Khắc phục Bảo mật & Đồng nhất CLI/Web (`H1–H3`, `M1–M6`):** tăng cường kiểm soát đường dẫn/lọc nội dung, đồng nhất hành vi giữa `scripts/build.mjs`, `scripts/build_web.py` và `merge.html`, đồng thời bổ sung kiểm tra tràn dọc `28px` trong `scripts/qa.py`.
+- **Ghép bài giảng dài theo phần (`--parts` & `merge.html` append):** hỗ trợ cờ `--parts` trong pipeline build để nối tuần tự các phần `@@SLIDES@@` cho giáo án dài (`> 25` slide) và chế độ nối thêm slide trực tiếp trong `merge.html`.
+- **Chuẩn hóa tài liệu & thang chấm đa môn:** tái cấu trúc `references/slide-patterns.md` (mẫu 1–8 & 12 là mặc định đa môn; mẫu 9–11 nhóm vào mục chuyên ngành DTSo), cập nhật `evals/rubric.md` (`R2–R5`, `U1–U5` + `P1–P10`, Section 3), bổ sung `.env`/`.env.*` vào `.gitignore` và nâng phiên bản lên `5.3.1` (`package.json`, `SKILL.md` ≤ 5 KB).
+
+---
+
 ## [5.3.0] — Nền tảng Tách rời Đa môn học (Phase 1 Multi-Subject Decoupling Foundation, 2026)
 
 ### Kiến trúc & tính năng mới

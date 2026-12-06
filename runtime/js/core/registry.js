@@ -39,7 +39,9 @@
         'toolbar.theme': 'Chuyển sáng/tối',
         'toolbar.fullscreen': 'Toàn màn hình',
         'toolbar.fontUp': 'Tăng cỡ chữ (tối đa 56px)',
-        'toolbar.fontDown': 'Giảm cỡ chữ (tối thiểu 20px)'
+        'toolbar.fontDown': 'Giảm cỡ chữ (tối thiểu 20px)',
+        'controls.pen': 'Bật/tắt bút ghi chú trên slide (C)',
+        'controls.chalkboard': 'Bật/tắt bảng đen (B)'
       },
       en: {
         'registry.unregistered': 'Unregistered widget: "{name}"',
@@ -68,7 +70,9 @@
         'toolbar.theme': 'Toggle light/dark theme',
         'toolbar.fullscreen': 'Fullscreen',
         'toolbar.fontUp': 'Increase font size (max 56px)',
-        'toolbar.fontDown': 'Decrease font size (min 20px)'
+        'toolbar.fontDown': 'Decrease font size (min 20px)',
+        'controls.pen': 'Toggle slide annotation pen (C)',
+        'controls.chalkboard': 'Toggle chalkboard (B)'
       }
     },
 

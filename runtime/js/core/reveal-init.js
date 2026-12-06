@@ -15,6 +15,14 @@
     "%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E" +
     "%3Crect x='3' y='6' width='18' height='12' rx='3' fill='%23f59e0b' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E";
 
+  function t(key, fallback) {
+    if (root.EduWidgets && typeof root.EduWidgets.t === 'function') {
+      var res = root.EduWidgets.t(key);
+      if (res !== key) return res;
+    }
+    return fallback;
+  }
+
   function initDeck() {
     if (typeof root.Reveal === 'undefined') return;
 
@@ -81,12 +89,12 @@
         controls: [
           {
             icon: '<i class="fa fa-pen"></i>',
-            title: 'Bật/tắt bút ghi chú trên slide (C)',
+            title: t('controls.pen', 'Bật/tắt bút ghi chú trên slide (C)'),
             action: 'if (window.RevealChalkboard) RevealChalkboard.toggleNotesCanvas();'
           },
           {
             icon: '<i class="fa fa-chalkboard"></i>',
-            title: 'Bật/tắt bảng đen (B)',
+            title: t('controls.chalkboard', 'Bật/tắt bảng đen (B)'),
             action: 'if (window.RevealChalkboard) RevealChalkboard.toggleChalkboard();'
           }
         ]

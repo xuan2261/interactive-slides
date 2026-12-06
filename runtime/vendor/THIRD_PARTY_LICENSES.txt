@@ -18,6 +18,12 @@ License:   MIT License (see full text below)
 Note:      v5.1.0 applies a minimal security hardening patch to the postMessage
            method blacklist (blocking previewIframe, previewImage, previewVideo
            per hakimel/reveal.js#3887) and strips the offline sourceMappingURL.
+           v5.2.1 adds defense-in-depth hardening in reveal.js (preserving
+           notes.js untouched): own-property check on postMessage dispatch,
+           setState preview key stripping (__proto__, previewIframe,
+           previewImage, previewVideo, previewFit), sanitizePreviewUrl() URL
+           validation, and safe DOM property assignment (.src / .href) in
+           overlay previews.
 
 -------------------------------------------------------------------------------
 2. KaTeX 0.16.22 & KaTeX Computer Modern Fonts (runtime/vendor/katex/)

@@ -1,6 +1,6 @@
 {
   "name": "interactive-slides",
-  "version": "5.3.0",
+  "version": "5.3.1",
   "description": "Convert PPTX, PDF, or Markdown lecture notes for any subject (STEM, Economics, Law, History, Medicine, Languages, Military, and Digital Electronics) into 100% offline interactive HTML5 Reveal.js slides.",
   "author": {
     "name": "Interactive Slides Team"

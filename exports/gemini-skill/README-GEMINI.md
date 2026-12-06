@@ -1,4 +1,4 @@
-# Hướng dẫn cài đặt Google Gemini Web Skill & Gemini CLI (Interactive Slides v5.3.0)
+# Hướng dẫn cài đặt Google Gemini Web Skill & Gemini CLI (Interactive Slides v5.3.1)
 
 > **Lưu ý chuyển đổi (17/11/2026):** Google đã chính thức chuyển đổi từ **Gemini Gems** sang **Gemini Skills** kể từ ngày 17/11/2026. Hãy sử dụng gói trong thư mục `exports/gemini-skill/` này thay cho gói `exports/gems/` cũ.
 
@@ -40,8 +40,8 @@ cp -r exports/gemini-skill/interactive-slides ~/.gemini/skills/interactive-slide
 
 | Tệp | Kích thước | Vai trò |
 |---|---:|---|
-| `interactive-slides-gemini-skill.zip` | 567.4 KB | Tệp ZIP chuẩn upload trực tiếp lên gemini.google.com → Skills (SKILL.md ở ZIP root) |
-| `interactive-slides/SKILL.md` | 4.4 KB | Định nghĩa Skill chuẩn portable Agent Skills (dùng cho Upload Folder & Gemini CLI) |
-| `interactive-slides/scripts/build_web.py` | 59.2 KB | Trình build Python 3 stdlib (tự cắt gọn KaTeX/widget, trích ảnh PPTX, tự kiểm chứng) |
-| `interactive-slides/assets/TEMPLATE-offline.html` | 1327.1 KB | Khung runtime Reveal.js + KaTeX + 19 widget offline nhúng sẵn kèm sentinel cắt gọn |
-| `merge.html` | 765.0 KB | Công cụ ghép 1 tệp nén Gzip chạy offline trên trình duyệt khi không có Python sandbox |
+| `interactive-slides-gemini-skill.zip` | 575.7 KB | Tệp ZIP chuẩn upload trực tiếp lên gemini.google.com → Skills (SKILL.md ở ZIP root) |
+| `interactive-slides/SKILL.md` | 4.5 KB | Định nghĩa Skill chuẩn portable Agent Skills (dùng cho Upload Folder & Gemini CLI) |
+| `interactive-slides/scripts/build_web.py` | 85.0 KB | Trình build Python 3 stdlib (tự cắt gọn KaTeX/widget, trích ảnh PPTX, tự kiểm chứng) |
+| `interactive-slides/assets/TEMPLATE-offline.html` | 1330.4 KB | Khung runtime Reveal.js + KaTeX + 19 widget offline nhúng sẵn kèm sentinel cắt gọn |
+| `merge.html` | 792.7 KB | Công cụ ghép 1 tệp nén Gzip chạy offline trên trình duyệt khi không có Python sandbox |

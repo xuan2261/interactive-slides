@@ -18,10 +18,6 @@ export const DEFAULT_PROJECT_ROOT = path.resolve(__dirname, '..');
 /** Strict BCP-47 language tag pattern (e.g., vi, en, en-US, zh-Hans, pt-BR) */
 export const BCP47_LANG_RE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/i;
 
-/** Quote-aware opening HTML tag scanner (self-contained to avoid circular imports) */
-const TAG_OPEN_RE = /<([a-zA-Z][a-zA-Z0-9-]*)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
-const ATTR_PAIR_RE = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-
 /** Safe fallback manifest when runtime/packs.json is absent or unreadable */
 export const DEFAULT_PACKS_CONFIG = Object.freeze({
   schemaVersion: '1.0',
@@ -124,13 +120,15 @@ export const DEFAULT_PACKS_CONFIG = Object.freeze({
       id: 'general',
       defaultLang: 'vi',
       logo: 'none',
-      requireKtbc: false
+      requireKtbc: false,
+      minQuizzes: 2
     },
     hvhq: {
       id: 'hvhq',
       defaultLang: 'vi',
       logo: 'hvhq',
-      requireKtbc: true
+      requireKtbc: true,
+      minQuizzes: 3
     }
   }
 });
@@ -192,18 +190,42 @@ export function loadPacksConfig(projectRoot = DEFAULT_PROJECT_ROOT) {
       mergedPacks.core = fallback.packs.core;
     }
 
+    const mergedProfiles = { ...fallback.profiles };
+    if (parsed.profiles && typeof parsed.profiles === 'object') {
+      for (const [profId, def] of Object.entries(parsed.profiles)) {
+        if (!def || typeof def !== 'object') continue;
+        mergedProfiles[profId] = {
+          ...(fallback.profiles[profId] || {}),
+          ...def,
+          id: def.id || profId
+        };
+      }
+    }
+
     return {
       ...fallback,
       ...parsed,
       packs: mergedPacks,
-      profiles: {
-        ...fallback.profiles,
-        ...(parsed.profiles && typeof parsed.profiles === 'object' ? parsed.profiles : {})
-      }
+      profiles: mergedProfiles
     };
   } catch {
     return cloneJson(DEFAULT_PACKS_CONFIG);
   }
+}
+
+/** Return profile configuration object for profileId (or null if unknown) */
+export function getProfileConfig(profileId, projectRoot = DEFAULT_PROJECT_ROOT) {
+  const cfg = loadPacksConfig(projectRoot);
+  const profiles = cfg.profiles || {};
+  const rawKey = String(profileId || '').trim();
+  if (rawKey && Object.prototype.hasOwnProperty.call(profiles, rawKey)) {
+    return profiles[rawKey];
+  }
+  const lowerKey = rawKey.toLowerCase();
+  if (lowerKey && Object.prototype.hasOwnProperty.call(profiles, lowerKey)) {
+    return profiles[lowerKey];
+  }
+  return null;
 }
 
 /** Return Set of all canonical widget IDs across core and every declared pack (19 currently) */
@@ -232,20 +254,6 @@ export function getExerciseWidgets(projectRoot = DEFAULT_PROJECT_ROOT) {
     }
   }
   return exercises;
-}
-
-/** Parse HTML opening tag attributes into lowercase key -> value map */
-function parseAttrsLocal(attrString) {
-  const attrs = {};
-  const cleaned = String(attrString || '').replace(/\/\s*$/, '');
-  ATTR_PAIR_RE.lastIndex = 0;
-  let m;
-  while ((m = ATTR_PAIR_RE.exec(cleaned)) !== null) {
-    const name = m[1].toLowerCase();
-    const val = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : (m[4] !== undefined ? m[4] : ''));
-    attrs[name] = val;
-  }
-  return attrs;
 }
 
 /**
@@ -322,6 +330,259 @@ function matchesSelectorDescriptor(tag, classesSet, attrs, desc) {
 }
 
 /**
+ * Strip HTML5 comments in O(N) time, handling abrupt comments (<!-->, <!--->),
+ * normal/bang comments (<!--...--!?>), and unclosed comments (<!--...EOF).
+ */
+export function stripHtmlComments(html) {
+  const s = String(html || '');
+  if (!s.includes('<!--')) return s;
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    const start = s.indexOf('<!--', i);
+    if (start === -1) {
+      out += s.slice(i);
+      break;
+    }
+    out += s.slice(i, start);
+    const after = start + 4;
+    if (s.startsWith('>', after)) {
+      i = after + 1;
+    } else if (s.startsWith('->', after)) {
+      i = after + 2;
+    } else {
+      const closeNormal = s.indexOf('-->', after);
+      const closeBang = s.indexOf('--!>', after);
+      let closeEnd = -1;
+      if (closeNormal !== -1 && (closeBang === -1 || closeNormal <= closeBang)) {
+        closeEnd = closeNormal + 3;
+      } else if (closeBang !== -1) {
+        closeEnd = closeBang + 4;
+      }
+      if (closeEnd === -1) {
+        i = s.length;
+        break;
+      }
+      i = closeEnd;
+    }
+  }
+  return out;
+}
+
+/** Find the end index of an HTML5 comment starting at `start` (which points to `<!--`) */
+function findHtml5CommentEnd(s, start) {
+  const after = start + 4;
+  if (s.startsWith('>', after)) return after + 1;
+  if (s.startsWith('->', after)) return after + 2;
+  const closeNormal = s.indexOf('-->', after);
+  const closeBang = s.indexOf('--!>', after);
+  if (closeNormal !== -1 && (closeBang === -1 || closeNormal <= closeBang)) {
+    return closeNormal + 3;
+  }
+  if (closeBang !== -1) {
+    return closeBang + 4;
+  }
+  return s.length;
+}
+
+/**
+ * Strip HTML5 comments AND <script>...</script> AND <style>...</style> blocks
+ * in true document order (O(N), quote-aware for opening tag attributes).
+ */
+function stripCommentsScriptsStyles(html) {
+  const s = String(html || '');
+  if (!s) return '';
+  if (!/<(?:script|style)\b/i.test(s) && !s.includes('<!--')) return s;
+
+  const len = s.length;
+  let out = '';
+  let i = 0;
+
+  while (i < len) {
+    const lt = s.indexOf('<', i);
+    if (lt === -1) {
+      out += s.slice(i);
+      break;
+    }
+    out += s.slice(i, lt);
+
+    if (s.startsWith('<!--', lt)) {
+      i = findHtml5CommentEnd(s, lt);
+      continue;
+    }
+
+    if (lt + 1 < len && (s[lt + 1] === '!' || s[lt + 1] === '?')) {
+      const gt = s.indexOf('>', lt + 2);
+      const end = gt === -1 ? len : gt + 1;
+      out += s.slice(lt, end);
+      i = end;
+      continue;
+    }
+
+    if (lt + 1 < len && s[lt + 1] === '/') {
+      if (lt + 2 < len && /[A-Za-z]/.test(s[lt + 2])) {
+        const gt = s.indexOf('>', lt + 2);
+        const end = gt === -1 ? len : gt + 1;
+        out += s.slice(lt, end);
+        i = end;
+      } else {
+        out += '</';
+        i = lt + 2;
+      }
+      continue;
+    }
+
+    if (lt + 1 < len && /[A-Za-z]/.test(s[lt + 1])) {
+      let p = lt + 1;
+      while (p < len && !/[\s/>]/.test(s[p])) p++;
+      const tagLower = s.slice(lt + 1, p).toLowerCase();
+
+      // Parse opening tag attributes using HTML5 attribute state machine
+      const attrs = {};
+      while (p < len) {
+        while (p < len && (s[p] === '/' || /\s/.test(s[p]))) p++;
+        if (p >= len) break;
+        if (s[p] === '>') {
+          p++;
+          break;
+        }
+        const nameStart = p;
+        while (p < len && (p === nameStart ? !/[\s/>]/.test(s[p]) : !/[\s=/>]/.test(s[p]))) p++;
+        const attrName = s.slice(nameStart, p).toLowerCase();
+        while (p < len && /\s/.test(s[p])) p++;
+        let attrVal = '';
+        if (p < len && s[p] === '=') {
+          p++;
+          while (p < len && /\s/.test(s[p])) p++;
+          if (p < len && (s[p] === '"' || s[p] === "'")) {
+            const q = s[p++];
+            const valStart = p;
+            const qEnd = s.indexOf(q, p);
+            if (qEnd === -1) {
+              attrVal = s.slice(valStart);
+              p = len;
+            } else {
+              attrVal = s.slice(valStart, qEnd);
+              p = qEnd + 1;
+            }
+          } else {
+            const valStart = p;
+            while (p < len && !/[\s>]/.test(s[p])) p++;
+            attrVal = s.slice(valStart, p);
+          }
+        }
+        if (attrName && !Object.prototype.hasOwnProperty.call(attrs, attrName)) {
+          attrs[attrName] = attrVal;
+        }
+      }
+
+      if (tagLower === 'script' || tagLower === 'style') {
+        const closeRe = tagLower === 'script' ? /<\/script\s*>/gi : /<\/style\s*>/gi;
+        closeRe.lastIndex = p;
+        const cm = closeRe.exec(s);
+        i = cm ? cm.index + cm[0].length : len;
+      } else {
+        out += s.slice(lt, p);
+        i = p;
+      }
+      continue;
+    }
+
+    out += '<';
+    i = lt + 1;
+  }
+
+  return out;
+}
+
+/** O(N) HTML5 opening-tag scanner (skips HTML5 comments, <script>, and <style> bodies) */
+function scanOpenTagsLocal(html) {
+  const s = String(html || '');
+  const len = s.length;
+  const result = [];
+  let i = 0;
+
+  while (i < len) {
+    const lt = s.indexOf('<', i);
+    if (lt === -1) break;
+
+    if (s.startsWith('<!--', lt)) {
+      i = findHtml5CommentEnd(s, lt);
+      continue;
+    }
+    if (lt + 1 < len && (s[lt + 1] === '!' || s[lt + 1] === '?')) {
+      const gt = s.indexOf('>', lt + 2);
+      i = gt === -1 ? len : gt + 1;
+      continue;
+    }
+    if (lt + 1 < len && s[lt + 1] === '/') {
+      if (lt + 2 < len && /[A-Za-z]/.test(s[lt + 2])) {
+        const gt = s.indexOf('>', lt + 2);
+        i = gt === -1 ? len : gt + 1;
+      } else {
+        i = lt + 2;
+      }
+      continue;
+    }
+    if (lt + 1 < len && /[A-Za-z]/.test(s[lt + 1])) {
+      let p = lt + 1;
+      while (p < len && !/[\s/>]/.test(s[p])) p++;
+      const tag = s.slice(lt + 1, p).toLowerCase();
+      const attrs = {};
+      while (p < len) {
+        while (p < len && (s[p] === '/' || /\s/.test(s[p]))) p++;
+        if (p >= len) break;
+        if (s[p] === '>') {
+          p++;
+          break;
+        }
+        const nameStart = p;
+        while (p < len && (p === nameStart ? !/[\s/>]/.test(s[p]) : !/[\s=/>]/.test(s[p]))) p++;
+        const attrName = s.slice(nameStart, p).toLowerCase();
+        while (p < len && /\s/.test(s[p])) p++;
+        let attrVal = '';
+        if (p < len && s[p] === '=') {
+          p++;
+          while (p < len && /\s/.test(s[p])) p++;
+          if (p < len && (s[p] === '"' || s[p] === "'")) {
+            const q = s[p++];
+            const valStart = p;
+            const qEnd = s.indexOf(q, p);
+            if (qEnd === -1) {
+              attrVal = s.slice(valStart);
+              p = len;
+            } else {
+              attrVal = s.slice(valStart, qEnd);
+              p = qEnd + 1;
+            }
+          } else {
+            const valStart = p;
+            while (p < len && !/[\s>]/.test(s[p])) p++;
+            attrVal = s.slice(valStart, p);
+          }
+        }
+        if (attrName && !Object.prototype.hasOwnProperty.call(attrs, attrName)) {
+          attrs[attrName] = attrVal;
+        }
+      }
+      result.push({ tag, attrs });
+      if (tag === 'script' || tag === 'style') {
+        const closeRe = tag === 'script' ? /<\/script\s*>/gi : /<\/style\s*>/gi;
+        closeRe.lastIndex = p;
+        const cm = closeRe.exec(s);
+        i = cm ? cm.index + cm[0].length : len;
+      } else {
+        i = p;
+      }
+      continue;
+    }
+    i = lt + 1;
+  }
+
+  return result;
+}
+
+/**
  * Detect which optional subject packs are used in slide HTML by inspecting BOTH
  * canonical `data-widget="<id>"` attributes AND each pack's `legacySelectors`.
  * Excludes the always-loaded `core` pack.
@@ -344,17 +605,10 @@ export function detectUsedPacks(slidesHtml, projectRoot = DEFAULT_PROJECT_ROOT) 
   }
   if (packMatchers.length === 0) return used;
 
-  // Strip comments, <script>, and <style> bodies so commented-out or JS strings never false-trigger
-  const cleaned = String(slidesHtml)
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<script\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\s\S]*?<\/script\s*>/gi, '')
-    .replace(/<style\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\s\S]*?<\/style\s*>/gi, '');
+  // Strip HTML5 comments, <script>, and <style> bodies so commented-out or JS strings never false-trigger
+  const cleaned = stripHtmlComments(stripCommentsScriptsStyles(slidesHtml));
 
-  TAG_OPEN_RE.lastIndex = 0;
-  let m;
-  while ((m = TAG_OPEN_RE.exec(cleaned)) !== null) {
-    const tag = m[1].toLowerCase();
-    const attrs = parseAttrsLocal(m[2]);
+  for (const { tag, attrs } of scanOpenTagsLocal(cleaned)) {
     const widgetId = (attrs['data-widget'] || '').trim();
     const classList = (attrs.class || '').split(/\s+/).filter(Boolean);
     const classesSet = new Set(classList);
@@ -386,7 +640,8 @@ export function detectUsedPacks(slidesHtml, projectRoot = DEFAULT_PROJECT_ROOT) 
  * Returns true if text mentions "Học viện Hải quân", "HVHQ", "hvhq-logo", or "CĐR1".
  */
 export function detectHvhqContext(title, slidesHtml) {
-  const combined = `${String(title || '')}\n${String(slidesHtml || '')}`.normalize('NFC');
+  const cleanedSlides = stripCommentsScriptsStyles(slidesHtml);
+  const combined = `${String(title || '')}\n${cleanedSlides}`.normalize('NFC');
   if (!combined.trim()) return false;
   return (
     /học\s+viện\s+hải\s+quân/i.test(combined) ||

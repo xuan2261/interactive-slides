@@ -15,7 +15,8 @@
     "broken_images": [],
     "widget_errors": 0,
     "katex_errors": 0,
-    "logo_h2_overlaps": []
+    "logo_h2_overlaps": [],
+    "logo_indent_leaks": []
   },
   "plugin_checks": {
     "passed": true,
@@ -64,7 +65,7 @@
     "random_picker": {
       "present": true,
       "passed": true,
-      "picked": "6"
+      "picked": "5"
     }
   },
   "font_scale_56px": {
@@ -106,7 +107,7 @@
           "rectHeight": 705.6,
           "scrollWidth": 1280,
           "clientWidth": 1280,
-          "scrollHeight": 2288,
+          "scrollHeight": 2369,
           "clientHeight": 720,
           "overflowY": "auto",
           "hasOverflowClass": true,
@@ -127,7 +128,7 @@
           "rectHeight": 705.6,
           "scrollWidth": 1280,
           "clientWidth": 1280,
-          "scrollHeight": 2299,
+          "scrollHeight": 2366,
           "clientHeight": 720,
           "overflowY": "auto",
           "hasOverflowClass": true,
@@ -169,7 +170,7 @@
           "rectHeight": 705.6,
           "scrollWidth": 1280,
           "clientWidth": 1280,
-          "scrollHeight": 2291,
+          "scrollHeight": 2428,
           "clientHeight": 720,
           "overflowY": "auto",
           "hasOverflowClass": true,

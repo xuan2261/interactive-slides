@@ -16,8 +16,12 @@ import {
   getCanonicalWidgets,
   getExerciseWidgets,
   detectUsedPacks,
-  isValidBcp47Lang
+  isValidBcp47Lang,
+  stripHtmlComments,
+  getProfileConfig
 } from './packs.mjs';
+
+export { stripHtmlComments };
 
 export const CANONICAL_WIDGETS = getCanonicalWidgets();
 
@@ -31,59 +35,374 @@ const LEGACY_EXERCISE_CLASSES = [
   'td-exercise'
 ];
 
+const URL_ATTRS = new Set(['href', 'xlink:href', 'src', 'action', 'formaction', 'data', 'poster']);
+const FORBIDDEN_SLIDE_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'base']);
+
 export function decodeHtmlEntities(str) {
-  return String(str || '')
-    .replace(/&quot;/g, '"')
-    .replace(/&#34;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
+  return String(str || '').replace(
+    /&(quot|apos|lt|gt|amp|#(\d+)|#x([0-9a-fA-F]+));/g,
+    (full, body, dec, hex) => {
+      if (dec !== undefined) {
+        const cp = parseInt(dec, 10);
+        return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : full;
+      }
+      if (hex !== undefined) {
+        const cp = parseInt(hex, 16);
+        return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : full;
+      }
+      switch (body) {
+        case 'quot': return '"';
+        case 'apos': return "'";
+        case 'lt': return '<';
+        case 'gt': return '>';
+        case 'amp': return '&';
+        default: return full;
+      }
+    }
+  );
+}
+
+/** Check whether an attribute URL value uses javascript:, vbscript:, or dangerous data: schemes */
+function isDangerousUrl(val) {
+  const decoded = String(val || '')
+    .replace(/&(?:colon|tab|newline);/gi, (m) => (m.toLowerCase() === '&colon;' ? ':' : ' '))
+    .replace(/&#(\d+);?/g, (_, dec) => {
+      const cp = parseInt(dec, 10);
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#x([0-9a-fA-F]+);?/gi, (_, hex) => {
+      const cp = parseInt(hex, 16);
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    });
+  const norm = decodeHtmlEntities(decoded).replace(/[\x00-\x20]+/g, '');
+  return /^(?:javascript|vbscript):/i.test(norm) || /^data:(?:text\/html|application\/xhtml)/i.test(norm);
+}
+
+/**
+ * Parse HTML5 attributes from `s[start..end)` following the HTML5 tokenizer rules:
+ * - Skips whitespace and `/` between attributes
+ * - Reads attribute name (`[^\s=/>]+`, allowing leading `=` if malformed)
+ * - Reads value after `=` as quoted ONLY if `"` or `'` immediately follows `=` (after optional ws);
+ *   otherwise reads unquoted value until whitespace or `>`
+ */
+function parseHtml5AttrLoop(s, start, len, stopAtGt) {
+  const attrs = {};
+  const attrEntries = [];
+  let selfClosing = false;
+  let p = start;
+
+  while (p < len) {
+    let sawSlash = false;
+    while (p < len && (s[p] === '/' || /\s/.test(s[p]))) {
+      sawSlash = s[p] === '/';
+      p++;
+    }
+    if (p >= len) break;
+    if (stopAtGt && s[p] === '>') {
+      selfClosing = sawSlash;
+      p++;
+      break;
+    }
+
+    const nameStart = p;
+    while (p < len && (p === nameStart ? !/[\s/>]/.test(s[p]) : !/[\s=/>]/.test(s[p]))) {
+      p++;
+    }
+    const attrName = s.slice(nameStart, p).toLowerCase();
+
+    let attrVal = '';
+    while (p < len && /\s/.test(s[p])) {
+      p++;
+    }
+    if (p < len && s[p] === '=') {
+      p++;
+      while (p < len && /\s/.test(s[p])) {
+        p++;
+      }
+      if (p < len && (s[p] === '"' || s[p] === "'")) {
+        const quote = s[p++];
+        const valStart = p;
+        const closeQuote = s.indexOf(quote, p);
+        if (closeQuote === -1) {
+          attrVal = s.slice(valStart);
+          p = len;
+        } else {
+          attrVal = s.slice(valStart, closeQuote);
+          p = closeQuote + 1;
+        }
+      } else {
+        const valStart = p;
+        while (p < len && !/[\s>]/.test(s[p])) {
+          p++;
+        }
+        attrVal = s.slice(valStart, p);
+      }
+    }
+
+    if (attrName) {
+      attrEntries.push([attrName, attrVal]);
+      if (!Object.prototype.hasOwnProperty.call(attrs, attrName)) {
+        attrs[attrName] = attrVal;
+      }
+    }
+  }
+
+  return { attrs, attrEntries, selfClosing, endPos: p };
 }
 
 export function parseTagAttrs(attrString) {
-  const attrs = {};
-  const cleaned = String(attrString || '').replace(/\/\s*$/, '');
-  const re = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-  let m;
-  while ((m = re.exec(cleaned)) !== null) {
-    const name = m[1].toLowerCase();
-    const val = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : (m[4] !== undefined ? m[4] : ''));
-    attrs[name] = val;
+  if (attrString && typeof attrString === 'object' && !Array.isArray(attrString)) {
+    return { ...attrString };
   }
-  return attrs;
+  const s = String(attrString || '');
+  return parseHtml5AttrLoop(s, 0, s.length, false).attrs;
 }
 
-/** Quote-aware opening HTML tag regex (handles > inside quoted attributes like data-config or alt="A -> B") */
+/** Quote-aware opening HTML tag regex (kept exported for compatibility) */
 export const OPEN_TAG_RE = /<([a-zA-Z][a-zA-Z0-9-]*)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
 
-/** Keep opening <script ...> and <style ...> tags, strip their inner code bodies (quote-aware) */
-export function stripScriptAndStyleBodies(html) {
-  return String(html || '')
-    .replace(/<script\b((?:"[^"]*"|'[^']*'|[^>"'])*)>[\s\S]*?<\/script\s*>/gi, '<script$1></script>')
-    .replace(/<style\b((?:"[^"]*"|'[^']*'|[^>"'])*)>[\s\S]*?<\/style\s*>/gi, '<style$1></style>');
+/** Find HTML5 comment end index starting at `<!--` */
+function findHtml5CommentEnd(s, start) {
+  const after = start + 4;
+  if (s.startsWith('>', after)) return after + 1;
+  if (s.startsWith('->', after)) return after + 2;
+  const closeNormal = s.indexOf('-->', after);
+  const closeBang = s.indexOf('--!>', after);
+  if (closeNormal !== -1 && (closeBang === -1 || closeNormal <= closeBang)) {
+    return closeNormal + 3;
+  }
+  if (closeBang !== -1) {
+    return closeBang + 4;
+  }
+  return s.length;
 }
 
-/** Extract all leaf <section> slides using a quote-aware tag scanner and proper nesting stack */
+/** Internal O(N) HTML5 tag & comment scanner */
+function scanHtmlTagsInternal(html, { skipRawText = true } = {}) {
+  const s = String(html || '');
+  const len = s.length;
+  const tags = [];
+  const comments = [];
+  let i = 0;
+
+  while (i < len) {
+    const lt = s.indexOf('<', i);
+    if (lt === -1) break;
+
+    // 1. HTML5 comments: <!-->, <!--->, <!--...--!?>, or unclosed <!-- to EOF
+    if (s.startsWith('<!--', lt)) {
+      const cEnd = findHtml5CommentEnd(s, lt);
+      comments.push([lt, cEnd]);
+      i = cEnd;
+      continue;
+    }
+
+    // 2. DOCTYPE / bogus comment <!...> or processing instruction <?...>
+    if (lt + 1 < len && (s[lt + 1] === '!' || s[lt + 1] === '?')) {
+      const gt = s.indexOf('>', lt + 2);
+      i = gt === -1 ? len : gt + 1;
+      continue;
+    }
+
+    // 3. Closing tag </name...>
+    if (lt + 1 < len && s[lt + 1] === '/') {
+      if (lt + 2 < len && /[A-Za-z]/.test(s[lt + 2])) {
+        let p = lt + 2;
+        while (p < len && !/[\s/>]/.test(s[p])) {
+          p++;
+        }
+        const rawTag = s.slice(lt + 2, p);
+        const tag = rawTag.toLowerCase();
+        const gt = s.indexOf('>', p);
+        const end = gt === -1 ? len : gt + 1;
+        tags.push({
+          tag,
+          rawTag,
+          isClose: true,
+          selfClosing: false,
+          attrs: {},
+          attrEntries: [],
+          start: lt,
+          end,
+          raw: s.slice(lt, end)
+        });
+        i = end;
+      } else {
+        i = lt + 2;
+      }
+      continue;
+    }
+
+    // 4. Opening tag <name ...>
+    if (lt + 1 < len && /[A-Za-z]/.test(s[lt + 1])) {
+      let p = lt + 1;
+      while (p < len && !/[\s/>]/.test(s[p])) {
+        p++;
+      }
+      const rawTag = s.slice(lt + 1, p);
+      const tag = rawTag.toLowerCase();
+      const parsed = parseHtml5AttrLoop(s, p, len, true);
+      const end = parsed.endPos;
+      const token = {
+        tag,
+        rawTag,
+        isClose: false,
+        selfClosing: parsed.selfClosing,
+        attrs: parsed.attrs,
+        attrEntries: parsed.attrEntries,
+        start: lt,
+        end,
+        raw: s.slice(lt, end)
+      };
+      tags.push(token);
+      i = end;
+
+      if (skipRawText && (tag === 'script' || tag === 'style')) {
+        const closeRe = tag === 'script' ? /<\/script\s*>/gi : /<\/style\s*>/gi;
+        closeRe.lastIndex = i;
+        const cm = closeRe.exec(s);
+        if (cm) {
+          token.rawBody = s.slice(i, cm.index);
+          token.closeStart = cm.index;
+          token.rawEnd = cm.index + cm[0].length;
+          i = token.rawEnd;
+        } else {
+          token.rawBody = s.slice(i);
+          token.closeStart = len;
+          token.rawEnd = len;
+          i = len;
+        }
+      }
+      continue;
+    }
+
+    // Plain '<' in text
+    i = lt + 1;
+  }
+
+  return { tags, comments };
+}
+
+/**
+ * Deterministic O(N) HTML5 tag tokenizer.
+ * Skips HTML5 comments (<!-->, <!--->, <!--...--!?>, unclosed <!--) and parses tags/attributes.
+ */
+export function scanHtmlTags(html, { skipRawText = true } = {}) {
+  return scanHtmlTagsInternal(html, { skipRawText }).tags;
+}
+
+/** Slice `src[start..end)` while excluding any overlapping `[cStart, cEnd)` comment spans */
+function sliceWithoutCommentSpans(src, start, end, comments) {
+  if (comments.length === 0) return src.slice(start, end);
+  let out = '';
+  let cursor = start;
+  for (let idx = 0; idx < comments.length; idx++) {
+    const [cs, ce] = comments[idx];
+    if (ce <= start) continue;
+    if (cs >= end) break;
+    if (cs > cursor) {
+      out += src.slice(cursor, cs);
+    }
+    if (ce > cursor) {
+      cursor = ce;
+    }
+    if (cursor >= end) break;
+  }
+  if (cursor < end) {
+    out += src.slice(cursor, end);
+  }
+  return out;
+}
+
+/** Keep opening <script ...> and <style ...> tags, strip their inner code bodies (HTML5-safe) */
+export function stripScriptAndStyleBodies(html) {
+  const s = String(html || '');
+  const tags = scanHtmlTags(s, { skipRawText: true });
+  let out = '';
+  let cursor = 0;
+  for (const t of tags) {
+    if (!t.isClose && (t.tag === 'script' || t.tag === 'style') && t.closeStart !== undefined) {
+      if (t.end > cursor) {
+        out += s.slice(cursor, t.end);
+      }
+      cursor = t.closeStart;
+    }
+  }
+  out += s.slice(cursor);
+  return out;
+}
+
+/**
+ * Locate `<div class="slides">...</div>` via scanHtmlTags and track `<div>`/`</div>` nesting.
+ * Returns `{ start, end, outerStart, outerEnd, innerHtml }` or `null` if not found.
+ */
+export function extractSlidesRegion(html) {
+  const s = String(html || '');
+  const tags = scanHtmlTags(s, { skipRawText: true });
+  let depth = 0;
+  let innerStart = -1;
+  let outerStart = -1;
+
+  for (const t of tags) {
+    if (t.tag !== 'div') continue;
+    if (depth === 0) {
+      if (!t.isClose) {
+        const classes = (t.attrs.class || '').split(/\s+/).filter(Boolean);
+        if (classes.includes('slides')) {
+          depth = 1;
+          innerStart = t.end;
+          outerStart = t.start;
+        }
+      }
+    } else {
+      if (!t.isClose) {
+        depth++;
+      } else {
+        depth--;
+        if (depth === 0) {
+          return {
+            start: innerStart,
+            end: t.start,
+            outerStart,
+            outerEnd: t.end,
+            innerHtml: s.slice(innerStart, t.start)
+          };
+        }
+      }
+    }
+  }
+
+  if (depth > 0 && innerStart !== -1) {
+    return {
+      start: innerStart,
+      end: s.length,
+      outerStart,
+      outerEnd: s.length,
+      innerHtml: s.slice(innerStart)
+    };
+  }
+
+  return null;
+}
+
+/** Extract all leaf <section> slides using scanHtmlTags and proper nesting stack */
 export function extractLeafSections(htmlNoScripts) {
-  const clean = String(htmlNoScripts || '').replace(/<!--[\s\S]*?-->/g, '');
-  // Consume ALL HTML tags quote-aware so "<section>...</section>" inside data-config never fools nesting
-  const tokenRe = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
+  const clean = String(htmlNoScripts || '');
+  const { tags, comments } = scanHtmlTagsInternal(clean, { skipRawText: true });
   const stack = [];
   const allSections = [];
-  let m;
 
-  while ((m = tokenRe.exec(clean)) !== null) {
-    if (m[2].toLowerCase() !== 'section') continue;
-    const isClose = m[1] === '/';
-    if (!isClose) {
+  for (const t of tags) {
+    if (t.tag !== 'section') continue;
+    if (!t.isClose) {
+      const rawTail = t.raw.slice(1 + t.rawTag.length);
+      const rawAttrs = rawTail.endsWith('>') ? rawTail.slice(0, -1) : rawTail;
       const node = {
-        attrs: m[3] || '',
-        openStart: m.index,
-        contentStart: m.index + m[0].length,
+        attrs: rawAttrs,
+        attrMap: t.attrs,
+        attrEntries: t.attrEntries,
+        openStart: t.start,
+        contentStart: t.end,
         hasChildSection: false
       };
       if (stack.length > 0) {
@@ -92,10 +411,10 @@ export function extractLeafSections(htmlNoScripts) {
       stack.push(node);
     } else if (stack.length > 0) {
       const node = stack.pop();
-      node.contentEnd = m.index;
-      node.closeEnd = m.index + m[0].length;
-      node.innerHtml = clean.slice(node.contentStart, node.contentEnd);
-      node.outerHtml = clean.slice(node.openStart, node.closeEnd);
+      node.contentEnd = t.start;
+      node.closeEnd = t.end;
+      node.innerHtml = sliceWithoutCommentSpans(clean, node.contentStart, node.contentEnd, comments);
+      node.outerHtml = sliceWithoutCommentSpans(clean, node.openStart, node.closeEnd, comments);
       allSections.push(node);
     }
   }
@@ -104,6 +423,33 @@ export function extractLeafSections(htmlNoScripts) {
   return allSections
     .filter((s) => !s.hasChildSection)
     .sort((a, b) => a.openStart - b.openStart);
+}
+
+/** Extract top-level <section> outer ranges when <div class="slides"> is absent */
+function extractTopLevelSectionRanges(html) {
+  const s = String(html || '');
+  const tags = scanHtmlTags(s, { skipRawText: true });
+  const ranges = [];
+  let depth = 0;
+  let openStart = -1;
+
+  for (const t of tags) {
+    if (t.tag !== 'section') continue;
+    if (!t.isClose) {
+      if (depth === 0) openStart = t.start;
+      depth++;
+    } else if (depth > 0) {
+      depth--;
+      if (depth === 0) {
+        ranges.push({ baseOffset: openStart, html: s.slice(openStart, t.end) });
+        openStart = -1;
+      }
+    }
+  }
+  if (depth > 0 && openStart !== -1) {
+    ranges.push({ baseOffset: openStart, html: s.slice(openStart) });
+  }
+  return ranges;
 }
 
 /** Validate a quiz configuration object (canonical or legacy) */
@@ -178,7 +524,7 @@ function validateQuizConfig(cfg, label, errors) {
  */
 export function validateDeck(html, options = {}) {
   const {
-    minQuizzes = 3,
+    minQuizzes = undefined,
     strict = false,
     outlinePath = null,
     profile = 'auto'
@@ -191,25 +537,63 @@ export function validateDeck(html, options = {}) {
 
   const errors = [];
   const warnings = [];
+  const src = String(html || '');
 
-  const htmlNoBodies = stripScriptAndStyleBodies(html);
-  const htmlNoComments = htmlNoBodies.replace(/<!--[\s\S]*?-->/g, '');
+  const tags = scanHtmlTags(src, { skipRawText: true });
+  const htmlNoBodies = stripScriptAndStyleBodies(src);
+  const htmlNoComments = stripHtmlComments(htmlNoBodies);
   const sections = extractLeafSections(htmlNoBodies);
+  const slidesRegionObj = extractSlidesRegion(src);
 
-  // 1. Quote-aware scan of ALL tags for offline violations, <html> lang, <meta viewport>, .hvhq-logo, and <img> alt
+  // 1. HTML5-aware scan of ALL tags for offline violations, <html> lang, <meta viewport>, .hvhq-logo, <img> alt, and attribute security
   const externalRe = /^(?:https?:)?\/\//i;
   let htmlTagFound = false;
   let htmlLang = '';
   let viewportCount = 0;
   let imgIndex = 0;
   let hasHvhqLogo = false;
+  const reportedAttrSecurity = new Set();
 
-  for (const m of htmlNoComments.matchAll(OPEN_TAG_RE)) {
-    const tag = m[1].toLowerCase();
-    const attrs = parseTagAttrs(m[2]);
-    const tagClasses = (attrs.class || '').split(/\s+/).filter(Boolean);
-    if (tagClasses.includes('hvhq-logo')) {
-      hasHvhqLogo = true;
+  for (const t of tags) {
+    if (t.isClose) continue;
+    const tag = t.tag;
+    const attrs = t.attrs;
+
+    for (const [k, v] of t.attrEntries) {
+      if (k === 'class') {
+        const clsList = v.split(/\s+/).filter(Boolean);
+        if (clsList.includes('hvhq-logo')) {
+          hasHvhqLogo = true;
+        }
+      }
+      if (/^on[a-z]/i.test(k)) {
+        const key = `${t.start}:on:${k}`;
+        if (!reportedAttrSecurity.has(key)) {
+          reportedAttrSecurity.add(key);
+          errors.push(`Inline event handler attribute "${k}" on <${tag}> is forbidden (security policy).`);
+        }
+      } else if (k === 'srcdoc') {
+        const key = `${t.start}:srcdoc`;
+        if (!reportedAttrSecurity.has(key)) {
+          reportedAttrSecurity.add(key);
+          errors.push(`Attribute "srcdoc" on <${tag}> is forbidden (security policy).`);
+        }
+      }
+      if (URL_ATTRS.has(k) && isDangerousUrl(v)) {
+        const key = `${t.start}:url:${k}`;
+        if (!reportedAttrSecurity.has(key)) {
+          reportedAttrSecurity.add(key);
+          errors.push(`Dangerous URL scheme in ${k}="${v.slice(0, 60)}" on <${tag}> is forbidden (security policy).`);
+        }
+      }
+      if (k === 'style') {
+        for (const um of v.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)/gi)) {
+          const u = (um[1] ?? um[2] ?? um[3] ?? '').trim();
+          if (externalRe.test(u)) {
+            errors.push(`External CSS url() in inline style forbidden (offline-first): url("${u}")`);
+          }
+        }
+      }
     }
 
     if (tag === 'html') {
@@ -220,55 +604,62 @@ export function validateDeck(html, options = {}) {
         viewportCount++;
       }
     } else if (tag === 'script') {
-      if (attrs.src && externalRe.test(attrs.src.trim())) {
-        errors.push(`External script URL forbidden (offline-first): <script src="${attrs.src}">`);
+      for (const [k, v] of t.attrEntries) {
+        if (k === 'src' && v && externalRe.test(v.trim())) {
+          errors.push(`External script URL forbidden (offline-first): <script src="${v}">`);
+        }
       }
     } else if (tag === 'link') {
-      if (attrs.href && externalRe.test(attrs.href.trim())) {
-        errors.push(`External link URL forbidden (offline-first): <link href="${attrs.href}">`);
+      for (const [k, v] of t.attrEntries) {
+        if (k === 'href' && v && externalRe.test(v.trim())) {
+          errors.push(`External link URL forbidden (offline-first): <link href="${v}">`);
+        }
       }
     } else if (tag === 'img') {
       imgIndex++;
-      if (attrs.src && externalRe.test(attrs.src.trim())) {
-        errors.push(`External image URL forbidden (offline-first): <img src="${attrs.src}">`);
+      for (const [k, v] of t.attrEntries) {
+        if (k === 'src' && v && externalRe.test(v.trim())) {
+          errors.push(`External image URL forbidden (offline-first): <img src="${v}">`);
+        }
       }
       if (!attrs.alt || !attrs.alt.trim()) {
         const srcPreview = (attrs.src || '').slice(0, 60);
         errors.push(`Image #${imgIndex} is missing a non-empty alt attribute (src="${srcPreview}").`);
       }
     } else if (tag === 'iframe') {
-      if (attrs.src && externalRe.test(attrs.src.trim())) {
-        errors.push(`External iframe URL forbidden (offline-first): <iframe src="${attrs.src}">`);
+      for (const [k, v] of t.attrEntries) {
+        if (k === 'src' && v && externalRe.test(v.trim())) {
+          errors.push(`External iframe URL forbidden (offline-first): <iframe src="${v}">`);
+        }
       }
     } else if (tag === 'video' || tag === 'audio' || tag === 'source') {
-      if (attrs.src && externalRe.test(attrs.src.trim())) {
-        errors.push(`External ${tag} URL forbidden (offline-first): <${tag} src="${attrs.src}">`);
+      for (const [k, v] of t.attrEntries) {
+        if (k === 'src' && v && externalRe.test(v.trim())) {
+          errors.push(`External ${tag} URL forbidden (offline-first): <${tag} src="${v}">`);
+        }
+        if (k === 'poster' && v && externalRe.test(v.trim())) {
+          errors.push(`External ${tag} poster URL forbidden (offline-first): <${tag} poster="${v}">`);
+        }
       }
-      if (attrs.poster && externalRe.test(attrs.poster.trim())) {
-        errors.push(`External ${tag} poster URL forbidden (offline-first): <${tag} poster="${attrs.poster}">`);
-      }
-    }
-
-    // Check inline style="..." for external url(https?:...)
-    if (attrs.style) {
-      for (const um of attrs.style.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)/gi)) {
-        const u = (um[1] ?? um[2] ?? um[3] ?? '').trim();
-        if (externalRe.test(u)) {
-          errors.push(`External CSS url() in inline style forbidden (offline-first): url("${u}")`);
+    } else if (tag === 'embed' || tag === 'object' || tag === 'base') {
+      for (const [k, v] of t.attrEntries) {
+        if (
+          ((tag === 'embed' && k === 'src') ||
+            (tag === 'object' && k === 'data') ||
+            (tag === 'base' && k === 'href')) &&
+          v &&
+          externalRe.test(v.trim())
+        ) {
+          errors.push(`External ${tag} URL forbidden (offline-first): <${tag} ${k}="${v}">`);
         }
       }
     }
   }
 
-  // 1b. Check CSS @import and url(https?:...) inside <style> blocks (skipping HTML & CSS comments)
-  const htmlNoScriptBodies = String(html || '').replace(
-    /<script\b((?:"[^"]*"|'[^']*'|[^>"'])*)>[\s\S]*?<\/script\s*>/gi,
-    '<script$1></script>'
-  );
-  const styleBlockRe = /(<!--[\s\S]*?-->)|<style\b((?:"[^"]*"|'[^']*'|[^>"'])*)>([\s\S]*?)<\/style\s*>/gi;
-  for (const sm of htmlNoScriptBodies.matchAll(styleBlockRe)) {
-    if (sm[1]) continue; // skip HTML comments
-    const cssNoComments = String(sm[3] || '').replace(/\/\*[\s\S]*?\*\//g, '');
+  // 1b. Check CSS @import and url(https?:...) inside <style> blocks (HTML5-comment-aware via scanHtmlTags)
+  for (const t of tags) {
+    if (t.isClose || t.tag !== 'style') continue;
+    const cssNoComments = String(t.rawBody || '').replace(/\/\*[\s\S]*?\*\//g, '');
     for (const im of cssNoComments.matchAll(/@import\s+(?:url\(\s*)?(?:"([^"]+)"|'([^']+)'|([^\s;)]+))/gi)) {
       const target = (im[1] ?? im[2] ?? im[3] ?? '').trim();
       if (externalRe.test(target)) {
@@ -298,11 +689,11 @@ export function validateDeck(html, options = {}) {
     '@@QUIZ_ENGINE@@',
     '<!-- missing:'
   ];
-  // Check body-stripped HTML PLUS the raw <style id="theme-override"> block
-  const themeStyleMatch = html.match(
-    /<style\b(?:"[^"]*"|'[^']*'|[^>"'])*\bid\s*=\s*["']theme-override["'](?:"[^"]*"|'[^']*'|[^>"'])*>([\s\S]*?)<\/style\s*>/i
-  );
-  const markerSearchSpace = htmlNoBodies + '\n' + (themeStyleMatch ? themeStyleMatch[1] : '');
+  const themeOverrideBodies = tags
+    .filter((t) => !t.isClose && t.tag === 'style' && t.attrs.id === 'theme-override')
+    .map((t) => t.rawBody || '')
+    .join('\n');
+  const markerSearchSpace = htmlNoBodies + '\n' + themeOverrideBodies;
   for (const mk of markers) {
     if (markerSearchSpace.includes(mk)) {
       errors.push(`Leftover template marker detected: "${mk}"`);
@@ -326,8 +717,9 @@ export function validateDeck(html, options = {}) {
   const widgetsFound = {};
   let quizCount = 0;
 
-  for (const m of htmlNoComments.matchAll(OPEN_TAG_RE)) {
-    const attrs = parseTagAttrs(m[2]);
+  for (const t of tags) {
+    if (t.isClose) continue;
+    const attrs = t.attrs;
     const hasWidget = Object.prototype.hasOwnProperty.call(attrs, 'data-widget');
     const hasConfig = Object.prototype.hasOwnProperty.call(attrs, 'data-config');
     const classes = (attrs.class || '').split(/\s+/).filter(Boolean);
@@ -340,7 +732,7 @@ export function validateDeck(html, options = {}) {
         parsedCfg = JSON.parse(rawJson);
       } catch (err) {
         configValid = false;
-        const wName = hasWidget ? attrs['data-widget'] : m[1];
+        const wName = hasWidget ? attrs['data-widget'] : t.tag;
         errors.push(`Invalid JSON in data-config for "${wName}": ${err.message}`);
       }
     }
@@ -406,9 +798,24 @@ export function validateDeck(html, options = {}) {
     }
   }
 
-  // 6. Quiz count >= minQuizzes
-  if (quizCount < minQuizzes) {
-    const msg = `Quiz count is ${quizCount}, below recommended minimum ${minQuizzes}.`;
+  // Resolve effective validation profile FIRST (used for M5 profile-aware minQuizzes & pedagogy):
+  // 'auto' -> 'hvhq' if HTML has .hvhq-logo, any DTSo widget/legacy selector, or "Học viện Hải quân"; else 'general'.
+  const fullSlidesText = sections.map((s) => s.innerHtml).join('\n');
+  const usedPacks = detectUsedPacks(fullSlidesText);
+  const hasHvhqText = /học\s+viện\s+hải\s+quân/i.test(htmlNoComments.normalize('NFC'));
+  const resolvedProfile =
+    requestedProfile !== 'auto'
+      ? requestedProfile
+      : (hasHvhqLogo || usedPacks.has('dtso') || hasHvhqText ? 'hvhq' : 'general');
+
+  // 6. Quiz count >= effectiveMinQuizzes (profile-aware when omitted)
+  const effectiveMinQuizzes =
+    minQuizzes !== undefined && minQuizzes !== null
+      ? minQuizzes
+      : (getProfileConfig(resolvedProfile)?.minQuizzes ?? (resolvedProfile === 'general' ? 2 : 3));
+
+  if (quizCount < effectiveMinQuizzes) {
+    const msg = `Quiz count is ${quizCount}, below recommended minimum ${effectiveMinQuizzes}.`;
     if (strict) {
       errors.push(msg);
     } else {
@@ -416,46 +823,73 @@ export function validateDeck(html, options = {}) {
     }
   }
 
-  // 7. Per-section checks: security (<script>/<iframe>/on*=), max 1 interactive exercise, & speaker notes
+  // 7. Security scan across the entire slides region (including parent/leaf <section> & inter-section markup)
+  //    plus per-leaf-section exercise & speaker notes checks
+  const slideSecurityRegions = slidesRegionObj
+    ? [{ baseOffset: slidesRegionObj.start, html: slidesRegionObj.innerHtml }]
+    : extractTopLevelSectionRanges(src);
+  if (slideSecurityRegions.length === 0 && fullSlidesText) {
+    slideSecurityRegions.push({ baseOffset: -1, html: fullSlidesText });
+  }
+
+  for (const region of slideSecurityRegions) {
+    for (const t of scanHtmlTags(region.html, { skipRawText: false })) {
+      if (t.isClose) continue;
+      const absStart = region.baseOffset >= 0 ? region.baseOffset + t.start : -1;
+      const tag = t.tag;
+
+      if (FORBIDDEN_SLIDE_TAGS.has(tag)) {
+        errors.push(`<${tag}> tag is forbidden inside slides (security policy).`);
+      } else if (tag === 'meta' && t.attrEntries.some(([k]) => k === 'http-equiv')) {
+        errors.push(`<meta http-equiv> tag is forbidden inside slides (security policy).`);
+      }
+
+      for (const [attrName, attrVal] of t.attrEntries) {
+        if (/^on[a-z]/i.test(attrName)) {
+          const key = absStart >= 0 ? `${absStart}:on:${attrName}` : null;
+          if (!key || !reportedAttrSecurity.has(key)) {
+            if (key) reportedAttrSecurity.add(key);
+            errors.push(
+              `Inline event handler attribute "${attrName}" on <${tag}> is forbidden inside slides (security policy).`
+            );
+          }
+        } else if (attrName === 'srcdoc') {
+          const key = absStart >= 0 ? `${absStart}:srcdoc` : null;
+          if (!key || !reportedAttrSecurity.has(key)) {
+            if (key) reportedAttrSecurity.add(key);
+            errors.push(`Attribute "srcdoc" on <${tag}> is forbidden inside slides (security policy).`);
+          }
+        }
+
+        if (URL_ATTRS.has(attrName) && isDangerousUrl(attrVal)) {
+          const key = absStart >= 0 ? `${absStart}:url:${attrName}` : null;
+          if (!key || !reportedAttrSecurity.has(key)) {
+            if (key) reportedAttrSecurity.add(key);
+            errors.push(
+              `Dangerous URL scheme in ${attrName}="${attrVal.slice(0, 60)}" on <${tag}> is forbidden inside slides (security policy).`
+            );
+          }
+        }
+      }
+    }
+  }
+
   sections.forEach((sec, idx) => {
     const slideNum = idx + 1;
     let exerciseCount = 0;
     let hasSpeakerNotes = false;
 
-    const secAttrs = parseTagAttrs(sec.attrs || '');
-    for (const attrName of Object.keys(secAttrs)) {
-      if (/^on[a-z]+$/i.test(attrName)) {
-        errors.push(
-          `Slide #${slideNum}: inline event handler attribute "${attrName}" on <section> is forbidden (security policy).`
-        );
-      }
-    }
-
-    for (const m of sec.innerHtml.matchAll(OPEN_TAG_RE)) {
-      const tag = m[1].toLowerCase();
-      const attrs = parseTagAttrs(m[2]);
-      const wName = (attrs['data-widget'] || '').trim();
-      const classes = (attrs.class || '').split(/\s+/).filter(Boolean);
-
-      if (tag === 'script') {
-        errors.push(`Slide #${slideNum}: <script> tag is forbidden inside <section> (security policy).`);
-      } else if (tag === 'iframe') {
-        errors.push(`Slide #${slideNum}: <iframe> tag is forbidden inside <section> (security/offline policy).`);
-      }
-      for (const attrName of Object.keys(attrs)) {
-        if (/^on[a-z]+$/i.test(attrName)) {
-          errors.push(
-            `Slide #${slideNum}: inline event handler attribute "${attrName}" on <${tag}> is forbidden inside <section> (security policy).`
-          );
-        }
-      }
+    for (const t of scanHtmlTags(sec.innerHtml, { skipRawText: true })) {
+      if (t.isClose) continue;
+      const wName = (t.attrs['data-widget'] || '').trim();
+      const classes = (t.attrs.class || '').split(/\s+/).filter(Boolean);
 
       if (INTERACTIVE_EXERCISES.has(wName)) {
         exerciseCount++;
       } else if (!wName && LEGACY_EXERCISE_CLASSES.some((c) => classes.includes(c))) {
         exerciseCount++;
       }
-      if (tag === 'aside' && classes.includes('notes')) {
+      if (t.tag === 'aside' && classes.includes('notes')) {
         hasSpeakerNotes = true;
       }
     }
@@ -478,28 +912,25 @@ export function validateDeck(html, options = {}) {
   const hexColorRe = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/g;
   sections.forEach((sec, idx) => {
     const slideNum = idx + 1;
-    // Strip <svg ...>...</svg> blocks inside section
-    const noSvg = sec.outerHtml.replace(/<svg\b[\s\S]*?<\/svg>/gi, '');
-    for (const m of noSvg.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
-      const styleVal = m[1] !== undefined ? m[1] : m[2];
-      const hexMatches = styleVal.match(hexColorRe);
-      if (hexMatches && hexMatches.length > 0) {
-        errors.push(
-          `Slide #${slideNum}: hardcoded hex color (${hexMatches.join(', ')}) in inline style="${styleVal.slice(0, 80)}" — use CSS variables (var(--accent), etc.).`
-        );
+    let svgDepth = 0;
+    for (const t of scanHtmlTags(sec.outerHtml, { skipRawText: false })) {
+      if (t.tag === 'svg') {
+        if (!t.isClose && !t.selfClosing) svgDepth++;
+        else if (t.isClose && svgDepth > 0) svgDepth--;
+        continue;
+      }
+      if (svgDepth > 0 || t.isClose) continue;
+      for (const [k, v] of t.attrEntries) {
+        if (k !== 'style') continue;
+        const hexMatches = v.match(hexColorRe);
+        if (hexMatches && hexMatches.length > 0) {
+          errors.push(
+            `Slide #${slideNum}: hardcoded hex color (${hexMatches.join(', ')}) in inline style="${v.slice(0, 80)}" — use CSS variables (var(--accent), etc.).`
+          );
+        }
       }
     }
   });
-
-  // Resolve effective validation profile:
-  // 'auto' -> 'hvhq' if HTML has .hvhq-logo, any DTSo widget/legacy selector, or "Học viện Hải quân"; else 'general'.
-  const fullSlidesText = sections.map((s) => s.innerHtml).join('\n');
-  const usedPacks = detectUsedPacks(fullSlidesText);
-  const hasHvhqText = /học\s+viện\s+hải\s+quân/i.test(htmlNoComments.normalize('NFC'));
-  const resolvedProfile =
-    requestedProfile !== 'auto'
-      ? requestedProfile
-      : (hasHvhqLogo || usedPacks.has('dtso') || hasHvhqText ? 'hvhq' : 'general');
 
   // 10. Pedagogical structure checks (warnings in default mode, promoted to errors under --strict)
   const pushPedagogy = (msg) => {
@@ -560,7 +991,7 @@ export function validateDeck(html, options = {}) {
 
       // Collect explicit <!-- replaced-image: <filename> (...) --> declarations in the deck
       const replacedDeclared = new Set();
-      for (const rm of String(html || '').matchAll(/<!--\s*replaced-image\s*:\s*([^\s(,;>]+)(?:[\s\S]*?)-->/gi)) {
+      for (const rm of src.matchAll(/<!--\s*replaced-image\s*:\s*([^\s(,;>]+)(?:[\s\S]*?)-->/gi)) {
         const ref = rm[1].trim().replace(/\\/g, '/');
         if (ref) {
           replacedDeclared.add(ref);
@@ -672,7 +1103,7 @@ function runCli() {
   const deckPath = args._[0];
   if (args.help || !deckPath) {
     console.log(
-      'Usage: node scripts/validate.mjs <deck.html> [--profile auto|general|hvhq] [--min-quizzes 3] [--json] [--strict] [--outline <outline.json>]'
+      'Usage: node scripts/validate.mjs <deck.html> [--profile auto|general|hvhq] [--min-quizzes <n>] [--json] [--strict] [--outline <outline.json>]'
     );
     process.exit(args.help ? 0 : 1);
   }
@@ -684,11 +1115,17 @@ function runCli() {
   }
 
   const html = fs.readFileSync(absDeck, 'utf8');
-  const minQuizzes = args['min-quizzes'] !== undefined ? parseInt(args['min-quizzes'], 10) : 3;
+  let minQuizzes = undefined;
+  if (args['min-quizzes'] !== undefined) {
+    const parsedMin = parseInt(args['min-quizzes'], 10);
+    if (Number.isFinite(parsedMin)) {
+      minQuizzes = parsedMin;
+    }
+  }
   let report;
   try {
     report = validateDeck(html, {
-      minQuizzes: Number.isFinite(minQuizzes) ? minQuizzes : 3,
+      minQuizzes,
       strict: Boolean(args.strict),
       outlinePath: args.outline || null,
       profile: args.profile || 'auto'

@@ -22,10 +22,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   decodeHtmlEntities,
-  parseTagAttrs,
-  OPEN_TAG_RE,
   stripScriptAndStyleBodies,
-  extractLeafSections
+  extractLeafSections,
+  stripHtmlComments,
+  scanHtmlTags
 } from './validate.mjs';
 import { detectUsedPacks } from './packs.mjs';
 import {
@@ -55,24 +55,28 @@ export {
 /** Default registered subject-pack verifiers (extensible for future domain packs) */
 export const DEFAULT_VERIFIERS = [dtsoVerifier];
 
-/** Parse a finite numeric target from a number or numeric string */
+/** Parse a finite numeric target from a number or numeric string (supporting single comma decimals like "9,81") */
 function isFiniteNumericTarget(val) {
   if (typeof val === 'number') return Number.isFinite(val);
   if (typeof val === 'string') {
-    const trimmed = val.trim();
+    let trimmed = val.trim();
     if (!trimmed) return false;
+    if (!trimmed.includes('.') && trimmed.indexOf(',') !== -1 && trimmed.indexOf(',') === trimmed.lastIndexOf(',')) {
+      trimmed = trimmed.replace(',', '.');
+    }
     return Number.isFinite(Number(trimmed));
   }
   return false;
 }
 
-/** Collect all canonical `[data-widget="quiz"]` and legacy `.quiz` definitions from stripped HTML */
-function collectQuizzes(htmlNoComments) {
+/** Collect all canonical `[data-widget="quiz"]` and legacy `.quiz` definitions using HTML5-aware scanHtmlTags */
+function collectQuizzes(htmlInput) {
   const quizzes = [];
   let quizCount = 0;
 
-  for (const m of htmlNoComments.matchAll(OPEN_TAG_RE)) {
-    const attrs = parseTagAttrs(m[2]);
+  for (const t of scanHtmlTags(htmlInput, { skipRawText: true })) {
+    if (t.isClose) continue;
+    const attrs = t.attrs;
     const wName = (attrs['data-widget'] || '').trim();
     const classes = (attrs.class || '').split(/\s+/).filter(Boolean);
 
@@ -246,10 +250,10 @@ export function checkDeckLogic(html, options = {}) {
   };
 
   const htmlNoBodies = stripScriptAndStyleBodies(html);
-  const htmlNoComments = htmlNoBodies.replace(/<!--[\s\S]*?-->/g, '');
+  const htmlNoComments = stripHtmlComments(htmlNoBodies);
   const sections = extractLeafSections(htmlNoBodies);
-  const quizzes = collectQuizzes(htmlNoComments);
-  const usedPacks = detectUsedPacks(htmlNoComments);
+  const quizzes = collectQuizzes(html);
+  const usedPacks = detectUsedPacks(html);
 
   // 1. Always run Universal Quiz Sanity Verifier
   const universal = verifyUniversalQuizzes(quizzes);

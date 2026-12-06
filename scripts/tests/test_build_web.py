@@ -1133,6 +1133,112 @@ class TestBuildWeb(unittest.TestCase):
             self.assertIn("quiz", summary["invalid_widget_configs"][0])
             self.assertIn("WARNING", proc.stderr)
 
+    def test_v531_security_gates_h1_h2_m1_l1_l3_and_multipart_chunks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tpl_path = root / "TEMPLATE-offline.html"
+            tpl_path.write_text(self._make_sentinel_template(), encoding="utf-8")
+
+            # 1. H1 + M1: HTML5 abrupt comments, unquoted attr quote-injection, dangerous URI, active tags
+            evil_slides = (
+                '<section><!--><script>window.x=1;</script><!-- -->'
+                '<img title=a"b src=x alt="a" onerror=window.y=1>'
+                '<a href="javascript:alert(1)">bad</a>'
+                '<object data="x"></object><embed src="y"><base href="/">'
+                '<meta http-equiv="refresh" content="0;url=https://evil.example"></section>'
+            )
+            chk_evil = BUILD_WEB.self_check_html(
+                f"<html><body>{evil_slides}</body></html>",
+                evil_slides,
+                {"inlined_images": 0, "already_data_uri_images": 0, "unresolved_images": [], "blocked_images": []},
+            )
+            self.assertFalse(chk_evil["ok"])
+            joined_evil = " ".join(chk_evil["forbidden_tags"])
+            for tok in ("<script>", "onerror=", "javascript:", "<object>", "<embed>", "<base>", "http-equiv"):
+                self.assertIn(tok, joined_evil, msg=f"Missing {tok} in {chk_evil['forbidden_tags']}")
+
+            # M1: valid quiz mentioning "<section>" inside JSON data-config MUST pass!
+            m1_slides = (
+                '<section><h1>OK</h1>'
+                '<div data-widget="quiz" data-config=\'{"type":"mcq","question":"Thẻ <section> là gì?","options":["A","B"],"correct":0,"explanation":"Ok"}\'></div>'
+                "</section>"
+            )
+            chk_m1 = BUILD_WEB.self_check_html(
+                f"<html><body>{m1_slides}</body></html>",
+                m1_slides,
+                {"inlined_images": 0, "already_data_uri_images": 0, "unresolved_images": [], "blocked_images": []},
+            )
+            self.assertTrue(chk_m1["ok"], msg=chk_m1)
+            self.assertEqual(chk_m1["slides"], 1)
+
+            # 2. H2: malicious SVG blocked as custom logo, in --images-dir, and in PPTX
+            bad_svg_onload = b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect/></svg>'
+            bad_svg_utf16 = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'.encode("utf-16-le")
+            bad_svg_logo = root / "evil.svg"
+            bad_svg_logo.write_bytes(bad_svg_onload)
+            with self.assertRaises(ValueError):
+                BUILD_WEB.load_custom_logo_data_uri(bad_svg_logo)
+
+            bad_svg_logo_u16 = root / "evil-u16.svg"
+            bad_svg_logo_u16.write_bytes(bad_svg_utf16)
+            with self.assertRaises(ValueError):
+                BUILD_WEB.load_custom_logo_data_uri(bad_svg_logo_u16)
+
+            img_dir = root / "pics"
+            img_dir.mkdir()
+            (img_dir / "bad.svg").write_bytes(bad_svg_onload)
+            (img_dir / "safe.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>',
+                encoding="utf-8",
+            )
+            dir_map, img_root = BUILD_WEB.load_images_dir(img_dir)
+            inlined, stats = BUILD_WEB.inline_slide_images(
+                '<img src="bad.svg" alt="bad"><img src="safe.svg" alt="safe">',
+                dir_map,
+                images_root=img_root,
+            )
+            self.assertEqual(stats["inlined_images"], 1)
+            self.assertEqual(stats["blocked_images"], ["bad.svg"])
+            self.assertNotIn("data:image/svg+xml", inlined.split('alt="bad"')[0])
+
+            # 3. L1 (logoAlt + whitespace lang) + L3 (<code>$$x$$</code> ignored) + Multi-part --content / --parts
+            part1 = root / "part1.md"
+            part2 = root / "part2.md"
+            part1.write_text(
+                "@@META@@\n"
+                '{"lang":"   ","profile":"general","packs":["auto"],"logo":"hvhq","logoAlt":"Custom <Brand> & Logo"}\n'
+                "@@TITLE@@\n"
+                "Multi-part Course\n"
+                "@@SLIDES@@\n"
+                "<section><h1>Part 1</h1><p>Use <code>$$not_math$$</code> verbatim.</p></section>\n",
+                encoding="utf-8",
+            )
+            part2.write_text(
+                "```html\n"
+                "<section><h2>Part 2</h2><p>Summary takeaways</p></section>\n"
+                "```\n",
+                encoding="utf-8",
+            )
+            out_mp = root / "multipart.html"
+            proc_mp = self._run_cli(
+                "--content", str(part1),
+                "--parts", str(part2),
+                "--template", str(tpl_path),
+                "--out", str(out_mp),
+                "--strict",
+            )
+            self.assertEqual(proc_mp.returncode, 0, msg=proc_mp.stderr)
+            s_mp = json.loads(proc_mp.stdout)
+            self.assertTrue(s_mp["ok"], msg=s_mp)
+            self.assertEqual(s_mp["lang"], "vi")
+            self.assertEqual(s_mp["slides"], 2)
+            self.assertEqual(s_mp["parts_merged"], 2)
+            self.assertFalse(s_mp["keep_katex"], msg="<code>$$not_math$$</code> must not enable KaTeX")
+            mp_html = out_mp.read_text(encoding="utf-8")
+            self.assertIn('alt="Custom &lt;Brand&gt; &amp; Logo"', mp_html)
+            self.assertIn("Part 2", mp_html)
+
 
 if __name__ == "__main__":
     unittest.main()
+

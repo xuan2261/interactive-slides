@@ -8,3 +8,5 @@ tmp/
 dist/*.tmp
 .DS_Store
 evals/results/*.png
+.env
+.env.*

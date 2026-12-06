@@ -31,7 +31,7 @@ const SKILL_MD_MAX_BYTES = 4800;
 const SKILL_DESC_MAX_CHARS = 500;
 
 export const PORTABLE_SKILL_DESCRIPTION =
-  'Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes for any subject (STEM, Economics, Law, History, Medicine, Languages, Military, or Digital Electronics) into offline interactive HTML5 Reveal.js slides with quizzes, KaTeX math, chalkboard, and optional domain widget packs (chuyển giáo án PPTX/PDF/MD mọi môn học thành bài giảng HTML5 offline). Not for exporting .pptx files, Google Slides, Word reports, or marketing decks.';
+  'Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes for any subject (STEM, Economics, Law, History, Medicine, Languages, Military, or Digital Electronics) into offline interactive HTML5 Reveal.js slides with quizzes, KaTeX math, chalkboard, and optional domain widget packs (chuyển giáo án PPTX/PDF/MD mọi môn học thành bài giảng HTML5 offline). Not for exporting .pptx files, codebase walkthroughs, Google Slides, Word reports, or marketing decks.';
 
 /** Pure-Node IEEE 802.3 CRC-32 table for deterministic zero-dependency ZIP creation */
 const CRC32_TABLE = (() => {
@@ -595,8 +595,8 @@ export function buildMergeHtml(offlineTemplateHtml) {
 
     <div class="card">
       <div class="drop-zone" id="dropZone">
-        Kéo thả tệp <code>.txt</code> / <code>.md</code> từ Gemini Skill / ChatGPT Plugin vào đây, hoặc <strong>bấm để chọn tệp</strong>
-        <input type="file" id="fileInput" accept=".txt,.md,.html" style="display:none">
+        Kéo thả 1 hoặc nhiều tệp <code>.txt</code> / <code>.md</code> (tự sắp xếp &amp; nối phần) từ Gemini Skill / ChatGPT Plugin vào đây, hoặc <strong>bấm để chọn tệp</strong>
+        <input type="file" id="fileInput" multiple accept=".txt,.md,.html" style="display:none">
       </div>
 
       <div class="media-zone" id="mediaDropZone">
@@ -632,8 +632,29 @@ export function buildMergeHtml(offlineTemplateHtml) {
         <input type="file" id="customLogoInput" accept=".png,.svg,.jpg,.jpeg,.webp" style="display:none">
       </div>
 
-      <label for="contentInput">Dán nội dung marker (<code>@@META@@</code> tùy chọn, <code>@@TITLE@@</code>, <code>@@THEME_OVERRIDE@@</code>, <code>@@SLIDES@@</code>):</label>
+      <div class="row" style="justify-content: space-between; margin-bottom: 6px;">
+        <label for="contentInput">Dán nội dung marker (<code>@@META@@</code> tùy chọn, <code>@@TITLE@@</code>, <code>@@THEME_OVERRIDE@@</code>, <code>@@SLIDES@@</code>):</label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="badge" id="partCountBadge">Phần #1</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnAppendPart">+ Nối thêm phần</button>
+        </div>
+      </div>
       <textarea id="contentInput" placeholder="@@META@@&#10;{&quot;lang&quot;:&quot;vi&quot;,&quot;profile&quot;:&quot;general&quot;,&quot;packs&quot;:[&quot;auto&quot;],&quot;logo&quot;:&quot;none&quot;}&#10;@@TITLE@@&#10;Tên bài giảng&#10;&#10;@@SLIDES@@&#10;&lt;section class=&quot;slide-center&quot;&gt;&#10;  &lt;h1&gt;Tên bài giảng&lt;/h1&gt;&#10;&lt;/section&gt;"></textarea>
+
+      <div id="appendPanel" style="display:none; margin-top:10px; padding:12px; border:1px dashed var(--accent); border-radius:8px; background:rgba(15, 23, 42, 0.55);">
+        <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+          <label for="appendInput">Nối thêm phần tiếp theo (<code>@@SLIDES@@</code> hoặc các thẻ <code>&lt;section&gt;</code>):</label>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btnPickAppendFile">+ Chọn tệp phần</button>
+            <input type="file" id="appendFileInput" multiple accept=".txt,.md,.html" style="display:none">
+          </div>
+        </div>
+        <textarea id="appendInput" style="min-height:130px;" placeholder="Dán Phần 2, Phần 3... (có @@SLIDES@@ hoặc trực tiếp các thẻ &lt;section&gt;...&lt;/section&gt;)"></textarea>
+        <div class="row" style="margin-top:8px; margin-bottom:0;">
+          <button type="button" class="btn btn-primary btn-sm" id="btnApplyAppend">Nối vào nội dung</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnCancelAppend">Đóng</button>
+        </div>
+      </div>
 
       <div class="row" style="margin-top: 14px; margin-bottom: 0;">
         <button type="button" class="btn btn-primary" id="btnMergeDownload">⬇ Ghép &amp; Tải HTML</button>
@@ -990,6 +1011,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
             name: base,
             ext: ext,
             dataUri: dataUri,
+            rawBytes: ext === 'svg' ? outBytes : null,
             size: outBytes.length,
             aliases: []
           };
@@ -1156,16 +1178,30 @@ export function buildMergeHtml(offlineTemplateHtml) {
       }
 
       function decodeHtmlEntities(s) {
-        return String(s || '')
-          .replace(/&quot;/g, '"')
-          .replace(/&#34;/g, '"')
-          .replace(/&#39;/g, "'")
-          .replace(/&apos;/g, "'")
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&amp;/g, '&')
-          .replace(/&#(\\d+);/g, function (_, dec) { return String.fromCodePoint(parseInt(dec, 10)); })
-          .replace(/&#x([0-9a-fA-F]+);/g, function (_, hex) { return String.fromCodePoint(parseInt(hex, 16)); });
+        return String(s || '').replace(
+          /&(?:(quot|apos|lt|gt|amp|colon|tab|newline);|(?:#(\\d+)|#x([0-9a-fA-F]+));?)/gi,
+          function (full, name, dec, hex) {
+            if (dec !== undefined) {
+              var cpDec = parseInt(dec, 10);
+              return (cpDec >= 0 && cpDec <= 0x10ffff) ? String.fromCodePoint(cpDec) : '\\ufffd';
+            }
+            if (hex !== undefined) {
+              var cpHex = parseInt(hex, 16);
+              return (cpHex >= 0 && cpHex <= 0x10ffff) ? String.fromCodePoint(cpHex) : '\\ufffd';
+            }
+            switch (String(name || '').toLowerCase()) {
+              case 'quot': return '"';
+              case 'apos': return "'";
+              case 'lt': return '<';
+              case 'gt': return '>';
+              case 'amp': return '&';
+              case 'colon': return ':';
+              case 'tab': return '\\t';
+              case 'newline': return '\\n';
+              default: return full;
+            }
+          }
+        );
       }
 
       function escapeInlineStyle(css) {
@@ -1179,7 +1215,8 @@ export function buildMergeHtml(offlineTemplateHtml) {
       function stripSentinelBlock(htmlText, kind, name) {
         var k = escapeRegExp(kind);
         var n = escapeRegExp(name);
-        var core = '<!--\\\\s*' + k + ':' + n + ':START\\\\s*-->[\\\\s\\\\S]*?<!--\\\\s*' + k + ':' + n + ':END\\\\s*-->';
+        var cmOpen = '<' + '!--';
+        var core = cmOpen + '\\\\s*' + k + ':' + n + ':START\\\\s*-->[\\\\s\\\\S]*?' + cmOpen + '\\\\s*' + k + ':' + n + ':END\\\\s*-->';
         var re = new RegExp('[ \\\\t]*' + core + '[ \\\\t]*\\\\r?\\\\n?', 'g');
         return String(htmlText || '').replace(re, '');
       }
@@ -1187,8 +1224,9 @@ export function buildMergeHtml(offlineTemplateHtml) {
       function replaceSentinelBlock(htmlText, kind, name, replacement) {
         var k = escapeRegExp(kind);
         var n = escapeRegExp(name);
+        var cmOpen = '<' + '!--';
         var re = new RegExp(
-          '<!--\\\\s*' + k + ':' + n + ':START\\\\s*-->[\\\\s\\\\S]*?<!--\\\\s*' + k + ':' + n + ':END\\\\s*-->',
+          cmOpen + '\\\\s*' + k + ':' + n + ':START\\\\s*-->[\\\\s\\\\S]*?' + cmOpen + '\\\\s*' + k + ':' + n + ':END\\\\s*-->',
           'g'
         );
         var count = 0;
@@ -1199,24 +1237,346 @@ export function buildMergeHtml(offlineTemplateHtml) {
         return { html: out, count: count };
       }
 
-      function stripSkipBlocks(htmlText) {
-        return String(htmlText || '').replace(
-          /<!--[\\s\\S]*?-->|<script\\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\\s\\S]*?<\\/script\\s*>|<style\\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\\s\\S]*?<\\/style\\s*>/gi,
-          ''
-        );
+      function isHtmlWs(ch) {
+        return ch === ' ' || ch === '\\t' || ch === '\\n' || ch === '\\r' || ch === '\\f';
+      }
+
+      function isAsciiAlpha(ch) {
+        var code = ch.charCodeAt(0);
+        return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+      }
+
+      function findHtmlCommentEnd(s, start) {
+        var n = s.length;
+        var bodyStart = start + 4;
+        if (bodyStart >= n) return n;
+        if (s.charAt(bodyStart) === '>') return bodyStart + 1;
+        if (s.slice(bodyStart, bodyStart + 2) === '->') return bodyStart + 2;
+        var commentEndRe = /--!?>/g;
+        commentEndRe.lastIndex = bodyStart;
+        var m = commentEndRe.exec(s);
+        return m ? (m.index + m[0].length) : n;
+      }
+
+      var HTML_CM_OPEN = '<' + '!--';
+
+      function stripHtmlComments(s) {
+        var str = String(s || '');
+        var out = [];
+        var i = 0;
+        var n = str.length;
+        while (i < n) {
+          var idx = str.indexOf(HTML_CM_OPEN, i);
+          if (idx === -1) {
+            out.push(str.slice(i));
+            break;
+          }
+          out.push(str.slice(i, idx));
+          i = findHtmlCommentEnd(str, idx);
+        }
+        return out.join('');
+      }
+
+      function scanHtmlTags(htmlText, skipRawText) {
+        if (skipRawText === undefined) skipRawText = true;
+        var s = String(htmlText || '');
+        var n = s.length;
+        var tokens = [];
+        var i = 0;
+        var rawScriptCloseRe = /<\\/script(?:[\\s/][^>]*)?>/gi;
+        var rawStyleCloseRe = /<\\/style(?:[\\s/][^>]*)?>/gi;
+
+        while (i < n) {
+          var lt = s.indexOf('<', i);
+          if (lt === -1) break;
+          if (s.slice(lt, lt + 4) === HTML_CM_OPEN) {
+            i = findHtmlCommentEnd(s, lt);
+            continue;
+          }
+          if (lt + 1 >= n) break;
+          var nxt = s.charAt(lt + 1);
+          if (nxt === '!' || nxt === '?') {
+            var gt = s.indexOf('>', lt + 2);
+            i = gt !== -1 ? gt + 1 : n;
+            continue;
+          }
+          var isClose = nxt === '/';
+          var pos = isClose ? lt + 2 : lt + 1;
+          if (pos >= n || !isAsciiAlpha(s.charAt(pos))) {
+            i = lt + 1;
+            continue;
+          }
+          var tagStart = pos;
+          while (pos < n && !isHtmlWs(s.charAt(pos)) && s.charAt(pos) !== '>' && s.charAt(pos) !== '/') {
+            pos++;
+          }
+          var tagName = s.slice(tagStart, pos).toLowerCase();
+          var attrs = Object.create(null);
+          var attrEntries = [];
+          var closedTag = false;
+
+          while (pos < n) {
+            while (pos < n && (isHtmlWs(s.charAt(pos)) || s.charAt(pos) === '/')) pos++;
+            if (pos >= n) break;
+            if (s.charAt(pos) === '>') {
+              pos++;
+              closedTag = true;
+              break;
+            }
+            var nameStart = pos;
+            if (s.charAt(pos) === '=') pos++;
+            while (pos < n) {
+              var c = s.charAt(pos);
+              if (isHtmlWs(c) || c === '=' || c === '>' || c === '/') break;
+              pos++;
+            }
+            var attrName = s.slice(nameStart, pos).toLowerCase();
+            while (pos < n && isHtmlWs(s.charAt(pos))) pos++;
+            var attrVal = '';
+            if (pos < n && s.charAt(pos) === '=') {
+              pos++;
+              while (pos < n && isHtmlWs(s.charAt(pos))) pos++;
+              if (pos >= n) break;
+              var ch = s.charAt(pos);
+              if (ch === '"' || ch === "'") {
+                pos++;
+                var closeQ = s.indexOf(ch, pos);
+                if (closeQ === -1) {
+                  pos = n;
+                  break;
+                }
+                attrVal = s.slice(pos, closeQ);
+                pos = closeQ + 1;
+              } else if (ch !== '>') {
+                var valStart = pos;
+                while (pos < n && !isHtmlWs(s.charAt(pos)) && s.charAt(pos) !== '>') pos++;
+                attrVal = s.slice(valStart, pos);
+              }
+            }
+            if (attrName) {
+              attrEntries.push([attrName, attrVal]);
+              if (!Object.prototype.hasOwnProperty.call(attrs, attrName)) {
+                attrs[attrName] = attrVal;
+              }
+            }
+          }
+          if (!closedTag) {
+            i = n;
+            break;
+          }
+          tokens.push({
+            tag: tagName,
+            isClose: isClose,
+            attrs: attrs,
+            attrEntries: attrEntries,
+            start: lt,
+            end: pos
+          });
+          if (skipRawText && !isClose && (tagName === 'script' || tagName === 'style')) {
+            var closeRe = tagName === 'script' ? rawScriptCloseRe : rawStyleCloseRe;
+            closeRe.lastIndex = pos;
+            var cm = closeRe.exec(s);
+            i = cm ? (cm.index + cm[0].length) : n;
+          } else {
+            i = pos;
+          }
+        }
+        return tokens;
+      }
+
+      function normalizeUriCheck(rawVal) {
+        return decodeHtmlEntities(String(rawVal || '')).replace(/[\\x00-\\x20]+/g, '');
+      }
+
+      function assertSafeSvgBytes(u8, label) {
+        if (!u8 || u8.length === 0) return;
+        var views = [];
+        var seen = Object.create(null);
+        function addView(str) {
+          if (str && !seen[str]) {
+            seen[str] = true;
+            views.push(str);
+          }
+        }
+        addView(new TextDecoder('utf-8', { fatal: false }).decode(u8));
+        var hasZero = false;
+        for (var zi = 0; zi < u8.length; zi++) {
+          if (u8[zi] === 0) { hasZero = true; break; }
+        }
+        if (hasZero) {
+          var noNul = [];
+          for (var ni = 0; ni < u8.length; ni++) {
+            if (u8[ni] !== 0) noNul.push(u8[ni]);
+          }
+          addView(new TextDecoder('utf-8', { fatal: false }).decode(new Uint8Array(noNul)));
+        }
+        addView(new TextDecoder('utf-16le', { fatal: false }).decode(u8));
+        addView(new TextDecoder('utf-16be', { fatal: false }).decode(u8));
+
+        var dtdRe = /<!\\s*(?:DOCTYPE|ENTITY)\\b/i;
+        var elemRe = /<\\s*(?:script|foreignobject|iframe|object|embed)\\b/i;
+        var evtRe = /\\bon[a-z]+\\s*=/i;
+        var schemeRe = /(?:javascript|vbscript)\\s*:/i;
+        var dataHtmlRe = /data\\s*:\\s*(?:text\\/html|application\\/xhtml)/i;
+        var extUrlRe = /^(?:https?:)?\\/\\//i;
+        var badSchemeStartRe = /^(?:javascript|vbscript):/i;
+        var badDataStartRe = /^data:(?:text\\/html|application\\/xhtml)/i;
+        var svgUrlAttrRe = /(?:^|[\\s<"'\\/;])(xlink:href|href|src)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\\x60]+))/gi;
+        var cssUrlRe = /url\\(\\s*(?:"([^"]*)"|'([^']*)'|([^)"'\\s]*))\\s*\\)/gi;
+        var cssImportRe = /@import\\s+(?:url\\(\\s*)?(?:"([^"]+)"|'([^']+)'|([^\\s;)]+))/gi;
+
+        function fail(reason) {
+          throw new Error('Tệp SVG "' + (label || 'svg') + '" không an toàn (' + reason + ').');
+        }
+
+        for (var vi = 0; vi < views.length; vi++) {
+          var v = views[vi];
+          if (dtdRe.test(v)) fail('chứa <!DOCTYPE> hoặc <!ENTITY>');
+          if (elemRe.test(v)) fail('chứa thẻ ' + '<' + 'script>/<foreignObject>/<iframe>/<object>/<embed>');
+          if (evtRe.test(v)) fail('chứa thuộc tính sự kiện on*=');
+          if (schemeRe.test(v)) fail('chứa URI javascript: hoặc vbscript:');
+          if (dataHtmlRe.test(v)) fail('chứa URI data:text/html hoặc data:application/xhtml');
+
+          var toks = scanHtmlTags(v, false);
+          for (var ti = 0; ti < toks.length; ti++) {
+            var tok = toks[ti];
+            if (tok.isClose) continue;
+            if (/^(?:script|foreignobject|iframe|object|embed)$/.test(tok.tag)) {
+              fail('chứa thẻ <' + tok.tag + '>');
+            }
+            for (var ai = 0; ai < tok.attrEntries.length; ai++) {
+              var an = tok.attrEntries[ai][0];
+              var av = tok.attrEntries[ai][1];
+              if (/^on[a-z]+$/i.test(an)) fail('chứa sự kiện inline ' + an + '=');
+              if (an === 'href' || an === 'xlink:href' || an === 'src') {
+                var nav = normalizeUriCheck(av);
+                if (extUrlRe.test(nav)) fail('chứa URL ngoài trong ' + an);
+                if (badSchemeStartRe.test(nav) || badDataStartRe.test(nav)) fail('chứa URI nguy hiểm trong ' + an);
+              }
+            }
+          }
+
+          svgUrlAttrRe.lastIndex = 0;
+          var am;
+          while ((am = svgUrlAttrRe.exec(v)) !== null) {
+            var rawAttrVal = am[2] !== undefined ? am[2] : (am[3] !== undefined ? am[3] : (am[4] || ''));
+            var normAttrVal = normalizeUriCheck(rawAttrVal);
+            if (extUrlRe.test(normAttrVal)) fail('chứa URL ngoài trong ' + am[1]);
+            if (badSchemeStartRe.test(normAttrVal) || badDataStartRe.test(normAttrVal)) fail('chứa URI nguy hiểm trong ' + am[1]);
+          }
+
+          var cssTexts = [v, decodeHtmlEntities(v)];
+          for (var ci = 0; ci < cssTexts.length; ci++) {
+            var ct = cssTexts[ci];
+            cssUrlRe.lastIndex = 0;
+            var um;
+            while ((um = cssUrlRe.exec(ct)) !== null) {
+              var rawU = um[1] !== undefined ? um[1] : (um[2] !== undefined ? um[2] : (um[3] || ''));
+              var normU = normalizeUriCheck(rawU).replace(/^["']|["']$/g, '');
+              if (extUrlRe.test(normU)) fail('chứa URL ngoài trong CSS url()');
+              if (badSchemeStartRe.test(normU) || badDataStartRe.test(normU)) fail('chứa URI nguy hiểm trong CSS url()');
+            }
+            cssImportRe.lastIndex = 0;
+            var im;
+            while ((im = cssImportRe.exec(ct)) !== null) {
+              var rawImp = im[1] !== undefined ? im[1] : (im[2] !== undefined ? im[2] : (im[3] || ''));
+              var normImp = normalizeUriCheck(rawImp).replace(/^["']|["']$/g, '');
+              if (extUrlRe.test(normImp)) fail('chứa URL ngoài trong CSS @import');
+              if (badSchemeStartRe.test(normImp) || badDataStartRe.test(normImp)) fail('chứa URI nguy hiểm trong CSS @import');
+            }
+          }
+        }
+      }
+
+      function stripIgnoredBlocks(htmlText, stripCodePre) {
+        var s = String(htmlText || '');
+        var n = s.length;
+        var out = [];
+        var i = 0;
+        var rawScriptCloseRe = /<\\/script(?:[\\s/][^>]*)?>/gi;
+        var rawStyleCloseRe = /<\\/style(?:[\\s/][^>]*)?>/gi;
+
+        while (i < n) {
+          var lt = s.indexOf('<', i);
+          if (lt === -1) {
+            out.push(s.slice(i));
+            break;
+          }
+          out.push(s.slice(i, lt));
+          if (s.slice(lt, lt + 4) === HTML_CM_OPEN) {
+            i = findHtmlCommentEnd(s, lt);
+            continue;
+          }
+          if (lt + 1 < n && isAsciiAlpha(s.charAt(lt + 1))) {
+            var pos = lt + 1;
+            while (pos < n && !isHtmlWs(s.charAt(pos)) && s.charAt(pos) !== '>' && s.charAt(pos) !== '/') pos++;
+            var tname = s.slice(lt + 1, pos).toLowerCase();
+            if (tname === 'script' || tname === 'style' || (stripCodePre && (tname === 'code' || tname === 'pre'))) {
+              var closed = false;
+              while (pos < n) {
+                while (pos < n && (isHtmlWs(s.charAt(pos)) || s.charAt(pos) === '/')) pos++;
+                if (pos >= n) break;
+                if (s.charAt(pos) === '>') {
+                  pos++;
+                  closed = true;
+                  break;
+                }
+                if (s.charAt(pos) === '=') pos++;
+                while (pos < n && !isHtmlWs(s.charAt(pos)) && s.charAt(pos) !== '=' && s.charAt(pos) !== '>' && s.charAt(pos) !== '/') pos++;
+                while (pos < n && isHtmlWs(s.charAt(pos))) pos++;
+                if (pos < n && s.charAt(pos) === '=') {
+                  pos++;
+                  while (pos < n && isHtmlWs(s.charAt(pos))) pos++;
+                  if (pos >= n) break;
+                  var ch = s.charAt(pos);
+                  if (ch === '"' || ch === "'") {
+                    var cq = s.indexOf(ch, pos + 1);
+                    if (cq === -1) { pos = n; break; }
+                    pos = cq + 1;
+                  } else if (ch !== '>') {
+                    while (pos < n && !isHtmlWs(s.charAt(pos)) && s.charAt(pos) !== '>') pos++;
+                  }
+                }
+              }
+              if (!closed) { i = n; break; }
+              if (tname === 'script' || tname === 'style') {
+                var closeRe = tname === 'script' ? rawScriptCloseRe : rawStyleCloseRe;
+                closeRe.lastIndex = pos;
+                var cm = closeRe.exec(s);
+                i = cm ? (cm.index + cm[0].length) : n;
+                continue;
+              }
+              var tagCloseRe = new RegExp('<(\\/?)' + tname + '(?:[\\\\s/][^>]*)?>', 'gi');
+              var depth = 1;
+              tagCloseRe.lastIndex = pos;
+              var cur = pos;
+              var m;
+              while (depth > 0 && (m = tagCloseRe.exec(s)) !== null) {
+                depth += m[1] === '/' ? -1 : 1;
+                cur = m.index + m[0].length;
+              }
+              if (depth > 0) cur = n;
+              i = cur;
+              continue;
+            }
+          }
+          out.push('<');
+          i = lt + 1;
+        }
+        return out.join('');
       }
 
       function hasMathDelimiters(slidesHtml) {
-        var clean = stripSkipBlocks(slidesHtml);
+        var clean = stripIgnoredBlocks(slidesHtml, true);
         return /(?:\\\\\\(|\\\\\\[|\\$\\$|data-katex(?!-asset)\\b)/i.test(clean);
       }
 
       function usesDtsoPack(slidesHtml) {
-        var clean = stripSkipBlocks(slidesHtml);
-        var tagRe = /<([a-zA-Z][a-zA-Z0-9:-]*)\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
-        var tm;
-        while ((tm = tagRe.exec(clean)) !== null) {
-          var attrs = parseAttrs(tm[2]);
+        var tokens = scanHtmlTags(slidesHtml, true);
+        for (var ti = 0; ti < tokens.length; ti++) {
+          var tok = tokens[ti];
+          if (tok.isClose) continue;
+          var attrs = tok.attrs;
           var wId = String(attrs['data-widget'] || '').trim().toLowerCase();
           if (wId && DTSO_WIDGET_SET[wId]) return true;
           var clsList = String(attrs['class'] || '').split(/\\s+/);
@@ -1234,7 +1594,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
       }
 
       function usesHvhqContext(title, slidesHtml) {
-        var combined = String(title || '') + '\\n' + stripSkipBlocks(slidesHtml);
+        var combined = String(title || '') + '\\n' + stripIgnoredBlocks(slidesHtml, false);
         if (typeof combined.normalize === 'function') combined = combined.normalize('NFC');
         return /học\\s+viện\\s+hải\\s+quân|\\bhvhq\\b|hvhq-logo|(?:^|[^A-Za-z0-9_])cđr\\s*1(?![0-9])/i.test(combined);
       }
@@ -1267,54 +1627,68 @@ export function buildMergeHtml(offlineTemplateHtml) {
       }
 
       function setBodyDeckLogoClass(htmlText, enabled) {
-        var done = false;
-        var blockRe = /(<!--[\\s\\S]*?-->|<script\\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\\s\\S]*?<\\/script\\s*>|<style\\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\\s\\S]*?<\\/style\\s*>)/gi;
-        var parts = [];
-        var lastIdx = 0;
-        var bm;
-        function patchChunk(chunk) {
-          if (done) return chunk;
-          return chunk.replace(/<body\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/i, function (full, attrStr) {
-            if (done) return full;
-            done = true;
-            var attrs = parseAttrs(attrStr);
-            var hasCls = Object.prototype.hasOwnProperty.call(attrs, 'class');
-            var rawTokens = String(attrs['class'] || '').split(/\\s+/);
-            var tokens = [];
-            for (var i = 0; i < rawTokens.length; i++) {
-              var tk = rawTokens[i];
-              if (!tk || tk === '{{BODY_CLASS}}') continue;
-              if (tk === 'has-deck-logo' && !enabled) continue;
-              if (tokens.indexOf(tk) === -1) tokens.push(tk);
-            }
-            if (enabled && tokens.indexOf('has-deck-logo') === -1) {
-              tokens.push('has-deck-logo');
-            }
-            var clsVal = tokens.join(' ');
-            if (hasCls) {
-              var replacedCls = false;
-              var updatedAttrs = String(attrStr || '').replace(
-                /(\\s*)([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\\x60]+))?/g,
-                function (af, ws, name) {
-                  if (!replacedCls && name.toLowerCase() === 'class') {
-                    replacedCls = true;
-                    return (ws || ' ') + name + '="' + clsVal + '"';
-                  }
-                  return af;
+        var tokens = scanHtmlTags(htmlText, true);
+        for (var i = 0; i < tokens.length; i++) {
+          var tok = tokens[i];
+          if (tok.isClose || tok.tag !== 'body') continue;
+          var full = htmlText.slice(tok.start, tok.end);
+          var attrStr = full.slice(5, full.length - 1);
+          var attrs = tok.attrs;
+          var hasCls = Object.prototype.hasOwnProperty.call(attrs, 'class');
+          var rawTokens = String(attrs['class'] || '').split(/\\s+/);
+          var clsTokens = [];
+          for (var k = 0; k < rawTokens.length; k++) {
+            var tk = rawTokens[k];
+            if (!tk || tk === '{{BODY_CLASS}}') continue;
+            if (tk === 'has-deck-logo' && !enabled) continue;
+            if (clsTokens.indexOf(tk) === -1) clsTokens.push(tk);
+          }
+          if (enabled && clsTokens.indexOf('has-deck-logo') === -1) {
+            clsTokens.push('has-deck-logo');
+          }
+          var clsVal = clsTokens.join(' ');
+          var newTag = full;
+          if (hasCls) {
+            var replacedCls = false;
+            var updatedAttrs = attrStr.replace(
+              /(\\s*)([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\\x60]+))?/g,
+              function (af, ws, name) {
+                if (!replacedCls && name.toLowerCase() === 'class') {
+                  replacedCls = true;
+                  return (ws || ' ') + name + '="' + clsVal + '"';
                 }
-              );
-              return '<body' + updatedAttrs + '>';
+                return af;
+              }
+            );
+            newTag = '<body' + updatedAttrs + '>';
+          } else if (enabled) {
+            newTag = '<body' + attrStr + ' class="' + clsVal + '">';
+          }
+          return htmlText.slice(0, tok.start) + newTag + htmlText.slice(tok.end);
+        }
+        return htmlText;
+      }
+
+      function setImgAltAttr(tagHtml, newAlt) {
+        var safeAlt = escapeHtml(newAlt);
+        var hdr = tagHtml.match(/^<img\\b/i);
+        if (!hdr) return tagHtml;
+        if (/\\balt\\s*=/i.test(tagHtml)) {
+          var rest = tagHtml.slice(hdr[0].length);
+          var endMatch = rest.match(/(\\s*\\/\\s*>|\\s*>)$/);
+          var suffix = endMatch ? endMatch[1] : '>';
+          var body = endMatch ? rest.slice(0, rest.length - suffix.length) : rest;
+          var replaced = false;
+          var updated = body.replace(/(\\s*)([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\\x60]+))?/g, function (full, ws, name) {
+            if (!replaced && name.toLowerCase() === 'alt') {
+              replaced = true;
+              return (ws || ' ') + name + '="' + safeAlt + '"';
             }
-            return enabled ? ('<body' + attrStr + ' class="' + clsVal + '">') : full;
+            return full;
           });
+          return hdr[0] + updated + suffix;
         }
-        while ((bm = blockRe.exec(htmlText)) !== null) {
-          parts.push(patchChunk(htmlText.slice(lastIdx, bm.index)));
-          parts.push(bm[0]);
-          lastIdx = bm.index + bm[0].length;
-        }
-        parts.push(patchChunk(htmlText.slice(lastIdx)));
-        return parts.join('');
+        return tagHtml.replace(/(\\s*\\/?\\s*>)$/, ' alt="' + safeAlt + '"$1');
       }
 
       function unwrapCodeFence(raw) {
@@ -1326,6 +1700,22 @@ export function buildMergeHtml(offlineTemplateHtml) {
           if (firstNl !== -1 && lastFence > firstNl) {
             var inner = t.slice(firstNl + 1, lastFence);
             if (/@@(?:META|TITLE|THEME_OVERRIDE|SLIDES)@@/.test(inner)) return inner;
+          }
+        }
+        return text;
+      }
+
+      function unwrapPartFence(raw) {
+        var text = String(raw || '').replace(/^\\uFEFF/, '');
+        var t = text.trim();
+        if (t.startsWith('\`\`\`') && t.endsWith('\`\`\`')) {
+          var firstNl = t.indexOf('\\n');
+          var lastFence = t.lastIndexOf('\`\`\`');
+          if (firstNl !== -1 && lastFence > firstNl) {
+            var inner = t.slice(firstNl + 1, lastFence);
+            if (/@@(?:META|TITLE|THEME_OVERRIDE|SLIDES)@@/.test(inner) || /<section\\b/i.test(inner)) {
+              return inner;
+            }
           }
         }
         return text;
@@ -1386,32 +1776,57 @@ export function buildMergeHtml(offlineTemplateHtml) {
         };
       }
 
-      function parseAttrs(attrStr) {
-        var attrs = {};
-        var re = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\\x60]+)))?/g;
-        var m;
-        while ((m = re.exec(String(attrStr || '').replace(/\\/\\s*$/, ''))) !== null) {
-          attrs[m[1].toLowerCase()] = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : (m[4] !== undefined ? m[4] : ''));
-        }
-        return attrs;
-      }
-
       function replaceImgSrcAttr(tagHtml, newVal) {
-        var hdr = tagHtml.match(/^<img\\b/i);
+        var hdr = tagHtml.match(/^<img(?=[\\s/>])/i);
         if (!hdr) return { html: tagHtml, replaced: false };
-        var rest = tagHtml.slice(hdr[0].length);
-        var endMatch = rest.match(/(\\s*\\/\\s*>|\\s*>)$/);
-        var suffix = endMatch ? endMatch[1] : '';
-        var body = endMatch ? rest.slice(0, rest.length - suffix.length) : rest;
-        var replaced = false;
-        var updated = body.replace(/(\\s*)([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\\x60]+))?/g, function (full, ws, name) {
-          if (!replaced && name.toLowerCase() === 'src') {
-            replaced = true;
-            return (ws || ' ') + name + '="' + newVal + '"';
+        var s = tagHtml;
+        var n = s.length;
+        var pos = hdr[0].length;
+        while (pos < n) {
+          while (pos < n && (isHtmlWs(s.charAt(pos)) || s.charAt(pos) === '/')) pos++;
+          if (pos >= n || s.charAt(pos) === '>') break;
+          var nameStart = pos;
+          if (s.charAt(pos) === '=') pos++;
+          while (pos < n) {
+            var chN = s.charAt(pos);
+            if (isHtmlWs(chN) || chN === '=' || chN === '>' || chN === '/') break;
+            pos++;
           }
-          return full;
-        });
-        return { html: hdr[0] + updated + suffix, replaced: replaced };
+          var origName = s.slice(nameStart, pos);
+          var attrName = origName.toLowerCase();
+          while (pos < n && isHtmlWs(s.charAt(pos))) pos++;
+          var valEnd = pos;
+          if (pos < n && s.charAt(pos) === '=') {
+            pos++;
+            while (pos < n && isHtmlWs(s.charAt(pos))) pos++;
+            if (pos < n) {
+              var ch = s.charAt(pos);
+              if (ch === '"' || ch === "'") {
+                pos++;
+                var closeQ = s.indexOf(ch, pos);
+                if (closeQ === -1) return { html: tagHtml, replaced: false };
+                pos = closeQ + 1;
+                valEnd = pos;
+              } else if (ch !== '>') {
+                while (pos < n && !isHtmlWs(s.charAt(pos)) && s.charAt(pos) !== '>') pos++;
+                valEnd = pos;
+                if (pos < n && s.charAt(pos) === '>' && valEnd > nameStart && s.charAt(valEnd - 1) === '/') {
+                  valEnd--;
+                }
+              } else {
+                valEnd = pos;
+              }
+            }
+          }
+          if (attrName === 'src') {
+            var sep = (nameStart > hdr[0].length && isHtmlWs(s.charAt(nameStart - 1))) ? '' : ' ';
+            return {
+              html: s.slice(0, nameStart) + sep + origName + '="' + newVal + '"' + s.slice(valEnd),
+              replaced: true
+            };
+          }
+        }
+        return { html: tagHtml, replaced: false };
       }
 
       function lookupAttachedImage(src) {
@@ -1440,33 +1855,49 @@ export function buildMergeHtml(offlineTemplateHtml) {
       }
 
       function inlineAttachedImages(slidesHtml) {
+        var s = String(slidesHtml || '');
         var replacedCount = 0;
         var unresolved = [];
-        var out = String(slidesHtml || '').replace(
-          /(<!--[\\s\\S]*?-->|<script\\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\\s\\S]*?<\\/script\\s*>|<style\\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\\s\\S]*?<\\/style\\s*>)|<img\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi,
-          function (full, skipBlock, attrStr) {
-            if (skipBlock) return full;
-            var attrs = parseAttrs(attrStr);
-            var src = (attrs.src || '').trim();
-            if (!src || /^data:/i.test(src) || /^(?:https?:)?\\/\\//i.test(src) || /^blob:/i.test(src) || /^#/.test(src)) return full;
-            var found = lookupAttachedImage(src);
+        var parts = [];
+        var lastIdx = 0;
+        var tokens = scanHtmlTags(s, true);
+        for (var i = 0; i < tokens.length; i++) {
+          var tok = tokens[i];
+          if (tok.isClose || tok.tag !== 'img') continue;
+          parts.push(s.slice(lastIdx, tok.start));
+          var full = s.slice(tok.start, tok.end);
+          var rawSrc = decodeHtmlEntities(tok.attrs.src || '').trim();
+          if (rawSrc.slice(-1) === '/' && /\\/>\\s*$/.test(full) && !/src\\s*=\\s*["']/i.test(full)) {
+            rawSrc = rawSrc.replace(/\\/+$/, '');
+          }
+          if (!rawSrc || /^data:/i.test(rawSrc) || /^(?:https?:)?\\/\\//i.test(rawSrc) || /^blob:/i.test(rawSrc) || /^#/.test(rawSrc)) {
+            parts.push(full);
+          } else {
+            var found = lookupAttachedImage(rawSrc);
             if (found) {
               var rep = replaceImgSrcAttr(full, found.dataUri);
               if (rep.replaced) {
                 replacedCount++;
-                return rep.html;
+                parts.push(rep.html);
+              } else {
+                unresolved.push(rawSrc);
+                parts.push(full);
               }
+            } else {
+              unresolved.push(rawSrc);
+              parts.push(full);
             }
-            unresolved.push(src);
-            return full;
           }
-        );
-        return { html: out, replacedCount: replacedCount, unresolved: unresolved };
+          lastIdx = tok.end;
+        }
+        parts.push(s.slice(lastIdx));
+        return { html: parts.join(''), replacedCount: replacedCount, unresolved: unresolved };
       }
 
       function resolveBuildPlan(parsed, slidesHtml, uiLogoMode) {
         var meta = parsed.meta || {};
-        var effectiveLang = validateLangTag(meta.lang || 'vi');
+        var rawMetaLang = (meta.lang !== undefined && meta.lang !== null) ? String(meta.lang).trim() : '';
+        var effectiveLang = validateLangTag(rawMetaLang || 'vi');
         var hasMath = hasMathDelimiters(slidesHtml);
         var detectedDtso = usesDtsoPack(slidesHtml);
         var detectedHvhq = usesHvhqContext(parsed.title, slidesHtml);
@@ -1500,7 +1931,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
         var metaProfile = String(meta.profile || '').trim().toLowerCase();
         var effectiveProfile = (metaProfile === 'general' || metaProfile === 'hvhq')
           ? metaProfile
-          : ((keepDtso || detectedHvhq) ? 'hvhq' : 'general');
+          : ((detectedDtso || detectedHvhq) ? 'hvhq' : 'general');
 
         var selLogo = String(uiLogoMode || 'auto').trim().toLowerCase();
         var metaLogo = String(meta.logo || '').trim().toLowerCase();
@@ -1517,21 +1948,24 @@ export function buildMergeHtml(offlineTemplateHtml) {
           else effectiveLogoMode = effectiveProfile === 'hvhq' ? 'hvhq' : 'none';
         }
 
+        var logoAlt = (meta.logoAlt !== undefined && meta.logoAlt !== null) ? String(meta.logoAlt).trim() : '';
+
         return {
           lang: effectiveLang,
           profile: effectiveProfile,
           keepKatex: keepKatex,
           keepDtso: keepDtso,
-          logoMode: effectiveLogoMode
+          logoMode: effectiveLogoMode,
+          logoAlt: logoAlt
         };
       }
 
       function analyzeContent(raw) {
         var p = parseMarkers(raw);
-        var slidesNoComments = p.slides.replace(/<!--[\\s\\S]*?-->/g, '');
-        var openSections = (slidesNoComments.match(/<section\\b/gi) || []).length;
-        var closeSections = (slidesNoComments.match(/<\\/section\\s*>/gi) || []).length;
-        var quizCount = (slidesNoComments.match(/data-widget\\s*=\\s*["']quiz["']/gi) || []).length;
+        var slideTokens = scanHtmlTags(p.slides, false);
+        var openSections = 0;
+        var closeSections = 0;
+        var quizCount = 0;
 
         var warns = [];
         var critical = [];
@@ -1541,6 +1975,122 @@ export function buildMergeHtml(offlineTemplateHtml) {
 
         var plan = resolveBuildPlan(p, p.slides, logoModeEl ? logoModeEl.value : 'auto');
 
+        var externalRe = /^(?:https?:)?\\/\\//i;
+        var dangerousSchemeRe = /^(?:javascript|vbscript):/i;
+        var dangerousDataRe = /^data:(?:text\\/html|application\\/xhtml)/i;
+        var cssUrlRe = /url\\(\\s*(?:"([^"]*)"|'([^']*)'|([^)"'\\s]*))\\s*\\)/gi;
+        var cssImportRe = /@import\\s+(?:url\\(\\s*)?(?:"([^"]+)"|'([^']+)'|([^\\s;)]+))/gi;
+        var externalTagSet = { script: 1, link: 1, img: 1, iframe: 1, video: 1, audio: 1, source: 1 };
+        var forbiddenTagSet = { script: 1, iframe: 1, object: 1, embed: 1, base: 1 };
+        var uriAttrSet = { href: 1, 'xlink:href': 1, src: 1, action: 1, formaction: 1, data: 1, poster: 1 };
+
+        // Scan <style> blocks inside @@SLIDES@@ (via skipRawText=true) + @@THEME_OVERRIDE@@
+        var cssSources = [p.themeOverride || ''];
+        var styleTokens = scanHtmlTags(p.slides, true);
+        var rawStyleCloseRe = /<\\/style(?:[\\s/][^>]*)?>/gi;
+        for (var si = 0; si < styleTokens.length; si++) {
+          var stTok = styleTokens[si];
+          if (!stTok.isClose && stTok.tag === 'style') {
+            rawStyleCloseRe.lastIndex = stTok.end;
+            var cm = rawStyleCloseRe.exec(p.slides);
+            cssSources.push(p.slides.slice(stTok.end, cm ? cm.index : p.slides.length));
+          }
+        }
+        for (var ci = 0; ci < cssSources.length; ci++) {
+          var cssClean = cssSources[ci].replace(/\\/\\*[\\s\\S]*?\\*\\//g, '');
+          var um;
+          cssUrlRe.lastIndex = 0;
+          while ((um = cssUrlRe.exec(cssClean)) !== null) {
+            var u = (um[1] !== undefined ? um[1] : (um[2] !== undefined ? um[2] : (um[3] || ''))).trim();
+            if (externalRe.test(u)) addUnique(warns, 'Phát hiện CSS url(http/https) bên ngoài: ' + u);
+          }
+          var im;
+          cssImportRe.lastIndex = 0;
+          while ((im = cssImportRe.exec(cssClean)) !== null) {
+            var imp = (im[1] !== undefined ? im[1] : (im[2] !== undefined ? im[2] : (im[3] || ''))).trim();
+            if (externalRe.test(imp)) addUnique(warns, 'Phát hiện CSS @import bên ngoài: ' + imp);
+          }
+        }
+
+        // Deterministic O(N) HTML5 scan of all tokens in @@SLIDES@@
+        for (var ti = 0; ti < slideTokens.length; ti++) {
+          var tok = slideTokens[ti];
+          var tag = tok.tag;
+          if (tag === 'section') {
+            if (tok.isClose) closeSections++;
+            else openSections++;
+          }
+          if (tok.isClose) continue;
+
+          var attrs = tok.attrs;
+          var attrEntries = tok.attrEntries;
+
+          if (forbiddenTagSet[tag]) {
+            addUnique(critical, 'Phát hiện thẻ <' + tag + '> trong @@SLIDES@@ (bị cấm để bảo mật & offline).');
+          } else if (tag === 'meta') {
+            for (var mi = 0; mi < attrEntries.length; mi++) {
+              if (attrEntries[mi][0] === 'http-equiv') {
+                addUnique(critical, 'Phát hiện thẻ <meta http-equiv> trong @@SLIDES@@ (bị cấm).');
+                break;
+              }
+            }
+          }
+
+          if (Object.prototype.hasOwnProperty.call(attrs, 'data-widget')) {
+            if (String(attrs['data-widget'] || '').trim().toLowerCase() === 'quiz') {
+              quizCount++;
+            }
+            if (Object.prototype.hasOwnProperty.call(attrs, 'data-config')) {
+              var wName = String(attrs['data-widget'] || '').trim() || tag;
+              var rawCfg = decodeHtmlEntities(attrs['data-config'] || '');
+              if (rawCfg.trim()) {
+                try {
+                  var parsedCfg = JSON.parse(rawCfg);
+                  if (!parsedCfg || typeof parsedCfg !== 'object' || Array.isArray(parsedCfg)) {
+                    addUnique(critical, 'Widget "' + wName + '" có data-config không phải JSON object hợp lệ.');
+                  }
+                } catch (jsonErr) {
+                  addUnique(critical, 'Lỗi cú pháp JSON trong data-config của widget "' + wName + '": ' + jsonErr.message);
+                }
+              }
+            }
+          }
+
+          for (var ai = 0; ai < attrEntries.length; ai++) {
+            var attrName = attrEntries[ai][0];
+            var attrVal = String(attrEntries[ai][1] || '');
+            if (/^on[a-z]+$/i.test(attrName) || attrName === 'srcdoc') {
+              addUnique(critical, 'Phát hiện thuộc tính cấm "' + attrName + '=" trong <' + tag + '> (nguy cơ XSS, bị cấm).');
+            }
+            if (uriAttrSet[attrName]) {
+              var normUri = normalizeUriCheck(attrVal);
+              if (dangerousSchemeRe.test(normUri) || dangerousDataRe.test(normUri)) {
+                addUnique(critical, 'Phát hiện URI nguy hiểm trong <' + tag + ' ' + attrName + '> (bị cấm).');
+              }
+            }
+            if (externalTagSet[tag] && (attrName === 'src' || attrName === 'href' || attrName === 'poster')) {
+              var decodedUrl = decodeHtmlEntities(attrVal).trim();
+              if (externalRe.test(decodedUrl)) {
+                addUnique(warns, 'Phát hiện URL http/https bên ngoài trong <' + tag + ' ' + attrName + '="' + decodedUrl + '">.');
+              }
+            }
+            if (attrName === 'style' && attrVal) {
+              var decodedStyle = decodeHtmlEntities(attrVal);
+              var ium;
+              cssUrlRe.lastIndex = 0;
+              while ((ium = cssUrlRe.exec(decodedStyle)) !== null) {
+                var iu = (ium[1] !== undefined ? ium[1] : (ium[2] !== undefined ? ium[2] : (ium[3] || ''))).trim();
+                var iuNorm = iu.replace(/[\\x00-\\x20]+/g, '');
+                if (externalRe.test(iuNorm)) {
+                  addUnique(warns, 'Phát hiện CSS url(http/https) bên ngoài trong thuộc tính style: ' + iu);
+                } else if (dangerousSchemeRe.test(iuNorm) || dangerousDataRe.test(iuNorm)) {
+                  addUnique(critical, 'Phát hiện URI nguy hiểm trong thuộc tính style: ' + iu);
+                }
+              }
+            }
+          }
+        }
+
         if (openSections === 0) {
           addUnique(critical, 'Không tìm thấy thẻ <section> nào trong @@SLIDES@@.');
         } else if (openSections !== closeSections) {
@@ -1548,84 +2098,6 @@ export function buildMergeHtml(offlineTemplateHtml) {
             critical,
             'Thẻ <section> mở (' + openSections + ') không khớp </section> đóng (' + closeSections + ') — có thể bị cắt cụt đầu ra LLM!'
           );
-        }
-
-        var externalRe = /^(?:https?:)?\\/\\//i;
-        var cssUrlRe = /url\\(\\s*(?:"([^"]*)"|'([^']*)'|([^)"'\\s]*))\\s*\\)/gi;
-        var cssImportRe = /@import\\s+(?:url\\(\\s*)?(?:"([^"]+)"|'([^']+)'|([^\\s;)]+))/gi;
-        var externalTagSet = { script: 1, link: 1, img: 1, iframe: 1, video: 1, audio: 1, source: 1 };
-
-        // Check <style> blocks inside @@SLIDES@@ + @@THEME_OVERRIDE@@ for external CSS url() / @import
-        var cssSources = [p.themeOverride || ''];
-        var styleRe = /<style\\b(?:"[^"]*"|'[^']*'|[^>"'])*>([\\s\\S]*?)<\\/style\\s*>/gi;
-        var sm;
-        while ((sm = styleRe.exec(slidesNoComments)) !== null) {
-          cssSources.push(sm[1] || '');
-        }
-        for (var ci = 0; ci < cssSources.length; ci++) {
-          var cssClean = cssSources[ci].replace(/\\/\\*[\\s\\S]*?\\*\\//g, '');
-          var um;
-          cssUrlRe.lastIndex = 0;
-          while ((um = cssUrlRe.exec(cssClean)) !== null) {
-            var u = (um[1] || um[2] || um[3] || '').trim();
-            if (externalRe.test(u)) addUnique(warns, 'Phát hiện CSS url(http/https) bên ngoài: ' + u);
-          }
-          var im;
-          cssImportRe.lastIndex = 0;
-          while ((im = cssImportRe.exec(cssClean)) !== null) {
-            var imp = (im[1] || im[2] || im[3] || '').trim();
-            if (externalRe.test(imp)) addUnique(warns, 'Phát hiện CSS @import bên ngoài: ' + imp);
-          }
-        }
-
-        // Quote-aware scan of ALL opening tags in @@SLIDES@@ (catches <script>, <iframe>, on*=, external URLs, and malformed data-config JSON)
-        var slidesNoBodies = slidesNoComments.replace(
-          /<(script|style)\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>[\\s\\S]*?<\\/\\1\\s*>/gi,
-          '<$1$2></$1>'
-        );
-        var openTagRe = /<([a-zA-Z][a-zA-Z0-9:-]*)\\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
-        var tm;
-        while ((tm = openTagRe.exec(slidesNoBodies)) !== null) {
-          var tag = tm[1].toLowerCase();
-          var attrs = parseAttrs(tm[2]);
-          if (tag === 'script' || tag === 'iframe') {
-            addUnique(critical, 'Phát hiện thẻ <' + tag + '> trong @@SLIDES@@ (bị cấm để bảo mật & offline).');
-          }
-          if (Object.prototype.hasOwnProperty.call(attrs, 'data-widget') &&
-              Object.prototype.hasOwnProperty.call(attrs, 'data-config')) {
-            var wName = String(attrs['data-widget'] || '').trim() || tag;
-            var rawCfg = decodeHtmlEntities(attrs['data-config'] || '');
-            if (rawCfg.trim()) {
-              try {
-                var parsedCfg = JSON.parse(rawCfg);
-                if (!parsedCfg || typeof parsedCfg !== 'object' || Array.isArray(parsedCfg)) {
-                  addUnique(critical, 'Widget "' + wName + '" có data-config không phải JSON object hợp lệ.');
-                }
-              } catch (jsonErr) {
-                addUnique(critical, 'Lỗi cú pháp JSON trong data-config của widget "' + wName + '": ' + jsonErr.message);
-              }
-            }
-          }
-          for (var attrName in attrs) {
-            if (!Object.prototype.hasOwnProperty.call(attrs, attrName)) continue;
-            var attrVal = String(attrs[attrName] || '').trim();
-            if (/^on[a-z]+$/i.test(attrName)) {
-              addUnique(critical, 'Phát hiện sự kiện inline "' + attrName + '=" trong <' + tag + '> (nguy cơ XSS, bị cấm).');
-            }
-            if (externalTagSet[tag] && (attrName === 'src' || attrName === 'href' || attrName === 'poster')) {
-              if (externalRe.test(attrVal)) {
-                addUnique(warns, 'Phát hiện URL http/https bên ngoài trong <' + tag + ' ' + attrName + '="' + attrVal + '">.');
-              }
-            }
-            if (attrName === 'style' && attrVal) {
-              var ium;
-              cssUrlRe.lastIndex = 0;
-              while ((ium = cssUrlRe.exec(attrVal)) !== null) {
-                var iu = (ium[1] || ium[2] || ium[3] || '').trim();
-                if (externalRe.test(iu)) addUnique(warns, 'Phát hiện CSS url(http/https) bên ngoài trong thuộc tính style: ' + iu);
-              }
-            }
-          }
         }
 
         if (plan.logoMode === 'custom' && !customLogoDataUri) {
@@ -1677,7 +2149,8 @@ export function buildMergeHtml(offlineTemplateHtml) {
           tpl = stripSentinelBlock(tpl, 'PROFILE', 'logo');
           tpl = setBodyDeckLogoClass(tpl, false);
         } else if (plan.logoMode === 'custom') {
-          var customImg = '<img class="deck-logo" src="' + customLogoDataUri + '" alt="Logo">';
+          var customAlt = escapeHtml(plan.logoAlt || 'Logo');
+          var customImg = '<img class="deck-logo" src="' + customLogoDataUri + '" alt="' + customAlt + '">';
           var repLogo = replaceSentinelBlock(tpl, 'PROFILE', 'logo', customImg);
           tpl = repLogo.html;
           if (repLogo.count === 0) {
@@ -1685,6 +2158,19 @@ export function buildMergeHtml(offlineTemplateHtml) {
           }
           tpl = setBodyDeckLogoClass(tpl, true);
         } else {
+          if (plan.logoAlt) {
+            var tplToks = scanHtmlTags(tpl, true);
+            for (var li = 0; li < tplToks.length; li++) {
+              var lTok = tplToks[li];
+              if (lTok.isClose || lTok.tag !== 'img') continue;
+              var clsList = String(lTok.attrs['class'] || '').split(/\\s+/);
+              if (clsList.indexOf('hvhq-logo') !== -1 || clsList.indexOf('deck-logo') !== -1) {
+                var origLogoTag = tpl.slice(lTok.start, lTok.end);
+                tpl = tpl.slice(0, lTok.start) + setImgAltAttr(origLogoTag, plan.logoAlt) + tpl.slice(lTok.end);
+                break;
+              }
+            }
+          }
           tpl = setBodyDeckLogoClass(tpl, true);
         }
 
@@ -1712,7 +2198,16 @@ export function buildMergeHtml(offlineTemplateHtml) {
           .replace(/^-+|-+$/g, '') || 'bai-giang';
       }
 
+      var partCount = 1;
       var contentEl = document.getElementById('contentInput');
+      var partCountBadge = document.getElementById('partCountBadge');
+      var btnAppendPart = document.getElementById('btnAppendPart');
+      var appendPanel = document.getElementById('appendPanel');
+      var appendInput = document.getElementById('appendInput');
+      var btnPickAppendFile = document.getElementById('btnPickAppendFile');
+      var appendFileInput = document.getElementById('appendFileInput');
+      var btnApplyAppend = document.getElementById('btnApplyAppend');
+      var btnCancelAppend = document.getElementById('btnCancelAppend');
       var fileNameEl = document.getElementById('fileName');
       var logoModeEl = document.getElementById('logoMode');
       var btnPickCustomLogo = document.getElementById('btnPickCustomLogo');
@@ -1729,9 +2224,78 @@ export function buildMergeHtml(offlineTemplateHtml) {
       var btnPreview = document.getElementById('btnPreview');
       var btnMergeDownload = document.getElementById('btnMergeDownload');
 
+      function updatePartBadge() {
+        if (partCountBadge) partCountBadge.textContent = 'Phần #' + partCount;
+      }
+
       function setStatus(kind, msg) {
         statusEl.className = 'status ' + (kind || '');
         statusEl.textContent = msg;
+      }
+
+      function extractSlideChunk(rawPart) {
+        var unwrapped = unwrapPartFence(rawPart).trim();
+        if (!unwrapped) {
+          throw new Error('Nội dung phần nối thêm đang trống.');
+        }
+        if (/@@(?:META|TITLE|THEME_OVERRIDE|SLIDES)@@/.test(unwrapped)) {
+          var parsedPart = parseMarkers(unwrapped);
+          return { slides: parsedPart.slides, themeOverride: parsedPart.themeOverride || '' };
+        }
+        if (!/<section\\b/i.test(unwrapped)) {
+          throw new Error('Phần nối thêm phải chứa marker @@SLIDES@@ hoặc ít nhất một thẻ <section>.');
+        }
+        return { slides: unwrapped, themeOverride: '' };
+      }
+
+      function insertInsideMarkerSection(docText, markerName, chunkText) {
+        if (!chunkText) return docText;
+        var re = /@@(META|TITLE|THEME_OVERRIDE|SLIDES)@@/g;
+        var matches = [];
+        var m;
+        while ((m = re.exec(docText)) !== null) {
+          matches.push({ name: m[1], start: m.index, end: m.index + m[0].length });
+        }
+        var targetIdx = -1;
+        for (var i = 0; i < matches.length; i++) {
+          if (matches[i].name === markerName) targetIdx = i;
+        }
+        if (targetIdx === -1) return null;
+        var nxt = matches[targetIdx + 1];
+        var insertPos = nxt ? nxt.start : docText.length;
+        var before = docText.slice(0, insertPos).replace(/\\s+$/, '');
+        var after = docText.slice(insertPos);
+        return before + '\\n' + chunkText + (after ? ('\\n\\n' + after.replace(/^\\s+/, '')) : '');
+      }
+
+      function appendPartToContent(rawPart) {
+        var chunk = extractSlideChunk(rawPart);
+        var cur = unwrapCodeFence(contentEl.value).trim();
+        if (!cur) {
+          contentEl.value = /@@SLIDES@@/.test(rawPart)
+            ? unwrapPartFence(rawPart).trim()
+            : ('@@SLIDES@@\\n' + chunk.slides);
+          partCount = 1;
+        } else {
+          var updated = insertInsideMarkerSection(cur, 'SLIDES', chunk.slides);
+          if (updated === null) {
+            updated = '@@SLIDES@@\\n' + cur + '\\n' + chunk.slides;
+          }
+          if (chunk.themeOverride) {
+            var withTheme = insertInsideMarkerSection(updated, 'THEME_OVERRIDE', chunk.themeOverride);
+            if (withTheme !== null) {
+              updated = withTheme;
+            } else {
+              var slidesPos = updated.indexOf('@@SLIDES@@');
+              updated = slidesPos !== -1
+                ? (updated.slice(0, slidesPos) + '@@THEME_OVERRIDE@@\\n' + chunk.themeOverride + '\\n\\n' + updated.slice(slidesPos))
+                : (updated + '\\n@@THEME_OVERRIDE@@\\n' + chunk.themeOverride);
+            }
+          }
+          contentEl.value = updated;
+          partCount++;
+        }
+        updatePartBadge();
       }
 
       function syncLogoUi() {
@@ -1758,10 +2322,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
           }
           var buf = new Uint8Array(await file.arrayBuffer());
           if (m[1] === 'svg') {
-            var svgTxt = new TextDecoder('utf-8').decode(buf);
-            if (/<script\\b|<!\\s*(?:DOCTYPE|ENTITY)\\b/i.test(svgTxt)) {
-              throw new Error('Tệp SVG không an toàn (chứa thẻ <script> hoặc DOCTYPE/ENTITY).');
-            }
+            assertSafeSvgBytes(buf, file.name);
           }
           var mime = MIME_BY_EXT[m[1]] || 'image/png';
           customLogoDataUri = 'data:' + mime + ';base64,' + bytesToBase64(buf);
@@ -1808,6 +2369,11 @@ export function buildMergeHtml(offlineTemplateHtml) {
             if (lower.endsWith('.pptx')) {
               var ab = await file.arrayBuffer();
               var items = await extractPptxMedia(ab);
+              for (var sv = 0; sv < items.length; sv++) {
+                if (items[sv].ext === 'svg') {
+                  assertSafeSvgBytes(items[sv].rawBytes, items[sv].name);
+                }
+              }
               for (var j = 0; j < items.length; j++) {
                 var it = items[j];
                 var baseKey = normalizeImgKey(it.name);
@@ -1837,6 +2403,9 @@ export function buildMergeHtml(offlineTemplateHtml) {
               }
               var mime = MIME_BY_EXT[extM[1]] || 'application/octet-stream';
               var buf = new Uint8Array(await file.arrayBuffer());
+              if (extM[1] === 'svg') {
+                assertSafeSvgBytes(buf, file.name);
+              }
               var entry = { name: file.name, dataUri: 'data:' + mime + ';base64,' + bytesToBase64(buf), size: buf.length };
               var fKey = normalizeImgKey(file.name);
               registerImageKey(fKey, entry, true);
@@ -1914,28 +2483,99 @@ export function buildMergeHtml(offlineTemplateHtml) {
         });
       }
 
-      function loadFile(file) {
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function () {
-          contentEl.value = String(reader.result || '');
+      function readFileText(file) {
+        if (typeof file.text === 'function') return file.text();
+        return new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onload = function () { resolve(String(reader.result || '')); };
+          reader.onerror = function () { reject(reader.error || new Error('Không đọc được tệp ' + file.name)); };
+          reader.readAsText(file, 'utf-8');
+        });
+      }
+
+      function sortFilesNaturally(fileList) {
+        return Array.prototype.slice.call(fileList || []).sort(function (a, b) {
+          return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+        });
+      }
+
+      async function loadFiles(fileList) {
+        var files = sortFilesNaturally(fileList);
+        if (files.length === 0) return;
+        try {
+          var texts = [];
+          for (var i = 0; i < files.length; i++) {
+            texts.push(await readFileText(files[i]));
+          }
+          contentEl.value = texts[0];
+          partCount = 1;
+          updatePartBadge();
           if (!fileNameEl.value.trim()) {
-            fileNameEl.value = file.name.replace(/\\.[^.]+$/, '') + '.html';
+            fileNameEl.value = files[0].name.replace(/\\.[^.]+$/, '') + '.html';
+          }
+          for (var j = 1; j < texts.length; j++) {
+            appendPartToContent(texts[j]);
           }
           inspectLive();
-        };
-        reader.readAsText(file, 'utf-8');
+        } catch (err) {
+          setStatus('err', 'Lỗi đọc tệp nội dung: ' + err.message);
+        }
+      }
+
+      if (btnAppendPart && appendPanel) {
+        btnAppendPart.addEventListener('click', function () {
+          var isHidden = appendPanel.style.display === 'none';
+          appendPanel.style.display = isHidden ? '' : 'none';
+          if (isHidden && appendInput) appendInput.focus();
+        });
+      }
+      if (btnCancelAppend && appendPanel) {
+        btnCancelAppend.addEventListener('click', function () {
+          appendPanel.style.display = 'none';
+        });
+      }
+      if (btnApplyAppend && appendPanel && appendInput) {
+        btnApplyAppend.addEventListener('click', function () {
+          try {
+            appendPartToContent(appendInput.value);
+            appendInput.value = '';
+            appendPanel.style.display = 'none';
+            inspectLive();
+          } catch (err) {
+            setStatus('err', 'Lỗi nối thêm phần: ' + err.message);
+          }
+        });
+      }
+      if (btnPickAppendFile && appendFileInput) {
+        btnPickAppendFile.addEventListener('click', function () { appendFileInput.click(); });
+        appendFileInput.addEventListener('change', async function () {
+          var files = sortFilesNaturally(appendFileInput.files);
+          if (files.length === 0) return;
+          try {
+            for (var i = 0; i < files.length; i++) {
+              appendPartToContent(await readFileText(files[i]));
+            }
+            appendFileInput.value = '';
+            if (appendInput) appendInput.value = '';
+            if (appendPanel) appendPanel.style.display = 'none';
+            inspectLive();
+          } catch (err) {
+            setStatus('err', 'Lỗi nối thêm tệp phần: ' + err.message);
+          }
+        });
       }
 
       dropZone.addEventListener('click', function () { fileInput.click(); });
-      fileInput.addEventListener('change', function () { loadFile(fileInput.files[0]); });
+      fileInput.addEventListener('change', function () {
+        if (fileInput.files && fileInput.files.length > 0) loadFiles(fileInput.files);
+      });
       dropZone.addEventListener('dragover', function (e) { e.preventDefault(); dropZone.classList.add('dragover'); });
       dropZone.addEventListener('dragleave', function () { dropZone.classList.remove('dragover'); });
       dropZone.addEventListener('drop', function (e) {
         e.preventDefault();
         dropZone.classList.remove('dragover');
-        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
-          loadFile(e.dataTransfer.files[0]);
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          loadFiles(e.dataTransfer.files);
         }
       });
 
@@ -2035,15 +2675,24 @@ export function buildMergeHtml(offlineTemplateHtml) {
           '  <aside class="notes">Chốt kiến thức và giao bài tập chuẩn bị buổi sau.</aside>',
           '</section>'
         ].join('\n')).replace(/<\/script/gi, '<\\/script')};
+        partCount = 1;
+        updatePartBadge();
+        if (appendPanel) appendPanel.style.display = 'none';
         inspectLive();
       });
 
       document.getElementById('btnClear').addEventListener('click', function () {
         contentEl.value = '';
         fileNameEl.value = '';
+        if (fileInput) fileInput.value = '';
+        if (appendInput) appendInput.value = '';
+        if (appendPanel) appendPanel.style.display = 'none';
+        partCount = 1;
+        updatePartBadge();
         inspectLive();
       });
 
+      updatePartBadge();
       syncLogoUi();
       inspectLive();
     })();
@@ -2120,8 +2769,9 @@ Load only what the current lesson needs:
      \`\`\`bash
      python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --out lecture-offline.html
      \`\`\`
-     Add \`--pptx <file.pptx|auto>\` for PPTX images/GIFs; flags: \`--profile general|hvhq\`, \`--pack auto|none|dtso\`, \`--logo auto|none|hvhq|<path>\`, \`--lang <bcp47>\`, \`--no-katex\`. Unused KaTeX, DTSo pack & HVHQ logo are auto-stripped.
-   - **Path 2 (Gemini Web without Python):** output plain-text markers (\`@@META@@\`, \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`), keeping images as \`<img class="diagram-img" src="image1.png" alt="Description">\`. Tell the user to paste into \`merge.html\` (+ drag-drop \`.pptx\`) → **Ghép & Tải HTML**.
+     Add \`--pptx <file.pptx|auto>\` for PPTX images/GIFs; flags: \`--profile general|hvhq\`, \`--pack auto|none|dtso\`, \`--logo auto|none|hvhq|<path>\`, \`--logo-alt <text>\`, \`--lang <bcp47>\`, \`--no-katex\`.
+   - **Path 2 (Gemini Web without Python):** output plain-text markers (\`@@META@@\`, \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`), keeping images as \`<img class="diagram-img" src="image1.png" alt="Description">\`. Paste into \`merge.html\` (+ drag-drop \`.pptx\`) → **Ghép & Tải HTML**.
+   - **Large decks (> 25 slides):** split into \`part1.md\`, \`part2.md\`...; pass \`--content part1.md part2.md\` to \`scripts/build_web.py\` or append in \`merge.html\` via **+ Nối thêm phần**.
 
 ## 4-Marker Format (\`@@META@@\` Optional)
 
@@ -2163,30 +2813,30 @@ export function buildChatgptSkillMd() {
 
 # Interactive Slides (v${PACKAGE_VERSION} — ChatGPT Web Plugin & Codex)
 
-Convert PPTX, PDF, or Markdown lecture notes for **any subject** (STEM, Economics, Law, History, Medicine, Languages, Military, Digital Electronics) into **1 self-contained offline HTML5 Reveal.js 5.2 deck** with Chalkboard (\`B\`/\`C\`), Menu (\`M\`), Speaker Notes (\`S\`), A+/A- scaling (20–56px), bilingual UI (\`vi\`/\`en\`), quizzes, random picker, optional KaTeX, and optional subject packs.
+Convert PPTX, PDF, or Markdown lecture notes for **any subject** into **1 self-contained offline HTML5 Reveal.js 5.2 deck** with Chalkboard (\`B\`/\`C\`), Menu (\`M\`), Speaker Notes (\`S\`), A+/A- scaling (20–56px), bilingual UI (\`vi\`/\`en\`), quizzes, random picker, optional KaTeX, and optional subject packs.
 
 ## Progressive Disclosure References
 
 Load only what the current lesson needs:
 - \`references/authoring-contract.md\`: 4-marker format (\`@@META@@\`, \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`), widget contract, \`.diagram-img\`.
-- \`references/slide-patterns.md\`: reusable \`<section>\` layout patterns (cover, columns, visuals, quizzes, summary).
-- \`references/pedagogy-general.md\`: default universal classroom pedagogy (all subjects, \`vi\`/\`en\`).
+- \`references/slide-patterns.md\`: reusable \`<section>\` layouts (cover, columns, visuals, quizzes, summary).
+- \`references/pedagogy-general.md\`: universal classroom pedagogy (all subjects, \`vi\`/\`en\`).
 - \`references/widget-catalog.md\`: JSON schemas for core & domain widgets.
-- \`references/pedagogy-hvhq.md\`: load **only** for Học viện Hải quân (HVHQ) or Digital Electronics (DTSo).
-- \`scripts/build_web.py\` & \`assets/TEMPLATE-offline.html\`: Python 3 stdlib builder (Linux/macOS/Windows) & offline runtime.
+- \`references/pedagogy-hvhq.md\`: load **only** for HVHQ or Digital Electronics (DTSo).
+- \`scripts/build_web.py\` & \`assets/TEMPLATE-offline.html\`: Python 3 stdlib builder & offline runtime.
 
 ## 2-Step Workflow (ChatGPT Web / Code Interpreter)
 
-1. **Outline Checkpoint:** Inspect attached files (\`/mnt/data/*.pptx\`, \`.pdf\`, \`.md\`) or topic → propose slide list + quiz/widget plan for approval (skip if asked to build immediately).
+1. **Outline Checkpoint:** Inspect \`/mnt/data/*.pptx\`, \`.pdf\`, \`.md\` or topic → propose slide list + quiz/widget plan (skip if asked to build immediately).
 2. **Write \`content.md\` & Build Downloadable \`.html\`:**
-   - Write \`content.md\` with \`@@META@@\` (optional), \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`, keeping PPTX images as \`<img class="diagram-img" src="image1.png" alt="Description">\`.
+   - Write \`content.md\` with \`@@META@@\` (opt), \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`; keep PPTX images as \`<img class="diagram-img" src="image1.png" alt="Desc">\`.
    - Run in Code Interpreter / Python sandbox:
      \`\`\`bash
      python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --pptx auto --out /mnt/data/<slug>-offline.html
      \`\`\`
-     Flags: \`--profile general|hvhq\`, \`--pack auto|none|dtso\`, \`--logo auto|none|hvhq|<path>\`, \`--lang <bcp47>\`, \`--no-katex\` (omit \`--pptx\` if no PowerPoint). Unused KaTeX, DTSo pack & HVHQ logo are auto-stripped.
-   - Verify JSON summary (\`ok: true\`, 0 leftover markers, 0 external URLs, 0 invalid widget JSON, 0 unresolved images) and return \`/mnt/data/<slug>-offline.html\`.
-   - **Fallback (no Code Interpreter):** output plain-text markers for \`merge.html\` (+ drag-drop \`.pptx\`).
+     Flags: \`--profile general|hvhq\`, \`--pack auto|none|dtso\`, \`--logo auto|none|hvhq|<path>\`, \`--logo-alt <text>\`, \`--lang <bcp47>\`, \`--no-katex\`.
+   - **Large decks (> 25 slides):** write \`part1.md\`, \`part2.md\`... and pass \`--content part1.md part2.md\` to \`scripts/build_web.py\` (or append in \`merge.html\` via **+ Nối thêm phần**).
+   - Verify \`ok: true\` (0 errors/unresolved images), return \`/mnt/data/<slug>-offline.html\`. Fallback: output markers for \`merge.html\` (+ \`.pptx\`).
 
 ## 4-Marker Format (\`@@META@@\` Optional)
 
@@ -2208,14 +2858,14 @@ Concise Lecture Title
 ## Widget Contract (\`data-widget\` + \`data-config\`)
 
 Use \`<div data-widget="<id>" data-config='{...}'></div>\` (single quotes outside, valid JSON inside):
-- **Core:** \`quiz\` (\`mcq\` 0-based \`correct\`, \`tf\`, \`fill\` + optional numeric \`tolerance\`; require \`explanation\`), \`random-picker\` (\`{"max":30}\` or \`{"items":["Team A","Team B"]}\`).
-- **DTSo Pack (17, auto-loaded only when used):** \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
+- **Core:** \`quiz\` (\`mcq\` 0-based \`correct\`, \`tf\`, \`fill\` + optional \`tolerance\`; require \`explanation\`), \`random-picker\` (\`{"max":30}\` or \`{"items":["Team A","Team B"]}\`).
+- **DTSo Pack (17, auto-loaded):** \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
 
 ## Guardrails & Verification
 
 1. **100% Offline:** No \`http(s)://\` in \`<script>/<link>/<img>/CSS\`; no inline \`<script>\`, \`<iframe>\`, \`on*=\`, \`Reveal.initialize()\`, or \`@@QUIZ_ENGINE@@\`.
-2. **Theme Tokens:** No hardcoded hex in inline \`style="..."\` (except \`<svg>\`); use \`var(--accent)\`, \`var(--bg-card)\`, \`var(--text-primary)\`, \`var(--border-color)\`.
-3. **Pedagogy:** Cover \`<h1>\`, progressive \`fragment fade-up\`, ≥ 2–3 quizzes (≤ 1 exercise/slide), Summary slide, \`<aside class="notes">\` on every slide, \`alt\` on every \`<img>\`.
+2. **Theme Tokens:** No hex in inline \`style="..."\` (except \`<svg>\`); use \`var(--accent)\`, \`var(--bg-card)\`, \`var(--text-primary)\`, \`var(--border-color)\`.
+3. **Pedagogy:** Cover \`<h1>\`, \`fragment fade-up\`, ≥ 2–3 quizzes (≤ 1 exercise/slide), Summary slide, \`<aside class="notes">\` per slide, \`alt\` on \`<img>\`.
 4. **Done Criteria:** Confirm \`build_web.py\` returns \`ok: true\` before returning \`/mnt/data/<slug>-offline.html\`.
 `;
   assertSkillMdLimits('ChatGPT', content);
