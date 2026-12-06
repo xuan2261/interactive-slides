@@ -51,8 +51,10 @@ import {
   detectHvhqContext,
   stripSentinelBlock,
   parseMetaBlock,
-  isValidBcp47Lang
+  isValidBcp47Lang,
+  resolveIncludedPacks
 } from '../packs.mjs';
+import { universalVerifier, loadMathExprEngine } from '../verifiers/universal.mjs';
 import { findPython, isWindowsStoreStub } from '../run_py.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -428,11 +430,15 @@ test('build.mjs --template-out embeds assets while preserving {{TITLE}}, {{THEME
   }
 });
 
-test('build.mjs generateCatalog emits schema table for all 19 widgets within <= 220 lines', () => {
+test('build.mjs generateCatalog emits schema table for all 23 widgets within <= 220 lines', () => {
   const res = generateCatalog(null);
-  assert.equal(res.count, 19);
+  assert.equal(res.count, 23);
   assert.ok(res.lineCount <= 220, `Catalog exceeded 220 lines: got ${res.lineCount}`);
   assert.ok(res.markdown.includes('## Schema thuộc tính'));
+  assert.ok(res.markdown.includes('`parametric-plot`'));
+  assert.ok(res.markdown.includes('`match-order`'));
+  assert.ok(res.markdown.includes('`diagram-hotspot`'));
+  assert.ok(res.markdown.includes('`branching-scenario`'));
   assert.ok(res.markdown.includes('`ff-simulator`'));
   assert.ok(res.markdown.includes('`kmap`'));
 });
@@ -854,16 +860,18 @@ test('reveal.js postMessage handler strips preview* fields from setState and pre
 
 // ===== 7. v5.3.0 Multi-Subject Decoupling, Packs, @@META@@ & General Profile Tests =====
 
-test('packs.mjs loads manifest, detects DTSo widgets/legacy classes & HVHQ context, strips sentinels, and parses @@META@@', () => {
+test('packs.mjs loads manifest, detects DTSo/universal widgets & HVHQ context, strips sentinels, and parses @@META@@', () => {
   const cfg = loadPacksConfig(PROJECT_ROOT);
-  assert.ok(cfg.packs.core && cfg.packs.dtso, 'Manifest must define core and dtso packs');
-  assert.equal(getCanonicalWidgets(PROJECT_ROOT).size, 19);
-  assert.equal(getExerciseWidgets(PROJECT_ROOT).size, 3);
+  assert.ok(cfg.packs.core && cfg.packs.universal && cfg.packs.dtso, 'Manifest must define core, universal, and dtso packs');
+  assert.equal(getCanonicalWidgets(PROJECT_ROOT).size, 23);
+  assert.equal(getExerciseWidgets(PROJECT_ROOT).size, 5);
 
-  // Pack detection: core-only deck -> 0 optional packs; DTSo canonical & legacy -> dtso pack
+  // Pack detection: core-only deck -> 0 optional packs; universal & dtso detected accurately
   const generalSlides = '<section><h1>Macroeconomics</h1><div data-widget="quiz" data-config=\'{"type":"tf","question":"Q?","correct":true,"explanation":"E"}\'></div></section>';
   assert.equal(detectUsedPacks(generalSlides, PROJECT_ROOT).size, 0);
   assert.equal(detectUsedPacks('<!-- <div data-widget="kmap" data-config="{}"></div> -->', PROJECT_ROOT).size, 0);
+  assert.equal(detectUsedPacks('<!-- <div data-widget="parametric-plot" data-config="{}"></div> -->', PROJECT_ROOT).size, 0);
+  assert.equal(detectUsedPacks('<section><div data-widget="parametric-plot" data-config="{}"></div></section>', PROJECT_ROOT).has('universal'), true);
   assert.equal(detectUsedPacks('<section><div data-widget="kmap" data-config="{}"></div></section>', PROJECT_ROOT).has('dtso'), true);
   assert.equal(detectUsedPacks('<section><div class="karnaugh-map"></div></section>', PROJECT_ROOT).has('dtso'), true);
 
@@ -901,7 +909,7 @@ test('packs.mjs loads manifest, detects DTSo widgets/legacy classes & HVHQ conte
   assert.equal(isValidBcp47Lang('invalid lang!'), false);
 });
 
-test('build.mjs --profile general non-STEM build with @@META@@ is <= 480 KB raw with 0 DTSo, 0 KaTeX, 0 hvhq-logo, body class="", and supports --lang en & custom --logo', () => {
+test('build.mjs --profile general non-STEM build with @@META@@ is <= 480 KB raw with 0 DTSo, 0 Universal, 0 KaTeX, 0 hvhq-logo, body class="", and supports --lang en & custom --logo', () => {
   const tmp = makeTempDir();
   try {
     const contentPath = path.join(tmp, 'econ.md');
@@ -949,6 +957,7 @@ Supply and Demand Fundamentals
     assert.equal(res.profile, 'general');
     assert.equal(res.lang, 'en');
     assert.equal(res.keepKatex, false);
+    assert.equal(res.includeUniversal, false);
     assert.equal(res.includeDtso, false);
 
     const built = fs.readFileSync(outPath, 'utf8');
@@ -958,6 +967,8 @@ Supply and Demand Fundamentals
     assert.ok(built.includes('<body class="">'), 'Expected <body class=""> when logo is disabled');
     assert.doesNotMatch(built, /<img\b[^>]*\bhvhq-logo\b/i, 'Non-STEM general deck must NOT embed hvhq-logo <img>');
     assert.ok(!built.includes('Logo Học viện Hải quân'), 'Non-STEM general deck must NOT contain HVHQ logo alt text');
+    assert.ok(!built.includes('PACK:universal'), 'Core-only general deck must strip PACK:universal sentinels');
+    assert.ok(!built.includes('var EduMathExpr') && !built.includes('.pp-wrapper'), 'Core-only deck must contain 0 Universal JS/CSS');
     assert.ok(!built.includes('PACK:dtso'), 'Non-STEM general deck must strip PACK:dtso sentinels');
     assert.ok(!built.includes('QuineMcCluskey') && !built.includes('FFLogic'), 'Non-STEM general deck must contain 0 DTSo JS');
     assert.ok(!built.includes('.kmap-table'), 'Non-STEM general deck must contain 0 DTSo CSS');
@@ -1240,6 +1251,159 @@ test('validate.mjs M5 (general minQuizzes=2 vs hvhq=3) & check_logic.mjs M4 (com
   const logicRep = checkDeckLogic(twoQuizGeneralHtml);
   assert.equal(logicRep.ok, true, `Expected check_logic.mjs to accept "9,81" with tolerance: ${logicRep.errors.join('; ')}`);
 });
+
+// ===== 9. v6.0.0 Universal Pack Tree-Shaking, Validate Cloze & Universal Verifier Tests =====
+
+test('build.mjs & packs.mjs v6.0: auto-includes PACK:universal cleanly while preserving profile="general", supports --pack dtso,universal, and strips on core-only', () => {
+  const optIds = ['universal', 'dtso'];
+  assert.deepEqual(Array.from(resolveIncludedPacks('dtso,universal', null, new Set(), optIds)).sort(), ['dtso', 'universal']);
+  assert.deepEqual(Array.from(resolveIncludedPacks('none', ['all'], new Set(['universal']), optIds)), []);
+  assert.throws(() => resolveIncludedPacks('bogus', null, new Set(), optIds), /Unknown pack/i);
+
+  const tmp = makeTempDir();
+  try {
+    const univMd = path.join(tmp, 'univ-no-katex.md');
+    const univOut = path.join(tmp, 'univ-no-katex.html');
+    fs.writeFileSync(
+      univMd,
+      `@@META@@
+{"lang":"vi","profile":"general","packs":["auto"],"logo":"none"}
+@@TITLE@@
+Luật Dân sự
+@@SLIDES@@
+<section class="slide-center"><h1>Luật Dân sự</h1><aside class="notes">Intro.</aside></section>
+<section>
+  <h2>Khám phá</h2>
+  <div data-widget="diagram-hotspot" data-config='{"mode":"explore","hotspots":[{"id":"p1","x":30,"y":40,"label":"Điều 117","detail":"Hiệu lực"}]}'><svg viewBox="0 0 100 50"><rect width="100" height="50"/></svg></div>
+  <aside class="notes">Hotspot note.</aside>
+</section>
+<section>
+  <h2>Điền khuyết</h2>
+  <div data-widget="quiz" data-config='{"type":"cloze","question":"Theo Điều {{blank}}, ý chí phải {{blank}}.","blanks":[{"answers":["117"]},{"answers":["tự nguyện"]}],"explanation":"BLDS 2015."}'></div>
+  <aside class="notes">Cloze note.</aside>
+</section>
+<section>
+  <h2>Câu hỏi trắc nghiệm</h2>
+  <div data-widget="quiz" data-config='{"type":"tf","question":"Hợp đồng điện tử có giá trị như văn bản.","correct":true,"explanation":"Điều 119 BLDS 2015."}'></div>
+  <aside class="notes">TF note.</aside>
+</section>
+<section><h2>Tổng kết</h2><p>Ghi nhớ Điều 117.</p><aside class="notes">Wrap up.</aside></section>`,
+      'utf8'
+    );
+
+    const res = buildFromContent({ contentPath: univMd, outPath: univOut });
+    assert.equal(res.profile, 'general', 'Universal pack alone must NOT trigger profile="hvhq"');
+    assert.equal(res.includeUniversal, true);
+    assert.equal(res.includeDtso, false);
+    assert.equal(res.keepKatex, false);
+
+    const html = fs.readFileSync(univOut, 'utf8');
+    const sizeBytes = Buffer.byteLength(html, 'utf8');
+    assert.ok(sizeBytes <= 600 * 1024, `Universal deck without KaTeX/DTSo must be <= 600 KB, got ${(sizeBytes / 1024).toFixed(1)} KB`);
+    assert.ok(html.includes('var EduMathExpr') && html.includes('.pp-wrapper'));
+    assert.ok(!html.includes('QuineMcCluskey'));
+    assert.doesNotMatch(html, /<img\b[^>]*\bhvhq-logo\b/i);
+    assert.ok(!html.includes('katex-display'));
+
+    const valRep = validateDeck(html, { strict: true, profile: 'general' });
+    assert.equal(valRep.ok, true, `validate.mjs strict general failed: ${valRep.errors.join('; ')}`);
+
+    const logicRep = checkDeckLogic(html);
+    assert.equal(logicRep.ok, true, `check_logic.mjs failed: ${logicRep.errors.join('; ')}`);
+    assert.ok(logicRep.verifiersRun.includes('universal'));
+    assert.equal(logicRep.verifiersRun.includes('dtso'), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('validate.mjs & verifiers/universal.mjs v6.0 catch invalid cloze, formula mismatches, unsafe math injection, bad hotspots, and cyclic branching trees', () => {
+  assert.ok(loadMathExprEngine(), 'MathExpr engine must load in Node');
+
+  const validUniversalDeck = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Universal Valid</title></head>
+<body class="">
+  <div class="reveal"><div class="slides">
+    <section><h1>Applied Math &amp; Physics</h1><aside class="notes">Cover</aside></section>
+    <section>
+      <div data-widget="quiz" data-config='{"type":"fill","question":"T = 2*pi*sqrt(1/16) = ?","answers":["1.57"],"tolerance":0.02,"verify":{"kind":"formula","expr":"2*pi*sqrt(m/k)","vars":{"m":1,"k":16},"tolerance":0.02},"explanation":"1.57s"}'></div>
+      <div data-widget="quiz" data-config='{"type":"cloze","question":"Force F = {{blank}} * a at t={{blank}}","blanks":[{"answers":["m"]},{"answers":["2.5"],"tolerance":0.1}],"explanation":"Newton"}'></div>
+      <div data-widget="quiz" data-config='{"type":"mcq","question":"With t=2 and a=3, x=0.5*a*t^2?","options":["6.0 m","12.0 m"],"correct":0,"verify":{"kind":"formula","expr":"0.5*a*t^2","vars":{"a":3,"t":2},"tolerance":0.01},"explanation":"6 m"}'></div>
+      <aside class="notes">Quizzes</aside>
+    </section>
+    <section>
+      <div data-widget="parametric-plot" data-config='{"xRange":[0,6.28],"yRange":[-3,3],"params":[{"name":"A","min":0.5,"max":3,"step":0.5,"value":2},{"name":"w","min":1,"max":4,"step":0.5,"value":2}],"curves":[{"expr":"A*cos(w*t)","label":"x(t)"}],"markers":[{"xExpr":"pi/2","yExpr":"A*cos(w*pi/2)","label":"Node"}],"readout":[{"label":"Amp","expr":"A"}]}'></div>
+      <aside class="notes">Plot using independent var t.</aside>
+    </section>
+    <section>
+      <div data-widget="diagram-hotspot" data-config='{"mode":"explore","hotspots":[{"id":"h1","x":20,"y":30,"label":"H1","detail":"D1"}]}'><svg viewBox="0 0 10 10"><circle cx="2" cy="3" r="1"/></svg></div>
+      <aside class="notes">Hotspot.</aside>
+    </section>
+    <section>
+      <div data-widget="match-order" data-config='{"mode":"match","pairs":[{"left":"A","right":"1"},{"left":"B","right":"2"}]}'></div>
+      <aside class="notes">Match.</aside>
+    </section>
+    <section>
+      <div data-widget="branching-scenario" data-config='{"start":"s1","nodes":{"s1":{"text":"Go?","choices":[{"label":"Yes","next":"end"}]},"end":{"text":"Done","outcome":"optimal"}}}'></div>
+      <aside class="notes">Branch.</aside>
+    </section>
+    <section><h2>Summary</h2><aside class="notes">End</aside></section>
+  </div></div>
+</body>
+</html>`;
+
+  const okVal = validateDeck(validUniversalDeck, { strict: true, profile: 'general' });
+  assert.equal(okVal.ok, true, `Unexpected validate errors: ${okVal.errors.join('; ')}`);
+  const okLogic = checkDeckLogic(validUniversalDeck);
+  assert.equal(okLogic.ok, true, `Unexpected check_logic errors: ${okLogic.errors.join('; ')}`);
+  assert.ok(okLogic.verifiersRun.includes('universal'));
+
+  // Negative cases: 2 exercises on 1 slide + wrong cloze count + formula mismatch + constructor in plot + out-of-range hotspot + branching loop with 0 endings
+  const badUniversalDeck = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Universal Bugs</title></head>
+<body class="">
+  <div class="reveal"><div class="slides">
+    <section><h1>Bugs</h1><aside class="notes">C</aside></section>
+    <section>
+      <div data-widget="quiz" data-config='{"type":"cloze","question":"One {{blank}} only","blanks":[{"answers":["a"]},{"answers":["b"]}],"explanation":"E"}'></div>
+      <div data-widget="quiz" data-config='{"type":"fill","question":"2+2=?","answers":["5"],"verify":{"kind":"formula","expr":"2+2","tolerance":0.01},"explanation":"Wrong"}'></div>
+      <div data-widget="match-order" data-config='{"mode":"order","items":["OnlyOne"]}'></div>
+      <div data-widget="branching-scenario" data-config='{"start":"s1","nodes":{"s1":{"text":"Loop","choices":[{"label":"Again","next":"s1"},{"label":"Missing","next":"nope"}]}}}'></div>
+      <aside class="notes">N</aside>
+    </section>
+    <section>
+      <div data-widget="diagram-hotspot" data-config='{"mode":"explore","hotspots":[{"id":"dup","x":120,"y":50,"label":"X","detail":""},{"id":"dup","x":50,"y":50,"label":"Y","detail":"Ok"}]}'><svg/></div>
+      <div data-widget="parametric-plot" data-config='{"xRange":[5,1],"yRange":[0,10],"params":[{"name":"constructor","min":0,"max":10,"step":1,"value":5}],"curves":[{"expr":"window + x"}]}'></div>
+      <aside class="notes">N2</aside>
+    </section>
+  </div></div>
+</body>
+</html>`;
+
+  const badVal = validateDeck(badUniversalDeck, { strict: true, profile: 'general' });
+  assert.equal(badVal.ok, false);
+  assert.ok(badVal.errors.some((e) => /2 interactive exercises/i.test(e)), 'validate.mjs must enforce 1 exercise/slide on match-order + branching-scenario');
+  assert.ok(badVal.errors.some((e) => /cloze blank count/i.test(e)), 'validate.mjs must catch cloze placeholder vs blank count mismatch');
+
+  const badLogic = checkDeckLogic(badUniversalDeck, { verifiers: [universalVerifier] });
+  assert.equal(badLogic.ok, false);
+  for (const pat of [
+    /cloze blank count/i,
+    /verify\.kind="formula"/i,
+    /match-order/i,
+    /diagram-hotspot.*x/i,
+    /duplicate hotspot id/i,
+    /0 reachable terminal/i,
+    /doesnotexist|existing key/i,
+    /Forbidden identifier|xRange/i
+  ]) {
+    const safePat = pat.source.includes('doesnotexist') ? /existing key in "nodes"/i : pat;
+    assert.ok(badLogic.errors.some((e) => safePat.test(e)), `Expected error matching ${safePat} in: ${badLogic.errors.join(' | ')}`);
+  }
+});
+
 
 
 

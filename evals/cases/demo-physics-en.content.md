@@ -115,6 +115,34 @@ Physics 101 — Simple Harmonic Motion
   <aside class="notes">Point out that when x is positive to the right, the restoring force F = -kx points left toward equilibrium. Emphasize that doubling amplitude A does NOT change the period T for an ideal linear spring.</aside>
 </section>
 
+<section>
+  <h2>Interactive Wave Explorer — \(x(t) = A\cos(\omega t)\)</h2>
+  <div data-widget="parametric-plot" data-config='{
+    "title": "Simple Harmonic Motion: Position &amp; Scaled Velocity",
+    "xRange": [0, 6.5],
+    "yRange": [-2.5, 2.5],
+    "xLabel": "t (s)",
+    "yLabel": "x (m)",
+    "params": [
+      {"name": "A", "label": "Amplitude (A)", "min": 0.5, "max": 2.0, "step": 0.25, "value": 1.5, "unit": "m"},
+      {"name": "w", "label": "Angular freq (ω)", "min": 1.0, "max": 4.0, "step": 0.5, "value": 2.0, "unit": "rad/s"}
+    ],
+    "curves": [
+      {"expr": "A * cos(w * x)", "label": "x(t) = A cos(ωt)", "color": "accent"},
+      {"expr": "-A * sin(w * x)", "label": "v(t)/ω = -A sin(ωt)", "color": "accent2"}
+    ],
+    "markers": [
+      {"xExpr": "2*pi/w", "yExpr": "A", "label": "T", "color": "signal1"}
+    ],
+    "readout": [
+      {"label": "Period T (s)", "expr": "2*pi/w", "decimals": 2},
+      {"label": "v_max (m/s)", "expr": "A*w", "decimals": 2},
+      {"label": "a_max (m/s²)", "expr": "A*w^2", "decimals": 2}
+    ]
+  }'></div>
+  <aside class="notes">Invite students to vary amplitude A and angular frequency ω. Highlight that increasing A scales vertical height without changing period T = 2π/ω, whereas increasing ω compresses the oscillation period horizontally and raises peak velocity and acceleration.</aside>
+</section>
+
 <section class="slide-center">
   <h2>Class Discussion — Group Picker</h2>
   <div class="card-accent" style="max-width:860px;text-align:left;">
@@ -133,6 +161,7 @@ Physics 101 — Simple Harmonic Motion
     "answers": ["1.57", "1.571", "1.57 s"],
     "tolerance": 0.05,
     "placeholder": "Enter period in seconds (e.g. 1.57)",
+    "verify": {"kind": "formula", "expr": "2*pi*sqrt(m/k)", "vars": {"m": 1, "k": 16}, "tolerance": 0.02},
     "explanation": "First compute angular frequency \\(\\omega = \\sqrt{k/m} = \\sqrt{16/1.0} = 4\\text{ rad/s}\\). Then \\(T = 2\\pi/\\omega = 2\\pi/4 \\approx 1.57\\text{ s}\\)."
   }'></div>
   <aside class="notes">Allow students 90 seconds to compute T. Numeric tolerance of 0.05 accepts reasonable rounding such as 1.57 or 1.6 while flagging common mistakes like entering angular frequency (4) or frequency (0.64).</aside>

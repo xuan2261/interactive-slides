@@ -13,8 +13,17 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..', '..');
 const DTSO_DIR = path.join(ROOT, 'runtime', 'js', 'widgets', 'dtso');
+const UNIVERSAL_DIR = path.join(ROOT, 'runtime', 'js', 'widgets', 'universal');
 const CORE_DIR = path.join(ROOT, 'runtime', 'js', 'core');
 const REGISTRY_PATH = path.join(CORE_DIR, 'registry.js');
+
+const ALL_UNIVERSAL_FILES = [
+  'math-expr.js',
+  'match-order.js',
+  'diagram-hotspot.js',
+  'branching-scenario.js',
+  'parametric-plot.js'
+];
 
 const ALL_DTSO_FILES = [
   'logic-core.js',
@@ -35,7 +44,7 @@ const ALL_DTSO_FILES = [
   'counter-simulator.js'
 ];
 
-// Load unified registry, optional core widgets, and all 16 dtso widget files (browser-equivalent global load)
+// Load unified registry, core, universal, and all 16 dtso widget files (browser-equivalent global load)
 await import(pathToFileURL(REGISTRY_PATH).href);
 for (const coreFile of ['quiz-engine.js', 'random-picker.js']) {
   const fullPath = path.join(CORE_DIR, coreFile);
@@ -43,11 +52,15 @@ for (const coreFile of ['quiz-engine.js', 'random-picker.js']) {
     await import(pathToFileURL(fullPath).href);
   }
 }
+for (const uFile of ALL_UNIVERSAL_FILES) {
+  await import(pathToFileURL(path.join(UNIVERSAL_DIR, uFile)).href);
+}
 for (const fname of ALL_DTSO_FILES) {
   await import(pathToFileURL(path.join(DTSO_DIR, fname)).href);
 }
 
 const EduWidgets = globalThis.EduWidgets;
+const EduMathExpr = globalThis.EduMathExpr;
 const LogicCore = EduWidgets.LogicCore;
 const QuineMcCluskey = EduWidgets.QuineMcCluskey;
 const FFLogic = EduWidgets.FFLogic;
@@ -1733,6 +1746,235 @@ test('Core & DTSO widgets v5.3.1: quiz fill empty answers fallback (M2), R-key r
     globalThis.document = prevDoc;
   }
 });
+
+/* =========================================================================
+ * 12. v6.0.0 Universal Pack: Hygiene, EduMathExpr Security, Cloze & 4 Widgets
+ * ========================================================================= */
+
+test('Universal v6.0 files use IIFE wrapping, zero hardcoded hex, zero eval/Function, and register metadata', () => {
+  for (const fname of ALL_UNIVERSAL_FILES) {
+    const src = fs.readFileSync(path.join(UNIVERSAL_DIR, fname), 'utf8');
+    assert.match(
+      src,
+      /\(function\s*\(\s*root\s*\)\s*\{\s*['"]use strict['"];/,
+      `${fname} must start with IIFE (function (root) { 'use strict';`
+    );
+    assert.doesNotMatch(src, /#[0-9a-fA-F]{3,8}\b/, `${fname} must not contain hardcoded hex colors`);
+    assert.doesNotMatch(src, /\b(?:eval|Function)\s*\(/, `${fname} must not invoke eval() or Function()`);
+    const lines = src.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      assert.doesNotMatch(
+        lines[i],
+        /^(class|let|const)\s+/,
+        `${fname}:${i + 1} has bare top-level declaration: ${lines[i]}`
+      );
+    }
+  }
+
+  for (const id of ['match-order', 'diagram-hotspot', 'branching-scenario', 'parametric-plot']) {
+    assert.equal(EduWidgets.has(id), true, `Universal widget "${id}" must be registered`);
+    const meta = EduWidgets.getMeta(id);
+    assert.equal(meta.group, 'universal');
+    assert.ok(meta.title && meta.description && meta.schema && meta.configExample);
+  }
+});
+
+test('EduMathExpr v6.0 safely evaluates math expressions and blocks prototype/global/eval injection', () => {
+  const cjsMath = loadAsCommonJS(path.join(UNIVERSAL_DIR, 'math-expr.js')).exports;
+  assert.equal(typeof cjsMath.parse, 'function');
+  assert.equal(typeof cjsMath.evaluate, 'function');
+
+  // Precedence, right-assoc power, unary minus, scientific notation, implicit multiplication, constants & functions
+  assert.equal(EduMathExpr.evaluate('2^3^2', {}), 512);
+  assert.equal(EduMathExpr.evaluate('-x^2', { x: 3 }), -9);
+  assert.ok(Math.abs(EduMathExpr.evaluate('1.5e-2 + 2x + 3(x+1)', { x: 2 }) - 13.015) < 1e-12);
+  assert.ok(Math.abs(EduMathExpr.evaluate('2*pi*sqrt(m/k)', { m: 1, k: 16 }) - Math.PI / 2) < 1e-12);
+  assert.ok(Math.abs(EduMathExpr.evaluate('A*sin(w*t)', { A: 2, w: Math.PI / 2, t: 1 }) - 2) < 1e-12);
+  assert.ok(Number.isNaN(EduMathExpr.evaluate('1 / x', { x: 0 })), 'Division by zero must return NaN');
+  assert.ok(Number.isNaN(EduMathExpr.evaluate('sqrt(-1)', {})), 'sqrt(-1) must return NaN');
+
+  // Security blocks: prototype keys, globals, eval/Function, disallowed funcs, oversized expr & deep nesting
+  for (const bad of [
+    '__proto__',
+    'constructor',
+    'prototype',
+    'window',
+    'globalThis',
+    'process',
+    'eval(1)',
+    'Function("return 1")',
+    'alert(1)',
+    'toString(x)'
+  ]) {
+    assert.throws(() => EduMathExpr.parse(bad), /Forbidden|Disallowed/i, `Must block "${bad}"`);
+  }
+  assert.throws(() => EduMathExpr.parse('x+' .repeat(260) + '1'), /maximum length/i);
+  assert.throws(() => EduMathExpr.parse('('.repeat(45) + '1' + ')'.repeat(45)), /recursion depth/i);
+  assert.ok(Number.isNaN(EduMathExpr.evaluate('toString + 1', {})), 'Unbound prototype property must not resolve');
+});
+
+test('Core quiz type="cloze" grades multi-blank answers with tolerance, retry, i18n, and R-key reveal', () => {
+  const prevDoc = globalThis.document;
+  const origSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn) => { fn(); return 0; };
+  const dom = createMiniDOM();
+  dom.documentElement = { lang: 'en', getAttribute: (k) => (k === 'lang' ? dom.documentElement.lang : null) };
+  globalThis.document = dom;
+
+  try {
+    const el = dom.createElement('div');
+    const cfg = {
+      type: 'cloze',
+      question: 'At {{blank}}, gravity is g = {{blank}} m/s^2.',
+      blanks: [
+        { answers: ['sea level'] },
+        { answers: ['9.81'], tolerance: 0.05 }
+      ],
+      explanation: 'Standard g at sea level is 9.81 m/s^2.'
+    };
+    assert.equal(EduWidgets.mountElement('quiz', el, cfg), true);
+    const inputs = el.querySelectorAll('.quiz-cloze-input');
+    const submit = el.querySelector('.quiz-cloze-submit');
+    assert.equal(inputs.length, 2);
+    assert.equal(submit.textContent, 'Check all');
+
+    // Wrong 1st blank + close comma-decimal 2nd blank
+    inputs[0].value = 'mountain';
+    inputs[1].value = '9,80';
+    submit.listeners.click[0]();
+    assert.equal(inputs[0].classList.contains('wrong'), true);
+    assert.equal(inputs[1].classList.contains('correct'), true);
+    assert.ok(el.querySelector('.quiz-badge-wrong'));
+    const retry = el.querySelector('.quiz-retry-btn');
+    assert.ok(retry && retry.textContent.includes('Retry'));
+
+    // Retry and reveal via R-key handler `_quizReveal`
+    retry.listeners.click[0]();
+    el._quizReveal();
+    const rInputs = el.querySelectorAll('.quiz-cloze-input');
+    assert.equal(rInputs[0].value, 'sea level');
+    assert.equal(rInputs[1].value, '9.81');
+    assert.equal(rInputs[0].disabled, true);
+    assert.ok(el.querySelector('.quiz-badge-correct'));
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.document = prevDoc;
+  }
+});
+
+test('Universal widgets v6.0: match-order, diagram-hotspot, branching-scenario & parametric-plot DOM behaviors', () => {
+  const prevDoc = globalThis.document;
+  const dom = createMiniDOM();
+  dom.documentElement = { lang: 'vi', getAttribute: (k) => (k === 'lang' ? 'vi' : null) };
+  globalThis.document = dom;
+
+  try {
+    // 1. match-order (match mode & order mode)
+    const moMatch = dom.createElement('div');
+    const pairs = [
+      { left: 'Cầu co giãn', right: '|Ed| > 1' },
+      { left: 'Cầu ít co giãn', right: '|Ed| < 1' },
+      { left: 'Hàng thứ cấp', right: 'EI < 0' }
+    ];
+    assert.equal(EduWidgets.mountElement('match-order', moMatch, { mode: 'match', pairs }), true);
+    const leftBtns = moMatch.querySelectorAll('.mo-left-item');
+    const rightBtns = moMatch.querySelectorAll('.mo-right-item');
+    assert.equal(leftBtns.length, 3);
+    assert.equal(rightBtns.length, 3);
+    // Initial shuffle must not equal identity slot mapping
+    assert.ok(rightBtns.some((rb, idx) => !rb.querySelector('.mo-item-text').innerHTML.includes(pairs[idx].right.replace('<', '&lt;'))));
+    // Reveal displays all 3 correct pairs
+    moMatch._widgetReveal();
+    assert.ok(moMatch.querySelector('.mo-result-correct'));
+
+    const moOrder = dom.createElement('div');
+    const orderItems = ['Bước 1', 'Bước 2', 'Bước 3'];
+    assert.equal(EduWidgets.mountElement('match-order', moOrder, { mode: 'order', items: orderItems }), true);
+    const initOrder = moOrder.querySelectorAll('.mo-order-row').map((r) => Number(r.dataset.origIndex));
+    assert.notDeepEqual(initOrder, [0, 1, 2], 'Order mode must start shuffled');
+    moOrder._widgetReveal();
+    assert.deepEqual(
+      moOrder.querySelectorAll('.mo-order-row').map((r) => Number(r.dataset.origIndex)),
+      [0, 1, 2]
+    );
+
+    // 2. diagram-hotspot: slot-content preservation + explore + quiz modes
+    const dhExplore = dom.createElement('div');
+    const svgSlot = dom.createElement('svg');
+    dhExplore.appendChild(svgSlot);
+    assert.equal(EduWidgets.mountElement('diagram-hotspot', dhExplore, {
+      mode: 'explore',
+      title: 'Test Diagram',
+      hotspots: [
+        { id: 'a', x: 25, y: 40, label: 'Điểm A', detail: 'Chi tiết A' },
+        { id: 'b', x: 75, y: 60, label: 'Điểm B', detail: 'Chi tiết B' }
+      ]
+    }), true);
+    const stage = dhExplore.querySelector('.dh-stage');
+    assert.ok(stage.children.includes(svgSlot), 'diagram-hotspot must preserve child SVG inside .dh-stage');
+    const pins = dhExplore.querySelectorAll('.dh-pin');
+    assert.equal(pins[0].style.left, '25%');
+    assert.equal(pins[0].style.top, '40%');
+    pins[0].listeners.click[0]();
+    assert.equal(pins[0].classList.contains('dh-pin-active'), true);
+    assert.ok(dhExplore.querySelector('.dh-counter').textContent.includes('1/2'));
+
+    // 3. branching-scenario: navigation, feedback, Back, Restart & Reveal
+    const bsEl = dom.createElement('div');
+    assert.equal(EduWidgets.mountElement('branching-scenario', bsEl, {
+      title: 'Kịch bản quyết định',
+      start: 's1',
+      nodes: {
+        s1: {
+          badge: 'Khởi đầu',
+          text: 'Chọn hướng xử lý',
+          choices: [
+            { label: 'Đáp án chuẩn', next: 's2', feedback: 'Tốt!' },
+            { label: 'Đáp án sai', next: 'bad', feedback: 'Cẩn thận!' }
+          ]
+        },
+        s2: { badge: 'Kết thúc', text: 'Thành công', outcome: 'optimal' },
+        bad: { badge: 'Rủi ro', text: 'Thất bại', outcome: 'risk' }
+      }
+    }), true);
+    bsEl.querySelectorAll('.bs-choice-btn')[0].listeners.click[0]();
+    assert.ok(bsEl.querySelector('.bs-outcome-optimal'));
+    assert.equal(bsEl.querySelectorAll('.bs-crumb').length, 2);
+    bsEl._widgetReveal();
+    assert.ok(bsEl.querySelector('.bs-reveal-hint').textContent.includes('Đáp án chuẩn'));
+    bsEl.querySelector('.bs-back-btn').listeners.click[0]();
+    assert.equal(bsEl.querySelectorAll('.bs-crumb').length, 1);
+
+    // 4. parametric-plot: SVG curve rendering, slider update & reset (0 eval)
+    const ppEl = dom.createElement('div');
+    assert.equal(EduWidgets.mountElement('parametric-plot', ppEl, {
+      title: 'Linear & Sine',
+      xRange: [0, 10],
+      yRange: [0, 20],
+      params: [{ name: 'a', label: 'Slope', min: 1, max: 3, step: 0.5, value: 1 }],
+      curves: [{ expr: 'a * x', label: 'y = ax', color: 'accent' }],
+      markers: [{ xExpr: '5', yExpr: 'a * 5', label: 'Mid' }],
+      readout: [{ label: 'MidY', expr: 'a * 5', decimals: 1 }]
+    }), true);
+    const pathEl = ppEl.querySelector('.pp-curve');
+    const initD = pathEl.getAttribute('d');
+    assert.ok(initD.startsWith('M ') && initD.includes(' L '), 'Expected sampled SVG path');
+    assert.equal(ppEl.querySelector('.pp-readout-val').textContent, '5.0');
+
+    const slider = ppEl.querySelector('.pp-slider-input');
+    slider.value = '2';
+    slider.listeners.input[0]();
+    assert.notEqual(pathEl.getAttribute('d'), initD, 'Curve SVG path must update when slider moves');
+    assert.equal(ppEl.querySelector('.pp-readout-val').textContent, '10.0');
+
+    ppEl.querySelector('.pp-reset-btn').listeners.click[0]();
+    assert.equal(pathEl.getAttribute('d'), initD, 'Reset button must restore initial curve');
+    assert.equal(ppEl.querySelector('.pp-readout-val').textContent, '5.0');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
 
 
 

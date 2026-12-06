@@ -5,9 +5,11 @@
  *
  * Always runs:
  *   - Universal Quiz Sanity Verifier (MCQ/TF in-range `correct`, non-empty `fill` answers/correct,
- *     and finite numeric target validation when `tolerance` is specified).
+ *     `cloze` placeholder/blank matching, and finite numeric target validation when `tolerance` is specified).
  *
  * Automatically activates subject verifiers when matching pack widgets or markers appear:
+ *   - `universal` (`scripts/verifiers/universal.mjs`): `cloze`, `verify.kind="formula"`,
+ *     `match-order`, `diagram-hotspot`, `branching-scenario`, `parametric-plot`.
  *   - `dtso` (`scripts/verifiers/dtso.mjs`): K-map, truth tables, conversion exercises,
  *     DTSo quiz `verify` (`gate`, `radix`, `expr`, `kmap`, `ff`), and auto-radix quizzes.
  *
@@ -39,6 +41,11 @@ import {
   detectRadixQuiz,
   extractClaimedOutputBit
 } from './verifiers/dtso.mjs';
+import {
+  universalVerifier,
+  inspectClozeQuizConfig,
+  extractMcqNumericTarget
+} from './verifiers/universal.mjs';
 
 // Re-export all DTSo verification helpers for 100% backward compatibility
 export {
@@ -53,7 +60,7 @@ export {
 };
 
 /** Default registered subject-pack verifiers (extensible for future domain packs) */
-export const DEFAULT_VERIFIERS = [dtsoVerifier];
+export const DEFAULT_VERIFIERS = [universalVerifier, dtsoVerifier];
 
 /** Parse a finite numeric target from a number or numeric string (supporting single comma decimals like "9,81") */
 function isFiniteNumericTarget(val) {
@@ -138,6 +145,8 @@ function collectQuizzes(htmlInput) {
  *   - MCQ: `options` array (>= 2) and integer `correct` in `0..options.length - 1`.
  *   - TF: `correct` is boolean or integer in `0..1` (and `options` length === 2 when supplied).
  *   - Fill: non-empty `answers` array or non-empty `correct`.
+ *   - Cloze: `question` or `template` has >= 1 `{{...}}` placeholder matching `blanks`/`answers` count,
+ *     non-empty accepted answers per blank, and per-blank/top-level numeric `tolerance` sanity.
  *   - Tolerance: when numeric `tolerance` is present (top-level or inside `verify`),
  *     `tolerance` must be finite and `>= 0` and target answer(s) must include a finite numeric target.
  */
@@ -149,6 +158,7 @@ export function verifyUniversalQuizzes(quizzes) {
   for (const { label, cfg } of quizzes) {
     if (!cfg || typeof cfg !== 'object') continue;
     const type = cfg.type === undefined ? 'mcq' : String(cfg.type).toLowerCase().trim();
+    let clozeInfo = null;
 
     if (type === 'mcq') {
       if (!Array.isArray(cfg.options) || cfg.options.length < 2) {
@@ -187,17 +197,73 @@ export function verifyUniversalQuizzes(quizzes) {
       if (!hasAnswer) {
         errors.push(`${label} [quiz-sanity]: fill quiz must provide a non-empty "answers" array or "correct" value.`);
       }
+    } else if (type === 'cloze') {
+      clozeInfo = inspectClozeQuizConfig(cfg);
+      if (!clozeInfo.hasText) {
+        errors.push(`${label} [quiz-sanity]: cloze quiz must provide a non-empty "question" or "template".`);
+      }
+      if (clozeInfo.hasQuestionTypeErr) {
+        errors.push(`${label} [quiz-sanity]: cloze "question" must be a string.`);
+      }
+      if (clozeInfo.hasTemplateTypeErr) {
+        errors.push(`${label} [quiz-sanity]: cloze "template" must be a string.`);
+      }
+      if (clozeInfo.placeholderCount < 1) {
+        errors.push(`${label} [quiz-sanity]: cloze "question" or "template" must contain at least 1 "{{...}}" placeholder.`);
+      }
+      if (!clozeInfo.hasRawBlanks || !clozeInfo.blanksIsArray) {
+        errors.push(`${label} [quiz-sanity]: cloze quiz must provide a "blanks" or "answers" array.`);
+      } else {
+        if (clozeInfo.placeholderCount > 0 && clozeInfo.blanks.length !== clozeInfo.placeholderCount) {
+          errors.push(
+            `${label} [quiz-sanity]: cloze blank count (${clozeInfo.blanks.length}) must match placeholder count (${clozeInfo.placeholderCount}).`
+          );
+        }
+        for (const blank of clozeInfo.blanks) {
+          if (blank.accepted.length === 0) {
+            errors.push(`${label} [quiz-sanity]: cloze blank[${blank.index}] must have at least 1 non-empty accepted answer.`);
+          }
+          const hasPerBlankTol = blank.tolerance !== undefined && blank.tolerance !== null;
+          const hasTopTol = cfg.tolerance !== undefined && cfg.tolerance !== null;
+          const effTol = hasPerBlankTol ? blank.tolerance : (hasTopTol ? cfg.tolerance : undefined);
+          if (effTol !== undefined) {
+            const tolField = hasPerBlankTol ? `blanks[${blank.index}].tolerance` : 'tolerance';
+            if (typeof effTol !== 'number' || !Number.isFinite(effTol) || effTol < 0) {
+              errors.push(
+                `${label} [quiz-sanity]: "${tolField}" must be a finite number >= 0 (got ${JSON.stringify(effTol)}).`
+              );
+            } else if (!blank.accepted.some(isFiniteNumericTarget)) {
+              errors.push(
+                `${label} [quiz-sanity]: "${tolField}"=${effTol} on blank[${blank.index}] requires a finite numeric target answer (got ${JSON.stringify(blank.accepted)}).`
+              );
+            }
+          }
+        }
+      }
+      if (cfg.tolerance !== undefined && cfg.tolerance !== null && (!clozeInfo.blanksIsArray || clozeInfo.blanks.length === 0)) {
+        if (typeof cfg.tolerance !== 'number' || !Number.isFinite(cfg.tolerance) || cfg.tolerance < 0) {
+          errors.push(
+            `${label} [quiz-sanity]: "tolerance" must be a finite number >= 0 (got ${JSON.stringify(cfg.tolerance)}).`
+          );
+        }
+      }
     }
 
     // Numeric tolerance sanity check (top-level `cfg.tolerance` or `cfg.verify.tolerance`)
     const tolSources = [];
-    if (cfg.tolerance !== undefined && cfg.tolerance !== null) {
+    if (type !== 'cloze' && cfg.tolerance !== undefined && cfg.tolerance !== null) {
       tolSources.push({ field: 'tolerance', value: cfg.tolerance, targetPool: null });
     }
     if (cfg.verify && typeof cfg.verify === 'object' && cfg.verify.tolerance !== undefined && cfg.verify.tolerance !== null) {
       const vPool = cfg.verify.expected !== undefined ? [cfg.verify.expected] : null;
       tolSources.push({ field: 'verify.tolerance', value: cfg.verify.tolerance, targetPool: vPool });
     }
+
+    const isFormulaMcq =
+      type === 'mcq' &&
+      cfg.verify &&
+      typeof cfg.verify === 'object' &&
+      String(cfg.verify.kind || '').toLowerCase().trim() === 'formula';
 
     for (const src of tolSources) {
       if (typeof src.value !== 'number' || !Number.isFinite(src.value) || src.value < 0) {
@@ -213,6 +279,8 @@ export function verifyUniversalQuizzes(quizzes) {
           targets = Array.isArray(cfg.answers) && cfg.answers.length > 0
             ? cfg.answers
             : (cfg.correct !== undefined ? [cfg.correct] : []);
+        } else if (type === 'cloze') {
+          targets = clozeInfo ? clozeInfo.blanks.flatMap((b) => b.accepted) : [];
         } else if (type === 'mcq' && Array.isArray(cfg.options) && Number.isInteger(cfg.correct)) {
           targets = cfg.options[cfg.correct] !== undefined ? [cfg.options[cfg.correct]] : [];
         } else {
@@ -220,7 +288,10 @@ export function verifyUniversalQuizzes(quizzes) {
         }
       }
 
-      if (!targets.some(isFiniteNumericTarget)) {
+      const hasNumericTarget = targets.some((t) =>
+        isFiniteNumericTarget(t) || (isFormulaMcq && Number.isFinite(extractMcqNumericTarget(t)))
+      );
+      if (!hasNumericTarget) {
         errors.push(
           `${label} [quiz-sanity]: "${src.field}"=${src.value} requires a finite numeric target answer (got ${JSON.stringify(targets)}).`
         );

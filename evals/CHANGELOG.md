@@ -1,5 +1,42 @@
 # Nhật ký phiên bản (CHANGELOG)
 
+## [6.0.0] — Bộ Widget Phổ Quát Đa Môn (Wave 2A Universal Cross-Discipline Widgets, 2026)
+
+### Kiến trúc & tính năng mới
+
+- **Bộ 4 Widget Phổ quát (`universal` pack — 100% IIFE, CSS vars, song ngữ `vi`/`en`):**
+  - **`diagram-hotspot`:** kiến trúc slot-content đặt `<svg>` nội tuyến hoặc `<img class="diagram-img">` trực tiếp bên trong thẻ widget (không nhúng vào JSON), hỗ trợ chế độ *Khám phá* (`explore`) và *Tự kiểm tra vị trí* (`quiz`) theo tọa độ phần trăm `[0, 100]`.
+  - **`match-order`:** bài tập ghép cặp (`mode: "match"`, `pairs[]`) và sắp xếp trình tự (`mode: "order"`, `items[]`), hỗ trợ click, bàn phím và kéo-thả; tự áp dụng giới hạn mật độ `≤ 1` bài tập/slide.
+  - **`branching-scenario`:** cây tình huống rẽ nhánh ra quyết định (`start`, `nodes`, `choices[].feedback`, nhãn kết cục `"optimal" | "acceptable" | "risk" | "end"`), hỗ trợ quay lại bước trước và chơi lại từ đầu; tự áp dụng giới hạn mật độ `≤ 1` bài tập/slide.
+  - **`parametric-plot`:** đồ thị SVG 2D tương tác theo thanh trượt tham số với **bộ phân tích biểu thức đệ quy an toàn `EduMathExpr`** (**0 `eval()`**, **0 `new Function()`**, whitelist hằng/hàm `pi`, `e`, `+ - * / ^`, `sin`, `cos`, `tan`, `exp`, `ln`, `log10`, `sqrt`, `abs`, `min`, `max`, `floor`, `ceil`, `round`, `pow`), kèm điểm đánh dấu `markers[]` và bảng chỉ số `readout[]`.
+- **Nâng cấp `quiz-engine` (`core`):**
+  - Thêm dạng điền khuyết nhiều chỗ trống **`type: "cloze"`** với đánh dấu `{{blank}}`, mảng `blanks[]` và hỗ trợ `tolerance` số học trên từng ô hoặc toàn câu.
+  - Thêm kiểm chứng công thức **`verify.kind = "formula"`** (`expr`, `vars`, `tolerance`) chạy trực tiếp qua `EduMathExpr` trong `check_logic.mjs`.
+- **Đóng gói, Tree-shaking & Kiểm chứng tự động (`--pack universal` / `--pack auto`):**
+  - Khai báo pack `universal` trong `runtime/packs.json` kèm `runtime/css/components-universal.css` và `<!-- PACK:universal:START/END -->` đồng bộ trên `templates/deck.html`, `scripts/build.mjs`, `scripts/build_web.py` và `merge.html` — tự cắt gọn khi bài giảng không dùng widget phổ quát.
+  - Bổ sung `scripts/verifiers/universal.mjs` (kiểm tra đồ thị `branching-scenario` không nút cụt/nút cô lập, tọa độ `diagram-hotspot` trong `[0,100]`, biên hữu hạn của `parametric-plot`) cùng kiểm tra `cloze` và `verify.kind="formula"` trong `scripts/check_logic.mjs`.
+  - Mở rộng `scripts/validate.mjs` (schema `cloze`, slot-content `diagram-hotspot`, `≤ 1` bài tập/slide cho cả `match-order`/`branching-scenario`) và `scripts/qa.py` (test tương tác widget `universal` + tràn dọc `28px` `≤ 720px`).
+- **Bộ bài giảng chuẩn mực mới & Tài liệu `v6.0.0`:**
+  - Tạo **`evals/cases/kinh-te-vi-mo.content.md`** (**26 slide**, Tiếng Việt): Cung–Cầu, Co giãn, Phúc lợi & DWL, dùng đủ `random-picker` (`items[]`), 2× `parametric-plot`, 2× `diagram-hotspot` (`explore` + `quiz`), 2× `match-order`, `branching-scenario` và đủ 4 dạng `quiz` (`mcq`, `tf`, `fill` + `verify.kind="formula"`, `cloze`).
+  - Tạo **`evals/cases/luat-hop-dong.content.md`** (**25 slide**, Tiếng Việt, **0 KaTeX**, `~575 KB` / `≤ 600 KB`): Giao kết, hiệu lực, hợp đồng vô hiệu & chế tài theo BLDS 2015 / LTM 2005, dùng `random-picker` (`items[]`), 2× `branching-scenario`, 2× `diagram-hotspot`, 2× `match-order` và 2× `quiz` `cloze` + `mcq`/`tf`.
+  - Nâng cấp **`evals/cases/demo-physics-en.content.md`** (**9 slide**, Tiếng Anh): bổ sung slide `parametric-plot` dao động điều hòa \(x(t) = A\cos(\omega t)\) và `verify.kind="formula"` (`2*pi*sqrt(m/k)`) cho bài toán tính chu kỳ `T`.
+  - Cập nhật đồng bộ `package.json` (`6.0.0`), `SKILL.md` (`≤ 5,120 B`), `references/` (`authoring-contract.md`, `slide-patterns.md` 16 mẫu, `pedagogy-general.md`, `subject-adapter.md`), `evals/rubric.md`, `README.md` và `docs/HANDOFF.md`.
+
+### Kết quả kiểm chứng v6.0.0
+
+- **Bộ kiểm thử tự động (`npm test`):** **72/72 Node tests PASS** (`0` fail, `0` skip) + **24 Python tests OK** (**23 PASS**, **1 skipped** — env-gated `INTERACTIVE_SLIDES_SAMPLE_DIR` / LibreOffice).
+- **Kiểm chứng 7 bộ bài giảng qua đủ 3 cổng (`validate.mjs --strict`, `check_logic.mjs`, `qa.py` `28px`/`56px`, tổng `120` checks):**
+  - `bai-2-1-v5.html`: `1644.2 KB`, `60` slide, `26` logic checks (`DTSo:on`, `Universal:off`, `KaTeX:on`), `qa_ok: true` (`quiz`, `random-picker`).
+  - `bai-2-2-v5.html`: `1388.6 KB`, `34` slide, `35` logic checks, `qa_ok: true`.
+  - `bai-2-5-v5.html`: `1990.8 KB`, `39` slide, `19` logic checks, `qa_ok: true`.
+  - `kinh-te-vi-mo-v6.html`: `1210.5 KB`, `26` slide, `18` logic checks (`Universal:on`, `KaTeX:on`, `DTSo:off`; đủ `6/6` widget PASS; `26/26` slide `scrollHeight ≤ 720px` tại `28px`, `.dh-stage svg` `294×138`), `qa_ok: true`.
+  - `luat-hop-dong-v6.html`: `574.7 KB` (`≤ 600 KB`), `25` slide, `14` logic checks (`Universal:on`, `KaTeX:off`, `DTSo:off`; đủ `5/5` widget PASS; `25/25` slide `scrollHeight ≤ 720px` tại `28px`, `.dh-stage svg` `294×129` / `294×133`), `qa_ok: true`.
+  - `demo-physics-en`: `1183.0 KB`, `9` slide, `5` logic checks (`Universal:on`, `KaTeX:on`), `qa_ok: true`.
+  - `demo-history-vi`: `443.8 KB` (`≤ 450 KB`), `9` slide, `3` logic checks (core-only), `qa_ok: true`.
+- **Kiểm thử sống `exports/gemini-skill/merge.html` trên Chromium (`file://`):** `0` console/page error; với `luat-hop-dong.content.md` hiển thị đúng `KaTeX: cắt gọn | Universal: bật | DTSo: cắt gọn`, xuất tải HTML `580,883 B` chứa `EduMathExpr` và cắt sạch `QuineMcCluskey`/`window.katex`; với đề core-only báo đúng `Universal: cắt gọn`.
+
+---
+
 ## [5.3.1] — Tinh chỉnh Giao diện, Bảo mật/Đồng nhất & Ghép nối Theo phần (2026)
 
 ### Cải tiến giao diện, nội dung & công cụ

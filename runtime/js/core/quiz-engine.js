@@ -93,6 +93,11 @@
     return cfg;
   }
 
+  function normalizeCommaDecimal(s) {
+    var tNorm = normalizeText(s);
+    return /^[-+]?\d+,\d+$/.test(tNorm) ? tNorm.replace(',', '.') : tNorm;
+  }
+
   function mountQuiz(el, rawCfg) {
     var type = (rawCfg.type || 'mcq').toLowerCase();
     var defaultOptions = type === 'tf' ? [t('quiz.true', null, 'Đúng'), t('quiz.false', null, 'Sai')] : [];
@@ -105,9 +110,11 @@
     var cfg = {
       type: type,
       question: rawCfg.question || '',
+      template: rawCfg.template || '',
       options: resolvedOptions,
       correct: rawCfg.correct,
       answers: Array.isArray(rawCfg.answers) && rawCfg.answers.length > 0 ? rawCfg.answers : null,
+      blanks: Array.isArray(rawCfg.blanks) && rawCfg.blanks.length > 0 ? rawCfg.blanks : null,
       tolerance: resolvedTolerance,
       placeholder: rawCfg.placeholder || t('quiz.placeholder', null, 'Nhập đáp án...'),
       explanation: rawCfg.explanation || '',
@@ -131,21 +138,26 @@
     }
 
     el.classList.add('quiz');
-    var state = { revealed: false, attempts: 0 };
+    var state = { revealed: false, attempts: 0, clozeBlanks: [] };
 
     function render() {
       state.revealed = false;
+      state.clozeBlanks = [];
       el.innerHTML = '';
 
-      var qDiv = document.createElement('div');
-      qDiv.className = 'quiz-question';
-      qDiv.innerHTML = sanitize(cfg.question);
-      el.appendChild(qDiv);
-
-      if (type === 'fill') {
-        renderFill(el, cfg, state, render);
+      if (type === 'cloze') {
+        renderCloze(el, cfg, state, render);
       } else {
-        renderChoice(el, cfg, state, render, type === 'tf');
+        var qDiv = document.createElement('div');
+        qDiv.className = 'quiz-question';
+        qDiv.innerHTML = sanitize(cfg.question);
+        el.appendChild(qDiv);
+
+        if (type === 'fill') {
+          renderFill(el, cfg, state, render);
+        } else {
+          renderChoice(el, cfg, state, render, type === 'tf');
+        }
       }
 
       var exp = document.createElement('div');
@@ -170,6 +182,31 @@
     el._quizReveal = function () {
       if (state.revealed) return;
       state.revealed = true;
+      if (type === 'cloze') {
+        var clozeInputs = el.querySelectorAll('.quiz-cloze-input');
+        var clozeSubmit = el.querySelector('.quiz-cloze-submit');
+        var revealedAnswers = [];
+        clozeInputs.forEach(function (inp, bIdx) {
+          var spec = state.clozeBlanks[bIdx];
+          var ans = spec && spec.primary !== '' ? spec.primary : '';
+          inp.value = ans;
+          inp.classList.remove('wrong');
+          inp.classList.add('correct');
+          inp.disabled = true;
+          if (ans !== '') revealedAnswers.push(ans);
+        });
+        if (clozeSubmit) clozeSubmit.disabled = true;
+        var expCloze = el.querySelector('.quiz-explanation');
+        if (expCloze && cfg.explanation) expCloze.classList.add('visible');
+        if (!el.querySelector('.quiz-badge')) {
+          var cBadge = document.createElement('div');
+          cBadge.className = 'quiz-badge quiz-badge-correct';
+          cBadge.textContent = t('quiz.correct', null, '✓ Chính xác!') +
+            (revealedAnswers.length > 0 ? ' ' + revealedAnswers.join(', ') : '');
+          el.appendChild(cBadge);
+        }
+        return;
+      }
       if (type === 'fill') {
         var displayAns = (cfg.answers && cfg.answers.length > 0)
           ? cfg.answers[0]
@@ -313,6 +350,187 @@
     el.appendChild(row);
   }
 
+  function resolveClozeBlankSpec(cfg, bIdx) {
+    var rawSpec;
+    if (cfg.blanks && cfg.blanks[bIdx] !== undefined) {
+      rawSpec = cfg.blanks[bIdx];
+    } else if (cfg.answers && cfg.answers[bIdx] !== undefined) {
+      rawSpec = cfg.answers[bIdx];
+    }
+
+    var rawAns = [];
+    var tol = cfg.tolerance;
+    var placeholder = '...';
+
+    if (rawSpec && typeof rawSpec === 'object' && !Array.isArray(rawSpec)) {
+      if (Array.isArray(rawSpec.answers) && rawSpec.answers.length > 0) {
+        rawAns = rawSpec.answers;
+      } else if (rawSpec.answer !== undefined && rawSpec.answer !== null) {
+        rawAns = [rawSpec.answer];
+      } else if (rawSpec.correct !== undefined && rawSpec.correct !== null) {
+        rawAns = [rawSpec.correct];
+      } else if (cfg.answers && cfg.answers[bIdx] !== undefined) {
+        rawAns = Array.isArray(cfg.answers[bIdx]) ? cfg.answers[bIdx] : [cfg.answers[bIdx]];
+      }
+      if (typeof rawSpec.tolerance === 'number' && Number.isFinite(rawSpec.tolerance) && rawSpec.tolerance >= 0) {
+        tol = rawSpec.tolerance;
+      }
+      if (rawSpec.placeholder !== undefined && rawSpec.placeholder !== null && String(rawSpec.placeholder) !== '') {
+        placeholder = String(rawSpec.placeholder);
+      }
+    } else if (Array.isArray(rawSpec)) {
+      rawAns = rawSpec;
+    } else if (rawSpec !== undefined && rawSpec !== null) {
+      rawAns = [rawSpec];
+    }
+
+    var acceptedNorm = rawAns.map(normalizeCommaDecimal).filter(Boolean);
+    var hasTol = typeof tol === 'number' && Number.isFinite(tol) && tol >= 0;
+    var acceptedNums = hasTol
+      ? rawAns.map(parseStrictNumber).filter(function (n) { return Number.isFinite(n); })
+      : [];
+    var primary = rawAns.length > 0 && rawAns[0] != null ? String(rawAns[0]) : '';
+
+    return {
+      acceptedNorm: acceptedNorm,
+      acceptedNums: acceptedNums,
+      tolerance: hasTol ? tol : null,
+      placeholder: placeholder,
+      primary: primary
+    };
+  }
+
+  function renderCloze(el, cfg, state, rerender) {
+    var placeholderRe = /\{\{([^{}]*)\}\}/g;
+    var qHasTokens = placeholderRe.test(cfg.question);
+    placeholderRe.lastIndex = 0;
+
+    var tplStr;
+    var headerStr = '';
+    if (qHasTokens) {
+      tplStr = cfg.question;
+    } else if (cfg.template) {
+      tplStr = cfg.template;
+      headerStr = cfg.question;
+    } else {
+      tplStr = cfg.question;
+    }
+
+    if (headerStr) {
+      var hdr = document.createElement('div');
+      hdr.className = 'quiz-question';
+      hdr.innerHTML = sanitize(headerStr);
+      el.appendChild(hdr);
+    }
+
+    var textBox = document.createElement('div');
+    textBox.className = headerStr ? 'quiz-cloze-text' : 'quiz-question quiz-cloze-text';
+
+    var inputs = [];
+    var lastIdx = 0;
+    var blankIdx = 0;
+    var match;
+
+    function addBlankInput(idx) {
+      var spec = resolveClozeBlankSpec(cfg, idx);
+      state.clozeBlanks.push(spec);
+
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'quiz-cloze-input';
+      inp.placeholder = spec.placeholder;
+      inp.setAttribute('aria-label', t('quiz.clozeBlankAria', { index: idx + 1 }, 'Ô trống ' + (idx + 1)));
+      inp.dataset.blankIndex = String(idx);
+      var sizeLen = Math.max(6, Math.min(18, spec.primary.length + 2));
+      inp.size = sizeLen;
+      inp.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') checkCloze();
+      });
+      textBox.appendChild(inp);
+      inputs.push(inp);
+    }
+
+    while ((match = placeholderRe.exec(tplStr)) !== null) {
+      if (match.index > lastIdx) {
+        var span = document.createElement('span');
+        span.innerHTML = sanitize(tplStr.slice(lastIdx, match.index));
+        textBox.appendChild(span);
+      }
+      addBlankInput(blankIdx++);
+      lastIdx = match.index + match[0].length;
+    }
+    if (lastIdx < tplStr.length) {
+      var tailSpan = document.createElement('span');
+      tailSpan.innerHTML = sanitize(tplStr.slice(lastIdx));
+      textBox.appendChild(tailSpan);
+    }
+    if (blankIdx === 0) {
+      var fallbackCount = (cfg.blanks && cfg.blanks.length) || (cfg.answers && cfg.answers.length) || 1;
+      for (var fi = 0; fi < fallbackCount; fi++) {
+        addBlankInput(fi);
+      }
+    }
+
+    el.appendChild(textBox);
+
+    var actions = document.createElement('div');
+    actions.className = 'quiz-cloze-actions';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'quiz-cloze-submit';
+    btn.textContent = t('quiz.clozeCheck', null, t('quiz.check', null, 'Kiểm tra'));
+
+    function checkCloze() {
+      if (state.revealed) return;
+      var anyFilled = inputs.some(function (inp) { return normalizeText(inp.value) !== ''; });
+      if (!anyFilled) return;
+
+      state.revealed = true;
+      state.attempts++;
+      var allOk = true;
+      var mismatches = [];
+
+      for (var i = 0; i < inputs.length; i++) {
+        var inp = inputs[i];
+        var spec = state.clozeBlanks[i];
+        var rawVal = inp.value;
+        var normVal = normalizeCommaDecimal(rawVal);
+        var ok = normVal !== '' && spec.acceptedNorm.indexOf(normVal) !== -1;
+
+        if (!ok && spec.tolerance !== null && spec.acceptedNums.length > 0) {
+          var userNum = parseStrictNumber(rawVal);
+          if (Number.isFinite(userNum)) {
+            for (var k = 0; k < spec.acceptedNums.length; k++) {
+              if (Math.abs(userNum - spec.acceptedNums[k]) <= spec.tolerance + 1e-12) {
+                ok = true;
+                break;
+              }
+            }
+          }
+        }
+
+        inp.disabled = true;
+        inp.classList.add(ok ? 'correct' : 'wrong');
+        if (!ok) {
+          allOk = false;
+          if (spec.primary !== '') {
+            mismatches.push(inputs.length > 1 ? '#' + (i + 1) + ': ' + spec.primary : spec.primary);
+          }
+        }
+      }
+
+      btn.disabled = true;
+      var suffix = !allOk && mismatches.length > 0
+        ? t('quiz.answerSuffix', { answer: mismatches.join('; ') }, ' (Đáp án: ' + mismatches.join('; ') + ')')
+        : '';
+      showFeedback(el, cfg, allOk, rerender, suffix);
+    }
+
+    btn.addEventListener('click', checkCloze);
+    actions.appendChild(btn);
+    el.appendChild(actions);
+  }
+
   function showFeedback(el, cfg, isCorrect, rerender, suffix) {
     var badge = document.createElement('div');
     badge.className = isCorrect ? 'quiz-badge quiz-badge-correct' : 'quiz-badge quiz-badge-wrong';
@@ -338,12 +556,19 @@
   if (typeof document !== 'undefined') {
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'r' && e.key !== 'R') return;
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable)) return;
       if (typeof root.Reveal === 'undefined' || !root.Reveal.getCurrentSlide) return;
       var slide = root.Reveal.getCurrentSlide();
       if (!slide) return;
-      slide.querySelectorAll('.quiz').forEach(function (qEl) {
-        if (typeof qEl._quizReveal === 'function') qEl._quizReveal();
+      var seen = typeof Set !== 'undefined' ? new Set() : null;
+      slide.querySelectorAll('.quiz, [data-widget], ._revealable').forEach(function (wEl) {
+        if (seen) {
+          if (seen.has(wEl)) return;
+          seen.add(wEl);
+        }
+        if (typeof wEl._quizReveal === 'function') wEl._quizReveal();
+        if (typeof wEl._widgetReveal === 'function') wEl._widgetReveal();
       });
     });
   }
@@ -355,19 +580,23 @@
       parseLegacy: parseLegacyQuiz,
       meta: {
         group: 'core',
-        title: 'Quiz Engine (MCQ / Đúng-Sai / Điền khuyết)',
-        description: 'Câu hỏi tương tác có kiểm tra ngay, giải thích chi tiết và nút làm lại.',
+        title: 'Quiz Engine (MCQ / Đúng-Sai / Điền khuyết / Cloze)',
+        description: 'Câu hỏi tương tác có kiểm tra ngay, giải thích chi tiết và nút làm lại (hỗ trợ nhiều ô trống cloze).',
         schema: {
           type: {
             type: 'string',
-            enum: ['mcq', 'tf', 'fill'],
+            enum: ['mcq', 'tf', 'fill', 'cloze'],
             default: 'mcq',
-            description: 'Loại câu hỏi: trắc nghiệm (mcq), đúng/sai (tf), hoặc điền khuyết (fill).'
+            description: 'Loại câu hỏi: trắc nghiệm (mcq), đúng/sai (tf), điền khuyết (fill), hoặc điền nhiều chỗ trống (cloze).'
           },
           question: {
             type: 'string',
             required: true,
-            description: 'Nội dung câu hỏi (hỗ trợ HTML an toàn như <span class="over">, <sub>, <sup> và công thức KaTeX).'
+            description: 'Nội dung câu hỏi (hỗ trợ HTML an toàn, KaTeX, và các placeholder {{blank}}/{{1}} cho cloze).'
+          },
+          template: {
+            type: 'string',
+            description: 'Mẫu câu hỏi chứa {{blank}} / {{1}} tuỳ chọn cho loại cloze (nếu question làm tiêu đề riêng).'
           },
           options: {
             type: 'array',
@@ -376,18 +605,22 @@
           },
           correct: {
             type: 'number|boolean|string',
-            required: true,
             description: 'Chỉ số đáp án đúng (0-based cho mcq/tf), boolean cho tf (true=0, false=1), hoặc đáp án chuỗi/số cho fill.'
           },
           answers: {
             type: 'array',
-            items: 'string|number',
-            description: 'Danh sách các đáp án được chấp nhận cho loại fill (không phân biệt hoa/thường và khoảng trắng thừa).'
+            items: 'string|number|array',
+            description: 'Danh sách đáp án cho fill hoặc mảng đáp án theo từng ô trống cho cloze (hỗ trợ mảng con các đáp án thay thế).'
+          },
+          blanks: {
+            type: 'array',
+            items: 'object',
+            description: 'Cấu hình từng ô trống cho cloze: [{ answers: [...], tolerance?, placeholder? }].'
           },
           tolerance: {
             type: 'number',
             min: 0,
-            description: 'Sai số số học cho phép (>= 0) đối với câu hỏi fill có đáp án dạng số (|user - expected| <= tolerance).'
+            description: 'Sai số số học cho phép (>= 0) đối với câu hỏi fill/cloze có đáp án dạng số (|user - expected| <= tolerance).'
           },
           placeholder: {
             type: 'string',
@@ -401,7 +634,7 @@
           },
           verify: {
             type: 'object',
-            description: 'Metadata tuỳ chọn cho bộ kiểm chứng tự động (ví dụ dtso: kind="gate"|"radix"|"expr"|"kmap"|"ff").'
+            description: 'Metadata tuỳ chọn cho bộ kiểm chứng tự động (ví dụ universal: verify.kind="formula"; dtso: kind="gate"|"radix"|"expr"|"kmap"|"ff").'
           }
         },
         configExample: {

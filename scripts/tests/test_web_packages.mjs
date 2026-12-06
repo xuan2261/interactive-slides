@@ -145,7 +145,8 @@ function assertHardenedMergeHtml(mergeHtml, label) {
   assert.ok(mergeHtml.includes("'slide-'") && mergeHtml.includes("'-img-'"), `${label} must generate slide-NN-img-MM aliases`);
   assert.ok(mergeHtml.includes('imagedata'), `${label} must support <v:imagedata r:id> alias ordering`);
   assert.ok(mergeHtml.includes('btnPreview.disabled'), `${label} must disable btnPreview on fatal errors`);
-  assert.ok(mergeHtml.includes('stripSentinelBlock'), `${label} must include stripSentinelBlock helper for KaTeX/DTSo/Logo`);
+  assert.ok(mergeHtml.includes('stripSentinelBlock'), `${label} must include stripSentinelBlock helper for KaTeX/Universal/DTSo/Logo`);
+  assert.ok(mergeHtml.includes('UNIVERSAL_WIDGET_SET') && mergeHtml.includes('usesUniversalPack'), `${label} must include universal pack detection`);
   assert.ok(mergeHtml.includes('logoMode'), `${label} must include #logoMode selector`);
   assert.ok(mergeHtml.includes('@@META@@'), `${label} must support optional @@META@@ marker`);
   assert.ok(mergeHtml.includes('data-config') && mergeHtml.includes('JSON.parse'), `${label} must validate widget data-config JSON`);
@@ -292,11 +293,14 @@ test('Gemini Web Skill directory & ZIP conform to official Nov 2026 Google Gemin
     }
   }
 
-  // Verify exported TEMPLATE-offline.html preserves all 3 sentinel comment pairs
+  // Verify exported TEMPLATE-offline.html preserves all 4 sentinel comment pairs
   const geminiTpl = zipFiles.get('assets/TEMPLATE-offline.html').toString('utf8');
   assert.ok(geminiTpl.includes('<!-- ASSET:katex:START -->') && geminiTpl.includes('<!-- ASSET:katex:END -->'), 'Gemini TEMPLATE-offline.html must preserve ASSET:katex sentinels');
+  assert.ok(geminiTpl.includes('<!-- PACK:universal:START -->') && geminiTpl.includes('<!-- PACK:universal:END -->'), 'Gemini TEMPLATE-offline.html must preserve PACK:universal sentinels');
   assert.ok(geminiTpl.includes('<!-- PACK:dtso:START -->') && geminiTpl.includes('<!-- PACK:dtso:END -->'), 'Gemini TEMPLATE-offline.html must preserve PACK:dtso sentinels');
   assert.ok(geminiTpl.includes('<!-- PROFILE:logo:START -->') && geminiTpl.includes('<!-- PROFILE:logo:END -->'), 'Gemini TEMPLATE-offline.html must preserve PROFILE:logo sentinels');
+  const geminiCat = zipFiles.get('references/widget-catalog.md').toString('utf8');
+  assert.ok(geminiCat.includes('23 widgets') && geminiCat.includes('parametric-plot'), 'Gemini catalog must list all 23 widgets');
 
   // Verify merge.html hardening & version sync
   assertHardenedMergeHtml(fs.readFileSync(path.join(geminiRoot, 'merge.html'), 'utf8'), 'Gemini merge.html');
@@ -399,11 +403,14 @@ test('ChatGPT Web Plugin directory & ZIP conform to official 2026 OpenAI Agent P
     }
   }
 
-  // Verify exported TEMPLATE-offline.html preserves all 3 sentinel comment pairs
+  // Verify exported TEMPLATE-offline.html preserves all 4 sentinel comment pairs
   const chatgptTpl = zipFiles.get('skills/interactive-slides/assets/TEMPLATE-offline.html').toString('utf8');
   assert.ok(chatgptTpl.includes('<!-- ASSET:katex:START -->') && chatgptTpl.includes('<!-- ASSET:katex:END -->'), 'ChatGPT TEMPLATE-offline.html must preserve ASSET:katex sentinels');
+  assert.ok(chatgptTpl.includes('<!-- PACK:universal:START -->') && chatgptTpl.includes('<!-- PACK:universal:END -->'), 'ChatGPT TEMPLATE-offline.html must preserve PACK:universal sentinels');
   assert.ok(chatgptTpl.includes('<!-- PACK:dtso:START -->') && chatgptTpl.includes('<!-- PACK:dtso:END -->'), 'ChatGPT TEMPLATE-offline.html must preserve PACK:dtso sentinels');
   assert.ok(chatgptTpl.includes('<!-- PROFILE:logo:START -->') && chatgptTpl.includes('<!-- PROFILE:logo:END -->'), 'ChatGPT TEMPLATE-offline.html must preserve PROFILE:logo sentinels');
+  const chatgptCat = zipFiles.get('skills/interactive-slides/references/widget-catalog.md').toString('utf8');
+  assert.ok(chatgptCat.includes('23 widgets') && chatgptCat.includes('parametric-plot'), 'ChatGPT catalog must list all 23 widgets');
 
   // Verify merge.html hardening & version sync
   assertHardenedMergeHtml(fs.readFileSync(path.join(pluginRoot, 'merge.html'), 'utf8'), 'ChatGPT merge.html');

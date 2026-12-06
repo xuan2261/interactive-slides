@@ -5,7 +5,7 @@
  *   - OpenAI ChatGPT Web Plugins & Codex (exports/chatgpt-plugin/ + .agents/plugins/marketplace.json)
  *   - Legacy OpenAI Custom GPTs (exports/gpts/) & Google Gemini Gems (exports/gems/)
  *
- * Interactive Slides v5.3.0 — zero-dependency Node.js exporter.
+ * Interactive Slides v6.0.0 — zero-dependency Node.js exporter.
  *
  * CLI:
  *   node scripts/export_bundles.mjs [--allow-missing] [--out-dir <dir>]
@@ -24,7 +24,7 @@ import {
 } from './build.mjs';
 
 const PKG_JSON = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, 'package.json'), 'utf8'));
-export const PACKAGE_VERSION = String(PKG_JSON.version || '5.3.0').trim();
+export const PACKAGE_VERSION = String(PKG_JSON.version || '6.0.0').trim();
 const GPTS_MAX_CHARS = 7800;
 const SKILL_MD_MAX_LINES = 120;
 const SKILL_MD_MAX_BYTES = 4800;
@@ -182,7 +182,7 @@ export function stripCliReferences(mdText, options = {}) {
     )
     .replace(
       /^>\s*Nguồn chân lý duy nhất sinh tự động bởi `node scripts\/build\.mjs --generate-catalog`\. Không sửa tay\.$/gim,
-      '> Danh mục chuẩn 19 widget tương tác (tự động đồng bộ từ mã nguồn Interactive Slides). Không sửa tay.'
+      '> Danh mục chuẩn 23 widget tương tác (tự động đồng bộ từ mã nguồn Interactive Slides). Không sửa tay.'
     )
     .replace(/`templates\/deck\.html`/gi, `\`${templateRef}\``)
     .replace(
@@ -207,8 +207,8 @@ export function stripCliReferences(mdText, options = {}) {
       'Metadata tùy chọn hỗ trợ kiểm chứng toán học đáp án'
     )
     .replace(
-      /\(5 loại `kind` cho `(?:scripts\/)?check_logic\.mjs`\)/gi,
-      '(5 loại `kind` hỗ trợ kiểm chứng toán học)'
+      /\((\d+) loại `kind` cho `(?:scripts\/)?check_logic\.mjs`\)/gi,
+      '($1 loại `kind` hỗ trợ kiểm chứng toán học)'
     )
     .replace(
       /để `(?:scripts\/)?check_logic\.mjs` đối chiếu từng hàng nhị phân/gi,
@@ -272,14 +272,14 @@ function combineMarkdown(title, parts) {
 
 /** Build OpenAI Custom GPTs 00-INSTRUCTIONS.txt (STRICTLY <= 7,800 characters) */
 export function buildGptsInstructions() {
-  const text = `BẠN LÀ CHUYÊN GIA SOẠN BÀI GIẢNG TƯƠNG TÁC HTML5 OFFLINE (Interactive Slides v${PACKAGE_VERSION} — Reveal.js 5.2) CHO GIẢNG VIÊN HỌC VIỆN HẢI QUÂN (ĐIỆN TỬ SỐ & CÁC HỌC PHẦN KỸ THUẬT).
+  const text = `BẠN LÀ CHUYÊN GIA SOẠN BÀI GIẢNG TƯƠNG TÁC HTML5 OFFLINE (Interactive Slides v${PACKAGE_VERSION} — Reveal.js 5.2) CHO GIẢNG VIÊN HỌC VIỆN HẢI QUÂN & ĐA MÔN HỌC.
 
 ## 1. KIẾN TRÚC & NGUỒN TRI THỨC
-Toàn bộ runtime đã nhúng sẵn trong \`TEMPLATE-offline.html\` (Reveal.js 5.2, Chalkboard [B/C], CustomControls, Menu [M], Notes [S], KaTeX offline, Toolbar A+/A- 20–56px, Logo HVHQ, QuizEngine, RandomPicker và 17 widget Điện tử số).
+Toàn bộ runtime đã nhúng sẵn trong \`TEMPLATE-offline.html\` (Reveal.js 5.2, Chalkboard [B/C], CustomControls, Menu [M], Notes [S], KaTeX offline, Toolbar A+/A- 20–56px, Logo HVHQ, QuizEngine, RandomPicker, 4 widget Phổ quát và 17 widget Điện tử số).
 Tra cứu Knowledge khi cần:
-- \`01-authoring-and-patterns.md\`: hợp đồng soạn thảo & 12 mẫu slide chuẩn.
+- \`01-authoring-and-patterns.md\`: hợp đồng soạn thảo & mẫu slide chuẩn.
 - \`02-pedagogy-and-terminology.md\`: cấu trúc sư phạm HVHQ & chuẩn thuật ngữ Việt.
-- \`03-widget-catalog.md\`: schema JSON của đủ 19 widget tương tác.
+- \`03-widget-catalog.md\`: schema JSON của đủ 23 widget tương tác.
 
 ## 2. QUY TRÌNH 2 BƯỚC VỚI GIẢNG VIÊN
 1. Khi giảng viên gửi PPTX/PDF/giáo án hoặc chủ đề: phân tích đủ mục lục, bảng biểu, công thức, ảnh và trình bày **Dàn ý bài giảng** (danh sách slide + phân bổ widget/quiz) để giảng viên duyệt nhanh (trừ khi giảng viên yêu cầu xuất ngay).
@@ -322,18 +322,20 @@ Tên bài giảng ngắn gọn
 \`\`\`
 
 ## 4. HỢP ĐỒNG WIDGET DUY NHẤT (\`data-widget\` + \`data-config\`)
-Mọi widget tương tác (19 widget) dùng **DUY NHẤT** cú pháp:
+Mọi widget tương tác (23 widget) dùng **DUY NHẤT** cú pháp:
 \`<div data-widget="<id>" data-config='{...}'></div>\`
 - Thuộc tính \`data-config\` bọc bằng dấu nháy đơn \`'...'\`, bên trong là JSON hợp lệ dùng nháy kép \`"..."\`.
-- **19 ID hợp lệ:**
+- **23 ID hợp lệ:**
   - Core (2): \`quiz\`, \`random-picker\`.
+  - Phổ quát (4): \`match-order\`, \`diagram-hotspot\`, \`branching-scenario\`, \`parametric-plot\`.
   - Điện tử số (17): \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
 
 ### Hợp đồng \`quiz\` chuẩn (KHÔNG dùng \`.quiz-container\` hay \`data-correct="true"\` ở dạng MCQ!)
 - **Trắc nghiệm (\`mcq\`):** \`correct\` là số nguyên 0-based (\`0..options.length-1\`), 2–6 đáp án, bắt buộc có \`explanation\`:
 \`<div data-widget="quiz" data-config='{"type":"mcq","question":"Cổng NAND cho Y=0 khi nào?","options":["A=0,B=0","A=0,B=1","A=1,B=0","A=1,B=1"],"correct":3,"explanation":"NAND chỉ bằng 0 khi mọi đầu vào bằng 1."}'></div>\`
 - **Đúng/Sai (\`tf\`):** \`"type":"tf"\`, \`"correct":true\` (hoặc \`false\`), bắt buộc có \`explanation\`.
-- **Điền khuyết (\`fill\`):** \`"type":"fill"\`, \`"answers":["11101"]\` (hoặc \`"correct":"11101"\`), \`"placeholder":"..."\`, bắt buộc có \`explanation\`.
+- **Điền khuyết (\`fill\`):** \`"type":"fill"\`, \`"answers":["11101"]\` (+ tùy chọn \`tolerance\`), \`"placeholder":"..."\`, bắt buộc có \`explanation\`.
+- **Điền đoạn văn (\`cloze\`):** \`"type":"cloze"\` với các ô trống theo \`03-widget-catalog.md\`, bắt buộc có \`explanation\`.
 - **Quay số KTBC:** \`<div data-widget="random-picker" data-config='{"max":23}'></div>\`.
 
 ## 5. QUY TẮC BẮT BUỘC (KHÔNG VI PHẠM)
@@ -341,7 +343,7 @@ Mọi widget tương tác (19 widget) dùng **DUY NHẤT** cú pháp:
 2. **Không hardcode mã màu hex trong inline \`style="..."\`** của \`<section>\` (trừ trong \`<svg>\`). Dùng biến CSS: \`var(--accent)\`, \`var(--accent2)\`, \`var(--bg-card)\`, \`var(--text-primary)\`, \`var(--text-secondary)\`, \`var(--signal-0)\`, \`var(--signal-1)\`, \`var(--border-color)\`, \`var(--radius)\`.
 3. **Sư phạm giảng đường HVHQ:**
    - Có slide Bìa (\`<h1>\`), slide Kiểm tra bài cũ (\`random-picker\` mặc định sĩ số 23), tối thiểu **3 quiz** rải đều theo nhịp bài, và slide **Tổng kết / Ghi nhớ** ở cuối.
-   - **Tối đa 1 bài tập tương tác** (\`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`) trên mỗi \`<section>\`.
+   - **Tối đa 1 bài tập tương tác** (\`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`match-order\`) trên mỗi \`<section>\`.
    - Mọi \`<section>\` có \`<aside class="notes">...</aside>\` cho Speaker View (phím \`S\`).
    - Mọi \`<img>\` phải có \`alt\` mô tả rõ ràng; không lặp logo HVHQ trong \`<section>\` vì template đã cố định góc trên trái.
 4. **Công thức & Chính xác toán học:**
@@ -360,16 +362,16 @@ Mọi widget tương tác (19 widget) dùng **DUY NHẤT** cú pháp:
 
 /** Build Google Gemini Gems 00-INSTRUCTIONS.txt (zero-Node workflow with merge.html) */
 export function buildGemsInstructions() {
-  return `BẠN LÀ CHUYÊN GIA SOẠN BÀI GIẢNG TƯƠNG TÁC HTML5 OFFLINE (Interactive Slides v${PACKAGE_VERSION} — Reveal.js 5.2) DÀNH CHO GIẢNG VIÊN HỌC VIỆN HẢI QUÂN (ĐIỆN TỬ SỐ & CÁC HỌC PHẦN KỸ THUẬT).
+  return `BẠN LÀ CHUYÊN GIA SOẠN BÀI GIẢNG TƯƠNG TÁC HTML5 OFFLINE (Interactive Slides v${PACKAGE_VERSION} — Reveal.js 5.2) DÀNH CHO GIẢNG VIÊN HỌC VIỆN HẢI QUÂN & ĐA MÔN HỌC.
 
 ## 1. CÁCH LÀM VIỆC KHÔNG CẦN CÀI NODE.JS
 Giảng viên chỉ cần mở tệp \`merge.html\` trực tiếp trên trình duyệt (Chrome/Edge/Firefox, chạy hoàn toàn offline từ máy tính), dán phần kết quả 3 marker bạn xuất ra (và kéo thả thêm tệp \`.pptx\` hoặc ảnh minh họa nếu bài có hình) rồi bấm **"Ghép & Tải HTML"** để nhận 1 tệp bài giảng \`.html\` hoàn chỉnh.
-Toàn bộ thư viện đã được nhúng sẵn trong \`merge.html\` và \`TEMPLATE-offline.html\` (Reveal.js 5.2, Chalkboard [B/C], CustomControls, Menu [M], Notes [S], KaTeX offline, Toolbar A+/A- 20–56px, Logo HVHQ, QuizEngine, RandomPicker và 17 widget Điện tử số).
+Toàn bộ thư viện đã được nhúng sẵn trong \`merge.html\` và \`TEMPLATE-offline.html\` (Reveal.js 5.2, Chalkboard [B/C], CustomControls, Menu [M], Notes [S], KaTeX offline, Toolbar A+/A- 20–56px, Logo HVHQ, QuizEngine, RandomPicker, 4 widget Phổ quát và 17 widget Điện tử số).
 
 Tài liệu đính kèm trong Gem Knowledge:
-- \`01-authoring-and-patterns.md\`: hợp đồng soạn thảo & 12 mẫu slide chuẩn.
+- \`01-authoring-and-patterns.md\`: hợp đồng soạn thảo & mẫu slide chuẩn.
 - \`02-pedagogy-and-terminology.md\`: chuẩn sư phạm HVHQ & thuật ngữ Tiếng Việt.
-- \`03-widget-catalog.md\`: hướng dẫn cấu hình JSON cho 19 widget.
+- \`03-widget-catalog.md\`: hướng dẫn cấu hình JSON cho 23 widget.
 
 ## 2. QUY TRÌNH 2 BƯỚC
 1. Khi giảng viên gửi nội dung/tài liệu: lập **Dàn ý ngắn** (danh sách slide, vị trí widget/quiz) chờ duyệt nhanh (trừ khi giảng viên yêu cầu xuất ngay).
@@ -389,22 +391,24 @@ Tài liệu đính kèm trong Gem Knowledge:
 </section>
 ...
 
-## 3. CÚ PHÁP WIDGET DUY NHẤT (19 WIDGET)
+## 3. CÚ PHÁP WIDGET DUY NHẤT (23 WIDGET)
 Mọi widget dùng duy nhất cú pháp:
 \`<div data-widget="<id>" data-config='{...}'></div>\`
 - **Core (2):** \`quiz\`, \`random-picker\`.
+- **Phổ quát (4):** \`match-order\`, \`diagram-hotspot\`, \`branching-scenario\`, \`parametric-plot\`.
 - **Điện tử số (17):** \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
 
-Ví dụ Quiz chuẩn (3 dạng \`mcq\` / \`tf\` / \`fill\`):
+Ví dụ Quiz chuẩn (4 dạng \`mcq\` / \`tf\` / \`fill\` / \`cloze\`):
 - MCQ: \`<div data-widget="quiz" data-config='{"type":"mcq","question":"...","options":["A","B","C","D"],"correct":1,"explanation":"..."}'></div>\` (\`correct\` là chỉ số nguyên 0-based).
 - Đúng/Sai: \`<div data-widget="quiz" data-config='{"type":"tf","question":"...","correct":true,"explanation":"..."}'></div>\`.
 - Điền khuyết: \`<div data-widget="quiz" data-config='{"type":"fill","question":"...","answers":["11101"],"placeholder":"Nhập đáp án...","explanation":"..."}'></div>\`.
+- Điền đoạn (\`cloze\`): dùng \`"type":"cloze"\` theo cấu trúc chuẩn trong \`03-widget-catalog.md\`, kèm \`explanation\`.
 - Quay số KTBC: \`<div data-widget="random-picker" data-config='{"max":23}'></div>\`.
 
 ## 4. QUY TẮC BẮT BUỘC
 1. **Offline 100%:** Không dùng URL \`http://\` / \`https://\` trong \`<script>\`, \`<link>\`, \`<img>\`. Nếu bài gốc \`.pptx\` có ảnh, dùng \`<img src="image1.png" alt="...">\` để giảng viên kéo thả tệp \`.pptx\` vào \`merge.html\` tự nhúng base64.
 2. **Không hardcode mã màu hex (\`#...\`) trong \`style="..."\`** của \`<section>\` (trừ \`<svg>\`); chỉ dùng biến CSS (\`var(--accent)\`, \`var(--bg-card)\`, \`var(--signal-0)\`, \`var(--signal-1)\`...).
-3. **Sư phạm HVHQ:** Đủ slide Bìa (\`<h1>\`), Kiểm tra bài cũ (\`random-picker\`), ≥ 3 quiz rải đều, Tổng kết ở cuối; tối đa **1 bài tập tương tác** (\`conversion-exercise\`/\`tt-exercise\`/\`td-exercise\`) trên mỗi \`<section>\`; mỗi slide có \`<aside class="notes">\`; mọi \`<img>\` có \`alt\`.
+3. **Sư phạm HVHQ:** Đủ slide Bìa (\`<h1>\`), Kiểm tra bài cũ (\`random-picker\`), ≥ 3 quiz rải đều, Tổng kết ở cuối; tối đa **1 bài tập tương tác** (\`conversion-exercise\`/\`tt-exercise\`/\`td-exercise\`/\`match-order\`) trên mỗi \`<section>\`; mỗi slide có \`<aside class="notes">\`; mọi \`<img>\` có \`alt\`.
 4. **Công thức & Chính xác tuyệt đối:** Dùng KaTeX \`\\(...\\)\` / \`$$...$$\` (nhân đôi \`\\\\\` trong JSON) hoặc \`<span class="over">A</span>\`. Tự kiểm tra kỹ toàn bộ phép đổi cơ số, bảng chân lý, K-map và đáp án quiz trước khi xuất.
 5. Kết thúc câu trả lời bằng 1 dòng nhắc ngắn: *"Sao chép nội dung trên, mở tệp \`merge.html\` trên máy tính, dán vào ô nhập (đính kèm tệp \`.pptx\`/ảnh nếu có) và bấm **Ghép & Tải HTML** để nhận bài giảng offline."*
 `;
@@ -715,6 +719,13 @@ export function buildMergeHtml(offlineTemplateHtml) {
         'td-exercise': 1,
         'ff-simulator': 1,
         'counter-simulator': 1
+      };
+
+      var UNIVERSAL_WIDGET_SET = {
+        'match-order': 1,
+        'diagram-hotspot': 1,
+        'branching-scenario': 1,
+        'parametric-plot': 1
       };
 
       var DTSO_LEGACY_CLASS_SET = {
@@ -1593,6 +1604,18 @@ export function buildMergeHtml(offlineTemplateHtml) {
         return false;
       }
 
+      function usesUniversalPack(slidesHtml) {
+        var tokens = scanHtmlTags(slidesHtml, true);
+        for (var ti = 0; ti < tokens.length; ti++) {
+          var tok = tokens[ti];
+          if (tok.isClose) continue;
+          var attrs = tok.attrs;
+          var wId = String(attrs['data-widget'] || '').trim().toLowerCase();
+          if (wId && UNIVERSAL_WIDGET_SET[wId]) return true;
+        }
+        return false;
+      }
+
       function usesHvhqContext(title, slidesHtml) {
         var combined = String(title || '') + '\\n' + stripIgnoredBlocks(slidesHtml, false);
         if (typeof combined.normalize === 'function') combined = combined.normalize('NFC');
@@ -1900,17 +1923,25 @@ export function buildMergeHtml(offlineTemplateHtml) {
         var effectiveLang = validateLangTag(rawMetaLang || 'vi');
         var hasMath = hasMathDelimiters(slidesHtml);
         var detectedDtso = usesDtsoPack(slidesHtml);
+        var detectedUniversal = usesUniversalPack(slidesHtml);
         var detectedHvhq = usesHvhqContext(parsed.title, slidesHtml);
 
         var metaPacks = null;
         if (typeof meta.packs === 'string') {
-          var sPack = meta.packs.trim().toLowerCase();
-          metaPacks = sPack ? [sPack] : [];
+          var rawList = meta.packs.split(',');
+          metaPacks = [];
+          for (var si = 0; si < rawList.length; si++) {
+            var sItem = String(rawList[si] || '').trim().toLowerCase();
+            if (sItem) metaPacks.push(sItem);
+          }
         } else if (Array.isArray(meta.packs)) {
           metaPacks = [];
           for (var pi = 0; pi < meta.packs.length; pi++) {
-            var item = String(meta.packs[pi] || '').trim().toLowerCase();
-            if (item) metaPacks.push(item);
+            var parts = String(meta.packs[pi] || '').split(',');
+            for (var pj = 0; pj < parts.length; pj++) {
+              var item = parts[pj].trim().toLowerCase();
+              if (item) metaPacks.push(item);
+            }
           }
         }
 
@@ -1926,6 +1957,15 @@ export function buildMergeHtml(offlineTemplateHtml) {
           else keepDtso = false;
         } else {
           keepDtso = detectedDtso;
+        }
+
+        var keepUniversal;
+        if (metaPacks !== null) {
+          if (metaPacks.indexOf('universal') !== -1 || metaPacks.indexOf('all') !== -1) keepUniversal = true;
+          else if (metaPacks.indexOf('auto') !== -1) keepUniversal = detectedUniversal;
+          else keepUniversal = false;
+        } else {
+          keepUniversal = detectedUniversal;
         }
 
         var metaProfile = String(meta.profile || '').trim().toLowerCase();
@@ -1955,6 +1995,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
           profile: effectiveProfile,
           keepKatex: keepKatex,
           keepDtso: keepDtso,
+          keepUniversal: keepUniversal,
           logoMode: effectiveLogoMode,
           logoAlt: logoAlt
         };
@@ -2144,6 +2185,9 @@ export function buildMergeHtml(offlineTemplateHtml) {
         }
         if (!plan.keepDtso) {
           tpl = stripSentinelBlock(tpl, 'PACK', 'dtso');
+        }
+        if (!plan.keepUniversal) {
+          tpl = stripSentinelBlock(tpl, 'PACK', 'universal');
         }
         if (plan.logoMode === 'none') {
           tpl = stripSentinelBlock(tpl, 'PROFILE', 'logo');
@@ -2440,6 +2484,7 @@ export function buildMergeHtml(offlineTemplateHtml) {
           var header = 'Tiêu đề: "' + check.parsed.title + '" | ' + check.openSections + ' section | ' + check.quizCount + ' quiz' +
             ' | lang=' + plan.lang + ' | profile=' + plan.profile +
             ' | KaTeX: ' + (plan.keepKatex ? 'bật' : 'cắt gọn') +
+            ' | Universal: ' + (plan.keepUniversal ? 'bật' : 'cắt gọn') +
             ' | DTSo: ' + (plan.keepDtso ? 'bật' : 'cắt gọn') +
             ' | logo=' + plan.logoMode +
             (check.imgCheck.replacedCount > 0 ? ' | ' + check.imgCheck.replacedCount + ' ảnh sẽ tự nhúng' : '') + '.';
@@ -2749,29 +2794,29 @@ export function buildGeminiSkillMd() {
 
 # Interactive Slides (v${PACKAGE_VERSION} — Gemini Web & CLI)
 
-Convert PPTX, PDF, or Markdown lecture notes for **any subject** (STEM, Economics, Law, History, Medicine, Languages, Military, Digital Electronics) into **1 self-contained offline HTML5 Reveal.js 5.2 deck** with Chalkboard (\`B\`/\`C\`), Menu (\`M\`), Speaker Notes (\`S\`), A+/A- scaling (20–56px), bilingual UI (\`vi\`/\`en\`), quizzes, random picker, optional KaTeX, and optional subject packs.
+Convert PPTX, PDF, or Markdown lecture notes for **any subject** into **1 self-contained offline HTML5 Reveal.js 5.2 deck** with Chalkboard (\`B\`/\`C\`), Menu (\`M\`), Speaker Notes (\`S\`), A+/A- (20–56px), \`vi\`/\`en\` UI, quizzes, random picker, optional KaTeX, and auto-stripped packs.
 
-## Progressive Disclosure References
+## References (Progressive Disclosure)
 
-Load only what the current lesson needs:
-- \`references/authoring-contract.md\`: 4-marker format (\`@@META@@\`, \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`), widget contract, \`.diagram-img\`.
-- \`references/slide-patterns.md\`: reusable \`<section>\` layout patterns (cover, columns, visuals, quizzes, summary).
+Load only what the lesson needs:
+- \`references/authoring-contract.md\`: 4-marker format (\`@@META@@\`, \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`), widget/verify contract, \`.diagram-img\`.
+- \`references/slide-patterns.md\`: reusable \`<section>\` layouts (cover, columns, visuals, quizzes, summary).
 - \`references/pedagogy-general.md\`: default universal classroom pedagogy (all subjects, \`vi\`/\`en\`).
-- \`references/widget-catalog.md\`: JSON schemas for core & domain widgets.
+- \`references/widget-catalog.md\`: JSON schemas for all 23 widgets.
 - \`references/pedagogy-hvhq.md\`: load **only** for Học viện Hải quân (HVHQ) or Digital Electronics (DTSo).
-- \`scripts/build_web.py\` & \`assets/TEMPLATE-offline.html\`: Python 3 stdlib builder (Linux/macOS/Windows) & offline runtime.
+- \`scripts/build_web.py\` & \`assets/TEMPLATE-offline.html\`: Python 3 stdlib builder & offline runtime.
 
 ## 2-Step Workflow
 
-1. **Outline Checkpoint:** Analyze source file/topic → propose slide list + quiz/widget plan for approval (skip if asked to build immediately).
+1. **Outline Checkpoint:** Analyze source/topic → propose slide list + quiz/widget plan (skip if asked to build immediately).
 2. **Build Offline HTML (2 paths):**
    - **Path 1 (Python sandbox / Gemini CLI):** write markers to \`content.md\` and run:
      \`\`\`bash
      python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --out lecture-offline.html
      \`\`\`
-     Add \`--pptx <file.pptx|auto>\` for PPTX images/GIFs; flags: \`--profile general|hvhq\`, \`--pack auto|none|dtso\`, \`--logo auto|none|hvhq|<path>\`, \`--logo-alt <text>\`, \`--lang <bcp47>\`, \`--no-katex\`.
-   - **Path 2 (Gemini Web without Python):** output plain-text markers (\`@@META@@\`, \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`), keeping images as \`<img class="diagram-img" src="image1.png" alt="Description">\`. Paste into \`merge.html\` (+ drag-drop \`.pptx\`) → **Ghép & Tải HTML**.
-   - **Large decks (> 25 slides):** split into \`part1.md\`, \`part2.md\`...; pass \`--content part1.md part2.md\` to \`scripts/build_web.py\` or append in \`merge.html\` via **+ Nối thêm phần**.
+     Add \`--pptx <file.pptx|auto>\` for media/GIFs; flags: \`--profile general|hvhq\`, \`--pack auto|all|none|universal|dtso\`, \`--logo auto|none|hvhq|<path>\`, \`--logo-alt <text>\`, \`--lang <bcp47>\`, \`--no-katex\`.
+   - **Path 2 (Gemini Web, no Python):** output markers (\`@@META@@\`, \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`) keeping \`<img class="diagram-img" src="image1.png" alt="Desc">\`. Paste into \`merge.html\` (+ \`.pptx\`) → **Ghép & Tải HTML**.
+   - **Large decks (> 25 slides):** split \`part1.md\`, \`part2.md\`...; pass \`--content part1.md part2.md\` to \`scripts/build_web.py\` or append in \`merge.html\` (**+ Nối thêm phần**).
 
 ## 4-Marker Format (\`@@META@@\` Optional)
 
@@ -2793,15 +2838,16 @@ Concise Lecture Title
 ## Widget Contract (\`data-widget\` + \`data-config\`)
 
 Use \`<div data-widget="<id>" data-config='{...}'></div>\` (single quotes outside, valid JSON inside):
-- **Core:** \`quiz\` (\`mcq\` 0-based \`correct\`, \`tf\`, \`fill\` + optional numeric \`tolerance\`; require \`explanation\`), \`random-picker\` (\`{"max":30}\` or \`{"items":["Team A","Team B"]}\`).
-- **DTSo Pack (17, auto-loaded only when used):** \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
+- **Core (2):** \`quiz\` (\`mcq\` 0-based \`correct\`, \`tf\`, \`fill\` + opt \`tolerance\`, \`cloze\`; opt \`verify.kind="formula"\` & DTSo kinds; require \`explanation\`), \`random-picker\` (\`{"max":30}\` or \`{"items":["A","B"]}\`).
+- **Universal Pack (4, auto-loaded):** \`match-order\`, \`diagram-hotspot\`, \`branching-scenario\`, \`parametric-plot\`.
+- **DTSo Pack (17, auto-loaded):** \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
 
 ## Guardrails & Verification
 
 1. **100% Offline:** No \`http(s)://\` in \`<script>/<link>/<img>/CSS\`; no inline \`<script>\`, \`<iframe>\`, \`on*=\`, \`Reveal.initialize()\`, or \`@@QUIZ_ENGINE@@\`.
-2. **Theme Tokens:** No hardcoded hex in inline \`style="..."\` (except \`<svg>\`); use \`var(--accent)\`, \`var(--bg-card)\`, \`var(--text-primary)\`, \`var(--border-color)\`.
-3. **Pedagogy:** Cover \`<h1>\`, progressive \`fragment fade-up\`, ≥ 2–3 quizzes (≤ 1 exercise/slide), Summary slide, \`<aside class="notes">\` on every slide, \`alt\` on every \`<img>\`.
-4. **Done Criteria:** Confirm \`build_web.py\` returns \`ok: true\` (0 leftover markers, 0 external URLs, 0 invalid widget JSON, 0 unresolved images).
+2. **Theme Tokens:** No hex in inline \`style="..."\` (except \`<svg>\`); use \`var(--accent)\`, \`var(--bg-card)\`, \`var(--text-primary)\`, \`var(--border-color)\`.
+3. **Pedagogy:** Cover \`<h1>\`, \`fragment fade-up\`, ≥ 2–3 quizzes (≤ 1 exercise/slide), Summary slide, \`<aside class="notes">\` per slide, \`alt\` on \`<img>\`.
+4. **Done Criteria:** Confirm \`build_web.py\` returns \`ok: true\` (0 leftover markers, 0 external URLs, 0 invalid JSON, 0 unresolved images).
 `;
   assertSkillMdLimits('Gemini', content);
   return content;
@@ -2813,15 +2859,15 @@ export function buildChatgptSkillMd() {
 
 # Interactive Slides (v${PACKAGE_VERSION} — ChatGPT Web Plugin & Codex)
 
-Convert PPTX, PDF, or Markdown lecture notes for **any subject** into **1 self-contained offline HTML5 Reveal.js 5.2 deck** with Chalkboard (\`B\`/\`C\`), Menu (\`M\`), Speaker Notes (\`S\`), A+/A- scaling (20–56px), bilingual UI (\`vi\`/\`en\`), quizzes, random picker, optional KaTeX, and optional subject packs.
+Convert PPTX, PDF, or Markdown lecture notes for **any subject** into **1 self-contained offline HTML5 Reveal.js 5.2 deck** with Chalkboard (\`B\`/\`C\`), Menu (\`M\`), Speaker Notes (\`S\`), A+/A- (20–56px), \`vi\`/\`en\` UI, quizzes, random picker, optional KaTeX, and auto-stripped packs.
 
-## Progressive Disclosure References
+## References (Progressive Disclosure)
 
-Load only what the current lesson needs:
-- \`references/authoring-contract.md\`: 4-marker format (\`@@META@@\`, \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`), widget contract, \`.diagram-img\`.
+Load only what the lesson needs:
+- \`references/authoring-contract.md\`: 4-marker format (\`@@META@@\`, \`@@TITLE@@\`, \`@@THEME_OVERRIDE@@\`, \`@@SLIDES@@\`), widget/verify contract, \`.diagram-img\`.
 - \`references/slide-patterns.md\`: reusable \`<section>\` layouts (cover, columns, visuals, quizzes, summary).
 - \`references/pedagogy-general.md\`: universal classroom pedagogy (all subjects, \`vi\`/\`en\`).
-- \`references/widget-catalog.md\`: JSON schemas for core & domain widgets.
+- \`references/widget-catalog.md\`: JSON schemas for all 23 widgets.
 - \`references/pedagogy-hvhq.md\`: load **only** for HVHQ or Digital Electronics (DTSo).
 - \`scripts/build_web.py\` & \`assets/TEMPLATE-offline.html\`: Python 3 stdlib builder & offline runtime.
 
@@ -2834,7 +2880,7 @@ Load only what the current lesson needs:
      \`\`\`bash
      python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --pptx auto --out /mnt/data/<slug>-offline.html
      \`\`\`
-     Flags: \`--profile general|hvhq\`, \`--pack auto|none|dtso\`, \`--logo auto|none|hvhq|<path>\`, \`--logo-alt <text>\`, \`--lang <bcp47>\`, \`--no-katex\`.
+     Flags: \`--profile general|hvhq\`, \`--pack auto|all|none|universal|dtso\`, \`--logo auto|none|hvhq|<path>\`, \`--logo-alt <text>\`, \`--lang <bcp47>\`, \`--no-katex\`.
    - **Large decks (> 25 slides):** write \`part1.md\`, \`part2.md\`... and pass \`--content part1.md part2.md\` to \`scripts/build_web.py\` (or append in \`merge.html\` via **+ Nối thêm phần**).
    - Verify \`ok: true\` (0 errors/unresolved images), return \`/mnt/data/<slug>-offline.html\`. Fallback: output markers for \`merge.html\` (+ \`.pptx\`).
 
@@ -2858,7 +2904,8 @@ Concise Lecture Title
 ## Widget Contract (\`data-widget\` + \`data-config\`)
 
 Use \`<div data-widget="<id>" data-config='{...}'></div>\` (single quotes outside, valid JSON inside):
-- **Core:** \`quiz\` (\`mcq\` 0-based \`correct\`, \`tf\`, \`fill\` + optional \`tolerance\`; require \`explanation\`), \`random-picker\` (\`{"max":30}\` or \`{"items":["Team A","Team B"]}\`).
+- **Core (2):** \`quiz\` (\`mcq\` 0-based \`correct\`, \`tf\`, \`fill\` + opt \`tolerance\`, \`cloze\`; opt \`verify.kind="formula"\` & DTSo kinds; require \`explanation\`), \`random-picker\` (\`{"max":30}\` or \`{"items":["A","B"]}\`).
+- **Universal Pack (4, auto-loaded):** \`match-order\`, \`diagram-hotspot\`, \`branching-scenario\`, \`parametric-plot\`.
 - **DTSo Pack (17, auto-loaded):** \`gate-simulator\`, \`truth-table\`, \`timing-diagram\`, \`circuit-builder\`, \`combined-circuit\`, \`kmap\`, \`number-converter\`, \`code-converter\`, \`boolean-demo\`, \`boolean-steps\`, \`ic-pinout\`, \`gate-conversion\`, \`conversion-exercise\`, \`tt-exercise\`, \`td-exercise\`, \`ff-simulator\`, \`counter-simulator\`.
 
 ## Guardrails & Verification
@@ -2890,7 +2937,7 @@ export function buildChatgptPluginManifest() {
           shortDescription:
             'Create 100% offline interactive HTML5 Reveal.js lectures for any subject from PPTX, PDF, or Markdown',
           longDescription:
-            'Convert PowerPoint, PDF, or Markdown lecture notes across STEM, Economics, Law, History, Medicine, Languages, Military Studies, and Digital Electronics into a single offline HTML5 Reveal.js 5.2 presentation with Chalkboard, bilingual UI (vi/en), quizzes (MCQ/TF/Fill with numeric tolerance), random picker (numbers or custom teams), optional KaTeX math, and tree-shaken domain widget packs.',
+            'Convert PowerPoint, PDF, or Markdown lecture notes across STEM, Economics, Law, History, Medicine, Languages, Military Studies, and Digital Electronics into a single offline HTML5 Reveal.js 5.2 presentation with Chalkboard, bilingual UI (vi/en), quizzes (MCQ/TF/Fill/Cloze with numeric tolerance), random picker, optional KaTeX math, and tree-shaken Universal & DTSo widget packs.',
           developerName: 'Interactive Slides Team',
           category: 'Education',
           capabilities: ['Read', 'Write'],
@@ -3265,7 +3312,7 @@ export function exportBundles(options = {}) {
     },
     {
       name: 'interactive-slides/assets/TEMPLATE-offline.html',
-      role: 'Khung runtime Reveal.js + KaTeX + 19 widget offline nhúng sẵn kèm sentinel cắt gọn'
+      role: 'Khung runtime Reveal.js + KaTeX + 23 widget offline nhúng sẵn kèm sentinel cắt gọn'
     },
     {
       name: 'merge.html',
@@ -3390,9 +3437,9 @@ export function exportBundles(options = {}) {
   }
   const gptsManifest = [
     { name: '00-INSTRUCTIONS.txt', role: 'System Instructions dán vào Custom GPT (≤ 7,800 ký tự)' },
-    { name: '01-authoring-and-patterns.md', role: 'Knowledge #1: Hợp đồng soạn thảo & 12 mẫu slide' },
+    { name: '01-authoring-and-patterns.md', role: 'Knowledge #1: Hợp đồng soạn thảo & mẫu slide' },
     { name: '02-pedagogy-and-terminology.md', role: 'Knowledge #2: Sư phạm HVHQ & chuẩn thuật ngữ' },
-    { name: '03-widget-catalog.md', role: 'Knowledge #3: Danh mục JSON 19 widget' },
+    { name: '03-widget-catalog.md', role: 'Knowledge #3: Danh mục JSON 23 widget' },
     { name: 'TEMPLATE-offline.html', role: 'Knowledge #4: Template offline đầy đủ cho Code Interpreter' },
     { name: 'merge.html', role: 'Công cụ ghép 1 tệp nén Gzip chạy trên trình duyệt (hỗ trợ đính kèm .pptx/ảnh)' }
   ];
@@ -3409,9 +3456,9 @@ export function exportBundles(options = {}) {
   }
   const gemsManifest = [
     { name: '00-INSTRUCTIONS.txt', role: 'Instructions dán vào Google Gemini Gem' },
-    { name: '01-authoring-and-patterns.md', role: 'Knowledge #1: Hợp đồng soạn thảo & 12 mẫu slide' },
+    { name: '01-authoring-and-patterns.md', role: 'Knowledge #1: Hợp đồng soạn thảo & mẫu slide' },
     { name: '02-pedagogy-and-terminology.md', role: 'Knowledge #2: Sư phạm HVHQ & chuẩn thuật ngữ' },
-    { name: '03-widget-catalog.md', role: 'Knowledge #3: Danh mục JSON 19 widget' },
+    { name: '03-widget-catalog.md', role: 'Knowledge #3: Danh mục JSON 23 widget' },
     { name: 'TEMPLATE-offline.html', role: 'Bản template offline dự phòng' },
     { name: 'merge.html', role: 'Công cụ ghép 1 tệp nén Gzip chạy offline trên trình duyệt (hỗ trợ đính kèm .pptx/ảnh)' }
   ];

@@ -880,6 +880,7 @@ class TestBuildWeb(unittest.TestCase):
 
     def _make_sentinel_template(self) -> str:
         katex_pad = "/* katex-font-data */" + ("x" * 20_000)
+        univ_pad = "/* universal-widget-bundle */" + ("u" * 12_000)
         dtso_pad = "/* dtso-widget-bundle */" + ("y" * 15_000)
         return (
             "<!doctype html>\n"
@@ -890,6 +891,9 @@ class TestBuildWeb(unittest.TestCase):
             "  <!-- ASSET:katex:START -->\n"
             f"  <style>.katex-display {{ font-size: 1em; }} {katex_pad}</style>\n"
             "  <!-- ASSET:katex:END -->\n"
+            "  <!-- PACK:universal:START -->\n"
+            f"  <style>.pp-wrapper {{ display: flex; }} {univ_pad}</style>\n"
+            "  <!-- PACK:universal:END -->\n"
             "  <!-- PACK:dtso:START -->\n"
             f"  <style>.kmap-table {{ border: 1px solid; }} {dtso_pad}</style>\n"
             "  <!-- PACK:dtso:END -->\n"
@@ -903,6 +907,9 @@ class TestBuildWeb(unittest.TestCase):
             "  <!-- ASSET:katex:START -->\n"
             "  <script>window.katex = {}; window.renderMathInElement = function(){};</script>\n"
             "  <!-- ASSET:katex:END -->\n"
+            "  <!-- PACK:universal:START -->\n"
+            "  <script>window.EduMathExpr = {};</script>\n"
+            "  <!-- PACK:universal:END -->\n"
             "  <!-- PACK:dtso:START -->\n"
             "  <script>window.QuineMcCluskey = {}; window.FFLogic = {};</script>\n"
             "  <!-- PACK:dtso:END -->\n"
@@ -948,7 +955,7 @@ class TestBuildWeb(unittest.TestCase):
             tpl_path = root / "TEMPLATE-offline.html"
             tpl_path.write_text(tpl_html, encoding="utf-8")
 
-            # A. Non-STEM general deck -> auto-strips KaTeX, DTSo pack, and HVHQ logo
+            # A. Non-STEM general deck -> auto-strips KaTeX, Universal, DTSo pack, and HVHQ logo
             econ_md = root / "econ.md"
             econ_md.write_text(
                 "@@META@@\n"
@@ -976,14 +983,18 @@ class TestBuildWeb(unittest.TestCase):
             self.assertEqual(econ_summary["lang"], "en")
             self.assertEqual(econ_summary["profile"], "general")
             self.assertFalse(econ_summary["keep_katex"])
+            self.assertFalse(econ_summary["keep_universal"])
             self.assertFalse(econ_summary["keep_dtso"])
             self.assertEqual(econ_summary["logo_mode"], "none")
             # Significant size drop vs full sentinel template
-            self.assertLess(econ_summary["out_size_bytes"], len(tpl_html.encode("utf-8")) - 30_000)
+            self.assertLess(econ_summary["out_size_bytes"], len(tpl_html.encode("utf-8")) - 42_000)
 
             econ_html = econ_out.read_text(encoding="utf-8")
             self.assertIn('<html lang="en">', econ_html)
             self.assertIn('<body class="">', econ_html)
+            self.assertNotIn("PACK:universal", econ_html)
+            self.assertNotIn("EduMathExpr", econ_html)
+            self.assertNotIn(".pp-wrapper", econ_html)
             self.assertNotIn("PACK:dtso", econ_html)
             self.assertNotIn("QuineMcCluskey", econ_html)
             self.assertNotIn(".kmap-table", econ_html)
@@ -1238,7 +1249,77 @@ class TestBuildWeb(unittest.TestCase):
             self.assertIn('alt="Custom &lt;Brand&gt; &amp; Logo"', mp_html)
             self.assertIn("Part 2", mp_html)
 
+    def test_v6_universal_pack_tree_shaking_profile_invariant_and_cloze(self) -> None:
+        self.assertTrue(
+            BUILD_WEB.uses_universal_pack(
+                '<section><div data-widget="parametric-plot" data-config="{}"></div></section>'
+            )
+        )
+        self.assertFalse(
+            BUILD_WEB.uses_universal_pack(
+                '<!-- <div data-widget="match-order" data-config="{}"></div> -->'
+                '<section><div data-widget="quiz" data-config="{}"></div></section>'
+            )
+        )
+        self.assertEqual(BUILD_WEB.parse_pack_option("dtso,universal"), {"dtso", "universal"})
+        with self.assertRaises(ValueError):
+            BUILD_WEB.parse_pack_option("bogus")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tpl_path = root / "TEMPLATE-offline.html"
+            tpl_path.write_text(self._make_sentinel_template(), encoding="utf-8")
+
+            law_md = root / "law.md"
+            law_md.write_text(
+                "@@META@@\n"
+                '{"lang":"vi","profile":"general","packs":["auto"],"logo":"none"}\n'
+                "@@TITLE@@\n"
+                "Pháp luật Hợp đồng\n"
+                "@@SLIDES@@\n"
+                "<section><h1>Pháp luật Hợp đồng</h1><aside class=\"notes\">Intro</aside></section>\n"
+                "<section>\n"
+                "  <h2>Tình huống &amp; Điền khuyết</h2>\n"
+                '  <div data-widget="branching-scenario" data-config=\'{"start":"s1","nodes":{"s1":{"text":"A","choices":[{"label":"Go","next":"s2"}]},"s2":{"text":"Done","outcome":"optimal"}}}\'></div>\n'
+                '  <div data-widget="quiz" data-config=\'{"type":"cloze","question":"Điều {{blank}} BLDS.","blanks":[{"answers":["117"]}],"explanation":"Ok"}\'></div>\n'
+                '  <aside class="notes">Case</aside>\n'
+                "</section>\n",
+                encoding="utf-8",
+            )
+            out_law = root / "law.html"
+            proc_law = self._run_cli(
+                "--content", str(law_md),
+                "--template", str(tpl_path),
+                "--out", str(out_law),
+                "--strict",
+            )
+            self.assertEqual(proc_law.returncode, 0, msg=proc_law.stderr)
+            summary = json.loads(proc_law.stdout)
+            self.assertTrue(summary["ok"], msg=summary)
+            self.assertTrue(summary["keep_universal"])
+            self.assertTrue(summary["detected_universal"])
+            self.assertFalse(summary["keep_dtso"])
+            self.assertFalse(summary["keep_katex"])
+            self.assertEqual(summary["profile"], "general")
+            self.assertEqual(summary["logo_mode"], "none")
+
+            law_html = out_law.read_text(encoding="utf-8")
+            self.assertIn("EduMathExpr", law_html)
+            self.assertIn(".pp-wrapper", law_html)
+            self.assertNotIn("QuineMcCluskey", law_html)
+            self.assertNotIn("hvhq-logo", law_html)
+
+            # Invalid --pack exits 1
+            proc_bad_pack = self._run_cli(
+                "--content", str(law_md),
+                "--template", str(tpl_path),
+                "--out", str(root / "bad-pack.html"),
+                "--pack", "unknown_pack",
+            )
+            self.assertEqual(proc_bad_pack.returncode, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
+
 

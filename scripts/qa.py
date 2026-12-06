@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-qa.py — Strict offline headless browser QA runner for interactive-slides v5.1.
+qa.py — Strict offline headless browser QA runner for interactive-slides v6.0.
 
 Verifies in headless Chromium (Playwright):
   1. Strict offline mode: aborts ALL http://* and https://* requests and fails on any attempt.
@@ -15,7 +15,8 @@ Verifies in headless Chromium (Playwright):
   5. Visible plugin buttons check (Menu / Pen / Chalkboard icons width > 0 & height > 0)
      and keyboard smoke test for B (chalkboard), C (notes canvas), M (menu) with 0 errors.
   6. Interactive widget smoke checks: first quiz option -> .quiz-badge;
-     first random-picker spin button -> .rp-display.rp-done.
+     first random-picker spin button -> .rp-display.rp-done;
+     and (when present) match-order, diagram-hotspot, branching-scenario, parametric-plot.
   7. Real 56px geometric verification by clicking the real `A+` toolbar button until 56px:
      - rect.height <= 725, rect.width <= 1285, scrollWidth <= clientWidth + 20
      - Whenever scrollHeight > clientHeight + 8, sets el.scrollTop = 100 and asserts el.scrollTop > 0.
@@ -82,6 +83,10 @@ def run_qa(
     widget_checks: dict[str, Any] = {
         "quiz": {"present": False, "passed": True},
         "random_picker": {"present": False, "passed": True},
+        "match_order": {"present": False, "passed": True},
+        "diagram_hotspot": {"present": False, "passed": True},
+        "branching_scenario": {"present": False, "passed": True},
+        "parametric_plot": {"present": False, "passed": True},
     }
     font_scale_checks: list[dict[str, Any]] = []
     font_scale_achieved_px = 28.0
@@ -451,6 +456,327 @@ def run_qa(
                     widget_checks["random_picker"]["passed"] = False
                     widget_checks["random_picker"]["error"] = str(exc)
 
+            # Interactive Widget Test 3: Match / Order (.mo-wrapper)
+            mo_target = page.evaluate(
+                """() => {
+                    const el = document.querySelector('.reveal .slides section .mo-wrapper');
+                    if (!el) return null;
+                    const sec = el.closest('section');
+                    const idx = Reveal.getIndices(sec);
+                    return { h: idx.h || 0, v: idx.v || 0 };
+                }"""
+            )
+            if mo_target is not None:
+                widget_checks["match_order"]["present"] = True
+                page.evaluate("({h, v}) => Reveal.slide(h, v, 99)", mo_target)
+                page.wait_for_timeout(120)
+                err_before = len(console_errors) + len(page_errors)
+                try:
+                    mo_wrap = page.locator(".reveal .slides section.present").last.locator(".mo-wrapper").first
+                    left_items = mo_wrap.locator('.mo-left-item, .mo-item[data-col="left"]')
+                    right_items = mo_wrap.locator('.mo-right-item, .mo-item[data-col="right"], [data-col="right"]')
+                    check_btn = mo_wrap.locator(".mo-check-btn")
+                    down_btns = mo_wrap.locator(".mo-move-down:not([disabled]), .mo-down-btn:not([disabled])")
+                    up_btns = mo_wrap.locator(".mo-move-up:not([disabled]), .mo-up-btn:not([disabled])")
+
+                    if left_items.count() > 0 and right_items.count() > 0:
+                        left_items.first.click(timeout=3_000)
+                        right_items.first.click(timeout=3_000)
+                        if check_btn.count() > 0 and check_btn.first.is_disabled():
+                            pair_count = min(left_items.count(), right_items.count())
+                            for idx_p in range(1, pair_count):
+                                left_items.nth(idx_p).click(timeout=2_000)
+                                right_items.nth(idx_p).click(timeout=2_000)
+                        if check_btn.count() > 0:
+                            check_btn.first.click(timeout=3_000)
+                    elif down_btns.count() > 0 or up_btns.count() > 0:
+                        if down_btns.count() > 0:
+                            down_btns.first.click(timeout=3_000)
+                        else:
+                            up_btns.first.click(timeout=3_000)
+                        if check_btn.count() > 0:
+                            check_btn.first.click(timeout=3_000)
+                    elif mo_wrap.locator(".mo-move-up, .mo-move-down, .mo-up-btn, .mo-down-btn").count() > 0:
+                        mo_wrap.locator(".mo-move-up, .mo-move-down, .mo-up-btn, .mo-down-btn").first.click(timeout=3_000)
+                        if check_btn.count() > 0:
+                            check_btn.first.click(timeout=3_000)
+                    else:
+                        raise RuntimeError("No interactive controls found inside .mo-wrapper")
+
+                    page.wait_for_timeout(100)
+                    mo_state = page.evaluate(
+                        """() => {
+                            let cur = document.querySelector('.reveal .slides section.present');
+                            if (cur && cur.querySelector('section.present')) cur = cur.querySelector('section.present');
+                            const w = cur ? cur.querySelector('.mo-wrapper') : null;
+                            if (!w) return { ok: false, feedback: '', widgetErrors: 0 };
+                            const fb = w.querySelector('.mo-feedback, .mo-result, .mo-badge, .mo-status, .mo-score, .mo-msg, .mo-summary, .quiz-badge, [role="status"], [aria-live]');
+                            let fbText = '';
+                            if (fb) {
+                                const cs = getComputedStyle(fb);
+                                if (cs.display !== 'none' && cs.visibility !== 'hidden') {
+                                    fbText = (fb.textContent || '').trim();
+                                }
+                            }
+                            const hasStateClass = w.querySelectorAll('.mo-correct, .mo-wrong, .mo-result-correct, .mo-result-wrong, .correct, .wrong').length > 0;
+                            const widgetErrors = w.querySelectorAll('.widget-error').length;
+                            return {
+                                ok: (fbText.length > 0 || hasStateClass) && widgetErrors === 0,
+                                feedback: fbText,
+                                widgetErrors
+                            };
+                        }"""
+                    )
+                    err_after = len(console_errors) + len(page_errors)
+                    widget_checks["match_order"]["passed"] = bool(mo_state["ok"]) and (err_after == err_before)
+                    if mo_state["feedback"]:
+                        widget_checks["match_order"]["feedback"] = mo_state["feedback"]
+                    if err_after != err_before:
+                        widget_checks["match_order"]["errors_added"] = err_after - err_before
+                except Exception as exc:
+                    widget_checks["match_order"]["passed"] = False
+                    widget_checks["match_order"]["error"] = str(exc)
+
+            # Interactive Widget Test 4: Diagram Hotspot (.dh-wrapper -> click .dh-pin -> active pin or detail callout)
+            dh_target = page.evaluate(
+                """() => {
+                    const el = document.querySelector('.reveal .slides section .dh-wrapper');
+                    if (!el) return null;
+                    const sec = el.closest('section');
+                    const idx = Reveal.getIndices(sec);
+                    return { h: idx.h || 0, v: idx.v || 0 };
+                }"""
+            )
+            if dh_target is not None:
+                widget_checks["diagram_hotspot"]["present"] = True
+                page.evaluate("({h, v}) => Reveal.slide(h, v, 99)", dh_target)
+                page.wait_for_timeout(120)
+                err_before = len(console_errors) + len(page_errors)
+                try:
+                    dh_before = page.evaluate(
+                        """() => {
+                            let cur = document.querySelector('.reveal .slides section.present');
+                            if (cur && cur.querySelector('section.present')) cur = cur.querySelector('section.present');
+                            const w = cur ? cur.querySelector('.dh-wrapper') : null;
+                            const detEls = w ? Array.from(w.querySelectorAll('.dh-callout, .dh-detail, .dh-feedback')) : [];
+                            const detailText = detEls
+                                .filter((el) => {
+                                    const cs = getComputedStyle(el);
+                                    return cs.display !== 'none' && cs.visibility !== 'hidden';
+                                })
+                                .map((el) => (el.textContent || '').trim())
+                                .filter(Boolean)
+                                .join(' | ');
+                            return {
+                                detailText,
+                                hasActive: Boolean(w && w.querySelector('.dh-pin.dh-pin-active, .dh-pin.active, .dh-pin.dh-pin-correct, .dh-pin.dh-pin-wrong'))
+                            };
+                        }"""
+                    )
+                    dh_wrap = page.locator(".reveal .slides section.present").last.locator(".dh-wrapper").first
+                    dh_wrap.locator(".dh-pin").first.click(timeout=3_000)
+                    page.wait_for_timeout(100)
+                    dh_after = page.evaluate(
+                        """() => {
+                            let cur = document.querySelector('.reveal .slides section.present');
+                            if (cur && cur.querySelector('section.present')) cur = cur.querySelector('section.present');
+                            const w = cur ? cur.querySelector('.dh-wrapper') : null;
+                            if (!w) return { hasActive: false, detailText: '', detailVisible: false, widgetErrors: 0 };
+                            const detEls = Array.from(w.querySelectorAll('.dh-callout, .dh-detail, .dh-feedback'));
+                            const visibleTexts = detEls
+                                .filter((el) => {
+                                    const cs = getComputedStyle(el);
+                                    return cs.display !== 'none' && cs.visibility !== 'hidden';
+                                })
+                                .map((el) => (el.textContent || '').trim())
+                                .filter(Boolean);
+                            const detailText = visibleTexts.join(' | ');
+                            const detailVisible = visibleTexts.length > 0;
+                            return {
+                                hasActive: Boolean(w.querySelector('.dh-pin.dh-pin-active, .dh-pin.active, .dh-pin.dh-pin-correct, .dh-pin.dh-pin-wrong')),
+                                detailText,
+                                detailVisible,
+                                widgetErrors: w.querySelectorAll('.widget-error').length
+                            };
+                        }"""
+                    )
+                    err_after = len(console_errors) + len(page_errors)
+                    detail_updated = (
+                        len(dh_after["detailText"]) > 0
+                        and dh_after["detailVisible"]
+                        and dh_after["detailText"] != dh_before["detailText"]
+                    )
+                    widget_checks["diagram_hotspot"]["passed"] = (
+                        (dh_after["hasActive"] or detail_updated)
+                        and dh_after["widgetErrors"] == 0
+                        and err_after == err_before
+                    )
+                    if dh_after["detailText"]:
+                        widget_checks["diagram_hotspot"]["detail_text"] = dh_after["detailText"][:120]
+                    if err_after != err_before:
+                        widget_checks["diagram_hotspot"]["errors_added"] = err_after - err_before
+                except Exception as exc:
+                    widget_checks["diagram_hotspot"]["passed"] = False
+                    widget_checks["diagram_hotspot"]["error"] = str(exc)
+
+            # Interactive Widget Test 5: Branching Scenario (.bs-wrapper -> click choice -> content or breadcrumbs update)
+            bs_target = page.evaluate(
+                """() => {
+                    const el = document.querySelector('.reveal .slides section .bs-wrapper');
+                    if (!el) return null;
+                    const sec = el.closest('section');
+                    const idx = Reveal.getIndices(sec);
+                    return { h: idx.h || 0, v: idx.v || 0 };
+                }"""
+            )
+            if bs_target is not None:
+                widget_checks["branching_scenario"]["present"] = True
+                page.evaluate("({h, v}) => Reveal.slide(h, v, 99)", bs_target)
+                page.wait_for_timeout(120)
+                err_before = len(console_errors) + len(page_errors)
+                try:
+                    bs_before = page.evaluate(
+                        """() => {
+                            let cur = document.querySelector('.reveal .slides section.present');
+                            if (cur && cur.querySelector('section.present')) cur = cur.querySelector('section.present');
+                            const w = cur ? cur.querySelector('.bs-wrapper') : null;
+                            if (!w) return { wrapperText: '', breadcrumbText: '', nodeAttr: '' };
+                            const bc = w.querySelector('.bs-breadcrumbs, .bs-breadcrumb');
+                            const nodeEl = w.querySelector('[data-node-id]');
+                            return {
+                                wrapperText: (w.textContent || '').trim(),
+                                breadcrumbText: bc ? (bc.textContent || '').trim() : '',
+                                nodeAttr: w.getAttribute('data-node') || w.getAttribute('data-current-node') || (nodeEl ? (nodeEl.getAttribute('data-node-id') || '') : '')
+                            };
+                        }"""
+                    )
+                    bs_wrap = page.locator(".reveal .slides section.present").last.locator(".bs-wrapper").first
+                    bs_wrap.locator(".bs-choice-btn, .bs-choice").first.click(timeout=3_000)
+                    page.wait_for_timeout(100)
+                    bs_after = page.evaluate(
+                        """() => {
+                            let cur = document.querySelector('.reveal .slides section.present');
+                            if (cur && cur.querySelector('section.present')) cur = cur.querySelector('section.present');
+                            const w = cur ? cur.querySelector('.bs-wrapper') : null;
+                            if (!w) return { wrapperText: '', breadcrumbText: '', nodeAttr: '', widgetErrors: 0 };
+                            const bc = w.querySelector('.bs-breadcrumbs, .bs-breadcrumb');
+                            const nodeEl = w.querySelector('[data-node-id]');
+                            return {
+                                wrapperText: (w.textContent || '').trim(),
+                                breadcrumbText: bc ? (bc.textContent || '').trim() : '',
+                                nodeAttr: w.getAttribute('data-node') || w.getAttribute('data-current-node') || (nodeEl ? (nodeEl.getAttribute('data-node-id') || '') : ''),
+                                widgetErrors: w.querySelectorAll('.widget-error').length
+                            };
+                        }"""
+                    )
+                    err_after = len(console_errors) + len(page_errors)
+                    updated = (
+                        bs_after["wrapperText"] != bs_before["wrapperText"]
+                        or bs_after["breadcrumbText"] != bs_before["breadcrumbText"]
+                        or bs_after["nodeAttr"] != bs_before["nodeAttr"]
+                    )
+                    widget_checks["branching_scenario"]["passed"] = (
+                        updated
+                        and len(bs_after["wrapperText"]) > 0
+                        and bs_after["widgetErrors"] == 0
+                        and err_after == err_before
+                    )
+                    if bs_after["breadcrumbText"]:
+                        widget_checks["branching_scenario"]["breadcrumb"] = bs_after["breadcrumbText"][:120]
+                    if err_after != err_before:
+                        widget_checks["branching_scenario"]["errors_added"] = err_after - err_before
+                except Exception as exc:
+                    widget_checks["branching_scenario"]["passed"] = False
+                    widget_checks["branching_scenario"]["error"] = str(exc)
+
+            # Interactive Widget Test 6: Parametric Plot (.pp-wrapper -> range input -> valid SVG curve paths)
+            pp_target = page.evaluate(
+                """() => {
+                    const el = document.querySelector('.reveal .slides section .pp-wrapper');
+                    if (!el) return null;
+                    const sec = el.closest('section');
+                    const idx = Reveal.getIndices(sec);
+                    return { h: idx.h || 0, v: idx.v || 0 };
+                }"""
+            )
+            if pp_target is not None:
+                widget_checks["parametric_plot"]["present"] = True
+                page.evaluate("({h, v}) => Reveal.slide(h, v, 99)", pp_target)
+                page.wait_for_timeout(120)
+                err_before = len(console_errors) + len(page_errors)
+                try:
+                    pp_res = page.evaluate(
+                        """() => {
+                            let cur = document.querySelector('.reveal .slides section.present');
+                            if (cur && cur.querySelector('section.present')) cur = cur.querySelector('section.present');
+                            const w = cur ? cur.querySelector('.pp-wrapper') : null;
+                            if (!w) return { found: false };
+                            const firstPath = w.querySelector('.pp-curve-path, .pp-curve');
+                            const dBefore = firstPath ? (firstPath.getAttribute('d') || '').trim() : '';
+                            const slider = w.querySelector('input[type="range"]');
+                            let hadSlider = false;
+                            let nextValStr = null;
+                            if (slider) {
+                                hadSlider = true;
+                                const curVal = parseFloat(slider.value);
+                                const minVal = slider.min !== '' ? parseFloat(slider.min) : 0;
+                                const maxVal = slider.max !== '' ? parseFloat(slider.max) : 10;
+                                let nextVal = curVal;
+                                if (Number.isFinite(maxVal) && Math.abs(curVal - maxVal) > 1e-9) {
+                                    nextVal = maxVal;
+                                } else if (Number.isFinite(minVal) && Math.abs(curVal - minVal) > 1e-9) {
+                                    nextVal = minVal;
+                                } else {
+                                    nextVal = Number.isFinite(curVal) ? curVal + 1 : 1;
+                                }
+                                nextValStr = String(nextVal);
+                                slider.value = nextValStr;
+                                slider.dispatchEvent(new Event('input', { bubbles: true }));
+                            }
+                            return { found: true, hadSlider, dBefore, nextValStr };
+                        }"""
+                    )
+                    page.wait_for_timeout(80)
+                    pp_after = page.evaluate(
+                        """() => {
+                            let cur = document.querySelector('.reveal .slides section.present');
+                            if (cur && cur.querySelector('section.present')) cur = cur.querySelector('section.present');
+                            const w = cur ? cur.querySelector('.pp-wrapper') : null;
+                            if (!w) return { pathCount: 0, allValid: false, dAfter: '', widgetErrors: 0 };
+                            const paths = Array.from(w.querySelectorAll('.pp-curve-path, .pp-curve'));
+                            const ds = paths.map((p) => (p.getAttribute('d') || '').trim());
+                            const isValidD = (d) => (
+                                d.length > 0 &&
+                                /^[Mm]\\s*[-+\\d.]/.test(d) &&
+                                !/NaN|Infinity|undefined|null/i.test(d)
+                            );
+                            return {
+                                pathCount: ds.length,
+                                allValid: ds.length > 0 && ds.every(isValidD),
+                                dAfter: ds[0] || '',
+                                widgetErrors: w.querySelectorAll('.widget-error').length
+                            };
+                        }"""
+                    )
+                    err_after = len(console_errors) + len(page_errors)
+                    widget_checks["parametric_plot"]["passed"] = (
+                        bool(pp_res.get("found"))
+                        and bool(pp_after["allValid"])
+                        and pp_after["widgetErrors"] == 0
+                        and err_after == err_before
+                    )
+                    widget_checks["parametric_plot"]["path_count"] = pp_after["pathCount"]
+                    widget_checks["parametric_plot"]["had_slider"] = bool(pp_res.get("hadSlider"))
+                    if pp_res.get("hadSlider"):
+                        widget_checks["parametric_plot"]["path_changed"] = (
+                            pp_after["dAfter"] != pp_res.get("dBefore", "")
+                        )
+                    if err_after != err_before:
+                        widget_checks["parametric_plot"]["errors_added"] = err_after - err_before
+                except Exception as exc:
+                    widget_checks["parametric_plot"]["passed"] = False
+                    widget_checks["parametric_plot"]["error"] = str(exc)
+
             # Real 56px Geometric Verification (click real A+ toolbar button until 56px!)
             if unique_slides_visited:
                 n_vis = len(unique_slides_visited)
@@ -554,7 +880,14 @@ def run_qa(
         (not font_scale_checks or font_scale_achieved_px >= 55.5)
         and all(c["rect_ok"] and c["horizontal_ok"] and c["vertical_scroll_ok"] for c in font_scale_checks)
     )
-    widgets_passed = widget_checks["quiz"]["passed"] and widget_checks["random_picker"]["passed"]
+    widgets_passed = (
+        widget_checks["quiz"]["passed"]
+        and widget_checks["random_picker"]["passed"]
+        and widget_checks["match_order"]["passed"]
+        and widget_checks["diagram_hotspot"]["passed"]
+        and widget_checks["branching_scenario"]["passed"]
+        and widget_checks["parametric_plot"]["passed"]
+    )
     ok = (
         reveal_ready
         and len(console_errors) == 0

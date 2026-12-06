@@ -1,6 +1,6 @@
-# EduWidgets Catalog (v5.1 — Auto-Generated)
+# EduWidgets Catalog (v6.0 — Auto-Generated)
 
-> Danh mục chuẩn 19 widget tương tác (tự động đồng bộ từ mã nguồn Interactive Slides). Không sửa tay.
+> Danh mục chuẩn 23 widget tương tác (tự động đồng bộ từ mã nguồn Interactive Slides). Không sửa tay.
 
 ## Cú pháp chuẩn duy nhất
 
@@ -9,14 +9,18 @@
 ```
 
 - Giá trị `data-config` phải là **JSON hợp lệ** (dùng dấu nháy kép cho key/string; bọc thuộc tính bằng dấu nháy đơn `'...'`).
-- Tối đa **1 bài tập tương tác** (`conversion-exercise`, `tt-exercise`, `td-exercise`) trên mỗi `<section>`.
+- Tối đa **1 bài tập tương tác** (`match-order`, `branching-scenario`, `conversion-exercise`, `tt-exercise`, `td-exercise`) trên mỗi `<section>`.
 
-## Bảng tổng hợp (19 widgets)
+## Bảng tổng hợp (23 widgets)
 
 | ID (`data-widget`) | Nhóm | Tên hiển thị | Mô tả ngắn |
 |---|---|---|---|
-| `quiz` | `core` | Quiz Engine (MCQ / Đúng-Sai / Điền khuyết) | Câu hỏi tương tác có kiểm tra ngay, giải thích chi tiết và nút làm lại. |
+| `quiz` | `core` | Quiz Engine (MCQ / Đúng-Sai / Điền khuyết / Cloze) | Câu hỏi tương tác có kiểm tra ngay, giải thích chi tiết và nút làm lại (hỗ trợ nhiều ô trống cloze). |
 | `random-picker` | `core` | Quay số / Chọn ngẫu nhiên (Random Picker) | Chọn ngẫu nhiên không lặp theo dãy số 1..max (mặc định 23, chỉnh sửa được) hoặc theo danh sách items tùy chọn (tên, nhóm, chủ đề). |
+| `branching-scenario` | `universal` | Tình huống phân nhánh (Branching Scenario) | Cây quyết định tương tác theo từng bước với phản hồi lựa chọn, dấu vết hành trình và thẻ kết quả. |
+| `diagram-hotspot` | `universal` | Điểm nóng trên hình / sơ đồ (Diagram Hotspot) | Khám phá hoặc kiểm tra vị trí trực tiếp trên ảnh/SVG đặt trong slot của widget. |
+| `match-order` | `universal` | Ghép cặp & Sắp xếp thứ tự (Match / Order) | Bài tập tương tác ghép cặp hai cột (match) hoặc sắp xếp trình tự (order) cho mọi môn học. |
+| `parametric-plot` | `universal` | Đồ thị tham số tương tác (Parametric Plot) | Vẽ đồ thị hàm số SVG trực tiếp từ biểu thức toán học với thanh trượt tham số, điểm đánh dấu và bảng đọc giá trị tức thời. |
 | `boolean-demo` | `dtso` | Thẻ định luật Đại số Boolean | Hiển thị các định luật đại số Boolean (Giao hoán, Kết hợp, Phân bố, Hấp thụ, Nuốt, Giản ước, De Morgan), click để lật vế phải. |
 | `boolean-steps` | `dtso` | Rút gọn biểu thức Boolean từng bước | Trình bày các bước biến đổi đại số kèm nhãn định luật áp dụng (có sẵn ví dụ 1–3 hoặc tự truyền steps). |
 | `circuit-builder` | `dtso` | Trình dựng mạch từ biểu thức Boolean | Tự động phân tích biểu thức Boolean thành sơ đồ cổng logic SVG tương tác, hỗ trợ dấu đảo nhóm !(A*B). |
@@ -39,8 +43,12 @@
 
 | ID (`data-widget`) | Thuộc tính (`meta.schema`) |
 |---|---|
-| `quiz` | `type`: "mcq"\|"tf"\|"fill" = "mcq" — Loại câu hỏi: trắc nghiệm (mcq), đúng/sai (tf), hoặc điền khuyết (fill).; `question`*: string — Nội dung câu hỏi (hỗ trợ HTML an toàn như <span class="over">, <sub>, <sup> và công thức KaTeX).; `options`: array — Danh sách phương án cho mcq/tf (tf mặc định ["Đúng", "Sai"] theo ngôn ngữ trang).; `correct`*: number\|boolean\|string — Chỉ số đáp án đúng (0-based cho mcq/tf), boolean cho tf (true=0, false=1), hoặc đáp án chuỗi/số cho fill.; `answers`: array — Danh sách các đáp án được chấp nhận cho loại fill (không phân biệt hoa/thường và khoảng trắng thừa).; `tolerance`: number — Sai số số học cho phép (>= 0) đối với câu hỏi fill có đáp án dạng số (\|user - expected\| <= tolerance).; `placeholder`: string = "Nhập đáp án..." — Văn bản gợi ý trong ô nhập liệu cho loại fill.; `explanation`: string = "" — Giải thích chi tiết hiển thị sau khi trả lời hoặc khi giáo viên nhấn phím R.; `verify`: object — Metadata tuỳ chọn cho bộ kiểm chứng tự động (ví dụ dtso: kind="gate"\|"radix"\|"expr"\|"kmap"\|"ff"). |
+| `quiz` | `type`: "mcq"\|"tf"\|"fill"\|"cloze" = "mcq" — Loại câu hỏi: trắc nghiệm (mcq), đúng/sai (tf), điền khuyết (fill), hoặc điền nhiều chỗ trống (cloze).; `question`*: string — Nội dung câu hỏi (hỗ trợ HTML an toàn, KaTeX, và các placeholder {{blank}}/{{1}} cho cloze).; `template`: string — Mẫu câu hỏi chứa {{blank}} / {{1}} tuỳ chọn cho loại cloze (nếu question làm tiêu đề riêng).; `options`: array — Danh sách phương án cho mcq/tf (tf mặc định ["Đúng", "Sai"] theo ngôn ngữ trang).; `correct`: number\|boolean\|string — Chỉ số đáp án đúng (0-based cho mcq/tf), boolean cho tf (true=0, false=1), hoặc đáp án chuỗi/số cho fill.; `answers`: array — Danh sách đáp án cho fill hoặc mảng đáp án theo từng ô trống cho cloze (hỗ trợ mảng con các đáp án thay thế).; `blanks`: array — Cấu hình từng ô trống cho cloze: [{ answers: [...], tolerance?, placeholder? }].; `tolerance`: number — Sai số số học cho phép (>= 0) đối với câu hỏi fill/cloze có đáp án dạng số (\|user - expected\| <= tolerance).; `placeholder`: string = "Nhập đáp án..." — Văn bản gợi ý trong ô nhập liệu cho loại fill.; `explanation`: string = "" — Giải thích chi tiết hiển thị sau khi trả lời hoặc khi giáo viên nhấn phím R.; `verify`: object — Metadata tuỳ chọn cho bộ kiểm chứng tự động (ví dụ universal: verify.kind="formula"; dtso: kind="gate"\|"radix"\|"expr"\|"kmap"\|"ff"). |
 | `random-picker` | `max`: number = 23 — Số tối đa ở chế độ quay số ngẫu nhiên không lặp từ 1 đến max (dùng khi không truyền items).; `items`: array — Danh sách tùy chọn (tên học viên, nhóm, chủ đề...) để chọn ngẫu nhiên không lặp thay cho dãy số 1..max.; `label`: string — Nhãn hiển thị tùy chỉnh cho hàng cấu hình (mặc định tự động theo ngôn ngữ trang).; `unit`: string — Đơn vị hiển thị khi đã chọn hết danh sách (mặc định "học viên" ở chế độ số hoặc "mục" ở chế độ items). |
+| `branching-scenario` | `title`: string — Tiêu đề tình huống (tuỳ chọn).; `start`*: string — ID của nút khởi đầu trong object nodes.; `nodes`*: object — Bản đồ nút { [id]: { text, badge?, choices?: [{ label, next, feedback? }], outcome?: "optimal"\|"acceptable"\|"risk"\|"end" } }. |
+| `diagram-hotspot` | `mode`: "explore"\|"quiz" = "explore" — Chế độ khám phá chi tiết (explore) hoặc đố tìm vị trí trên sơ đồ (quiz).; `title`: string — Tiêu đề sơ đồ (tuỳ chọn).; `image`: string — Đường dẫn ảnh dự phòng chỉ dùng khi slot bên trong widget không có <img> hoặc <svg>.; `hotspots`*: array — Danh sách điểm đánh dấu: [{ id?, x, y, label, detail? }] với toạ độ x, y trong [0..100] (%). |
+| `match-order` | `mode`: "match"\|"order" = "match" — Chế độ bài tập: ghép cặp (match) hoặc sắp xếp thứ tự (order).; `title`: string — Tiêu đề ngắn gọn cho bài tập (tuỳ chọn).; `pairs`: array — Danh sách 2–8 cặp { left, right } khi mode="match".; `items`: array — Danh sách 2–8 mục theo thứ tự chuẩn khi mode="order".; `explanation`: string = "" — Giải thích hiển thị khi hoàn thành đúng hoặc nhấn Xem đáp án (R). |
+| `parametric-plot` | `title`: string — Tiêu đề đồ thị (tuỳ chọn).; `xRange`: array = [-5,5] — Khoảng trục hoành [xmin, xmax].; `yRange`: array = [-5,5] — Khoảng trục tung [ymin, ymax].; `xLabel`: string — Nhãn trục X.; `yLabel`: string — Nhãn trục Y.; `params`: array — Danh sách thanh trượt tham số: [{ name, label?, min, max, step, value, unit? }].; `curves`*: array — Danh sách đường cong: [{ expr, label?, color?: "accent"\|"accent2"\|"signal1"\|"signal0", dashed?: boolean }].; `markers`: array — Điểm đánh dấu động: [{ xExpr, yExpr, label?, color? }].; `readout`: array — Thẻ đọc giá trị tức thời: [{ label, expr, unit?, decimals? }]. |
 | `boolean-demo` | `law`: "all"\|"commutative"\|"associative"\|"distributive"\|"absorption"\|"domination"\|"simplification"\|"demorgan" = "all" — Nhóm định luật Boolean cần hiển thị (hoặc "all" để hiện tất cả) |
 | `boolean-steps` | `example`: "1"\|"2"\|"3" = "1" — Mã ví dụ rút gọn có sẵn (1, 2 hoặc 3); `title`: string — Tiêu đề biểu thức tùy chỉnh (hỗ trợ <span class="over">); `steps`: array — Danh sách bước rút gọn tùy chỉnh { expr, law } |
 | `circuit-builder` | `expr`: string = "AB" — Biểu thức Boolean (hỗ trợ !, ~, ', *, +, ^, (), hằng 0/1); `inputs`: array — Danh sách tên biến đầu vào tùy chọn (tự trích xuất thêm từ AST) |
@@ -65,6 +73,13 @@
 
 - **`quiz`** — `<div data-widget="quiz" data-config='{"type":"mcq","question":"Cổng NAND cho ngõ ra Y = 0 khi nào?","options":["A = 0, B = 0","A = 0, B = 1","A = 1, B = 0","A = 1, B = 1"],"correct":3,"explanation":"NAND là đảo của AND nên chỉ bằng 0 khi mọi đầu vào bằng 1."}'></div>`
 - **`random-picker`** — `<div data-widget="random-picker" data-config='{"max":23}'></div>`
+
+### Nhóm `universal`
+
+- **`branching-scenario`** — `<div data-widget="branching-scenario" data-config='{"title":"Xử lý sự cố máy chủ web","start":"s1","nodes":{"s1":{"badge":"Triệu chứng","text":"API trả về lỗi 502 Bad Gateway sau khi triển khai bản mới.","choices":[{"label":"Kiểm tra log container & healthcheck","next":"s2_ok","feedback":"Phát hiện cổng lắng nghe bị sai cấu hình."},{"label":"Khởi động lại toàn bộ database","next":"s2_risk","feedback":"Gây gián đoạn thêm cho các dịch vụ khác."}]},"s2_ok":{"badge":"Kết thúc","text":"Sửa cổng healthcheck và khôi phục 100% lưu lượng.","outcome":"optimal"},"s2_risk":{"badge":"Kết thúc","text":"Downtime kéo dài vì khởi động lại nhầm thành phần.","outcome":"risk"}}}'></div>`
+- **`diagram-hotspot`** — `<div data-widget="diagram-hotspot" data-config='{"mode":"explore","title":"Cấu trúc tế bào","hotspots":[{"id":"nucleus","x":50,"y":48,"label":"Nhân tế bào","detail":"Chứa vật chất di truyền DNA."},{"id":"mito","x":72,"y":65,"label":"Ti thể","detail":"Nhà máy tạo năng lượng ATP."}]}'></div>`
+- **`match-order`** — `<div data-widget="match-order" data-config='{"mode":"match","title":"Ghép đại lượng với đơn vị SI","pairs":[{"left":"Lực","right":"Newton (N)"},{"left":"Công suất","right":"Watt (W)"},{"left":"Điện trở","right":"Ohm (Ω)"}],"explanation":"1 N = 1 kg·m/s², 1 W = 1 J/s, 1 Ω = 1 V/A."}'></div>`
+- **`parametric-plot`** — `<div data-widget="parametric-plot" data-config='{"title":"Sóng điều hoà y = A·sin(ωx)","xRange":[0,6.28],"yRange":[-3,3],"xLabel":"x (rad)","yLabel":"y","params":[{"name":"A","label":"Biên độ A","min":0.5,"max":2.5,"step":0.1,"value":1.5},{"name":"w","label":"Tần số ω","min":1,"max":4,"step":0.5,"value":2}],"curves":[{"expr":"A*sin(w*x)","label":"A·sin(ωx)","color":"accent"}],"readout":[{"label":"Đỉnh","expr":"A","decimals":2}]}'></div>`
 
 ### Nhóm `dtso`
 

@@ -3,20 +3,20 @@ name: interactive-slides
 description: "Use when converting PowerPoint (PPTX), PDF, or Markdown lecture notes for any subject (STEM, Economics, Law, History, Medicine, Languages, Military, or Digital Electronics) into offline interactive HTML5 Reveal.js slides with quizzes, KaTeX math, chalkboard, and optional domain widget packs (chuyển giáo án PPTX/PDF/MD mọi môn học thành bài giảng HTML5 offline). Not for exporting .pptx files, codebase walkthroughs, Google Slides, Word reports, or marketing decks."
 license: ISC
 metadata:
-  version: "5.3.1"
+  version: "6.0.0"
 ---
 
-# Interactive Slides (v5.3.1 — ChatGPT Web Plugin & Codex)
+# Interactive Slides (v6.0.0 — ChatGPT Web Plugin & Codex)
 
-Convert PPTX, PDF, or Markdown lecture notes for **any subject** into **1 self-contained offline HTML5 Reveal.js 5.2 deck** with Chalkboard (`B`/`C`), Menu (`M`), Speaker Notes (`S`), A+/A- scaling (20–56px), bilingual UI (`vi`/`en`), quizzes, random picker, optional KaTeX, and optional subject packs.
+Convert PPTX, PDF, or Markdown lecture notes for **any subject** into **1 self-contained offline HTML5 Reveal.js 5.2 deck** with Chalkboard (`B`/`C`), Menu (`M`), Speaker Notes (`S`), A+/A- (20–56px), `vi`/`en` UI, quizzes, random picker, optional KaTeX, and auto-stripped packs.
 
-## Progressive Disclosure References
+## References (Progressive Disclosure)
 
-Load only what the current lesson needs:
-- `references/authoring-contract.md`: 4-marker format (`@@META@@`, `@@TITLE@@`, `@@THEME_OVERRIDE@@`, `@@SLIDES@@`), widget contract, `.diagram-img`.
+Load only what the lesson needs:
+- `references/authoring-contract.md`: 4-marker format (`@@META@@`, `@@TITLE@@`, `@@THEME_OVERRIDE@@`, `@@SLIDES@@`), widget/verify contract, `.diagram-img`.
 - `references/slide-patterns.md`: reusable `<section>` layouts (cover, columns, visuals, quizzes, summary).
 - `references/pedagogy-general.md`: universal classroom pedagogy (all subjects, `vi`/`en`).
-- `references/widget-catalog.md`: JSON schemas for core & domain widgets.
+- `references/widget-catalog.md`: JSON schemas for all 23 widgets.
 - `references/pedagogy-hvhq.md`: load **only** for HVHQ or Digital Electronics (DTSo).
 - `scripts/build_web.py` & `assets/TEMPLATE-offline.html`: Python 3 stdlib builder & offline runtime.
 
@@ -29,7 +29,7 @@ Load only what the current lesson needs:
      ```bash
      python3 scripts/build_web.py --content content.md --template assets/TEMPLATE-offline.html --pptx auto --out /mnt/data/<slug>-offline.html
      ```
-     Flags: `--profile general|hvhq`, `--pack auto|none|dtso`, `--logo auto|none|hvhq|<path>`, `--logo-alt <text>`, `--lang <bcp47>`, `--no-katex`.
+     Flags: `--profile general|hvhq`, `--pack auto|all|none|universal|dtso`, `--logo auto|none|hvhq|<path>`, `--logo-alt <text>`, `--lang <bcp47>`, `--no-katex`.
    - **Large decks (> 25 slides):** write `part1.md`, `part2.md`... and pass `--content part1.md part2.md` to `scripts/build_web.py` (or append in `merge.html` via **+ Nối thêm phần**).
    - Verify `ok: true` (0 errors/unresolved images), return `/mnt/data/<slug>-offline.html`. Fallback: output markers for `merge.html` (+ `.pptx`).
 
@@ -53,7 +53,8 @@ Concise Lecture Title
 ## Widget Contract (`data-widget` + `data-config`)
 
 Use `<div data-widget="<id>" data-config='{...}'></div>` (single quotes outside, valid JSON inside):
-- **Core:** `quiz` (`mcq` 0-based `correct`, `tf`, `fill` + optional `tolerance`; require `explanation`), `random-picker` (`{"max":30}` or `{"items":["Team A","Team B"]}`).
+- **Core (2):** `quiz` (`mcq` 0-based `correct`, `tf`, `fill` + opt `tolerance`, `cloze`; opt `verify.kind="formula"` & DTSo kinds; require `explanation`), `random-picker` (`{"max":30}` or `{"items":["A","B"]}`).
+- **Universal Pack (4, auto-loaded):** `match-order`, `diagram-hotspot`, `branching-scenario`, `parametric-plot`.
 - **DTSo Pack (17, auto-loaded):** `gate-simulator`, `truth-table`, `timing-diagram`, `circuit-builder`, `combined-circuit`, `kmap`, `number-converter`, `code-converter`, `boolean-demo`, `boolean-steps`, `ic-pinout`, `gate-conversion`, `conversion-exercise`, `tt-exercise`, `td-exercise`, `ff-simulator`, `counter-simulator`.
 
 ## Guardrails & Verification

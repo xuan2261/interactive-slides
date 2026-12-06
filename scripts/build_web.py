@@ -3,7 +3,7 @@
 """
 build_web.py — Zero-dependency Python 3 stdlib offline deck builder for
 ChatGPT Code Interpreter, Gemini Python Sandbox, and local cross-platform use
-(Interactive Slides v5.3.0).
+(Interactive Slides v6.0.0).
 
 Uses ONLY Python 3 standard library modules (NO python-pptx, NO Pillow, NO pip).
 
@@ -16,7 +16,7 @@ CLI:
     [--pptx <file.pptx|auto>] \\
     [--images-dir <dir>] \\
     [--profile <auto|general|hvhq>] \\
-    [--pack <auto|all|none|dtso>] \\
+    [--pack <auto|all|none|dtso|universal|dtso,universal>] \\
     [--logo <auto|none|hvhq|path>] \\
     [--logo-alt <text>] \\
     [--lang <bcp47>] \\
@@ -85,6 +85,15 @@ DTSO_WIDGET_IDS: tuple[str, ...] = (
     "counter-simulator",
 )
 DTSO_WIDGET_ID_SET: frozenset[str] = frozenset(DTSO_WIDGET_IDS)
+
+UNIVERSAL_WIDGET_IDS: tuple[str, ...] = (
+    "match-order",
+    "diagram-hotspot",
+    "branching-scenario",
+    "parametric-plot",
+)
+UNIVERSAL_WIDGET_ID_SET: frozenset[str] = frozenset(UNIVERSAL_WIDGET_IDS)
+VALID_PACK_TOKENS: frozenset[str] = frozenset(("auto", "all", "none", "dtso", "universal"))
 
 DTSO_LEGACY_CLASSES: tuple[str, ...] = (
     "gate-sim",
@@ -1425,6 +1434,40 @@ def uses_dtso_pack(slides_html: str) -> bool:
     return False
 
 
+def uses_universal_pack(slides_html: str) -> bool:
+    """Return True if slides HTML uses any of the 4 Universal Pack canonical widgets."""
+    for tok in scan_html_tags(slides_html, skip_raw_text=True):
+        if tok["is_close"]:
+            continue
+        attrs = tok["attrs"]
+        w_id = (attrs.get("data-widget") or "").strip().lower()
+        if w_id in UNIVERSAL_WIDGET_ID_SET:
+            return True
+    return False
+
+
+def parse_pack_option(pack: str | None) -> frozenset[str]:
+    """Parse --pack value supporting single tokens or comma-separated combinations (e.g. 'dtso,universal')."""
+    if pack is None:
+        return frozenset(("auto",))
+    raw = str(pack).strip().lower()
+    if not raw:
+        raise ValueError(
+            f"Invalid --pack value: {pack!r} (expected auto|all|none|dtso|universal or comma-separated combination)."
+        )
+    parts = [part.strip() for part in raw.split(",")]
+    if any(not part or part not in VALID_PACK_TOKENS for part in parts):
+        raise ValueError(
+            f"Invalid --pack value: {pack!r} (expected auto|all|none|dtso|universal or comma-separated combination)."
+        )
+    token_set = frozenset(parts)
+    if "none" in token_set and len(token_set) > 1:
+        raise ValueError(
+            f"Invalid --pack combination: {pack!r} ('none' cannot be combined with other pack tokens)."
+        )
+    return token_set
+
+
 def uses_hvhq_context(title: str, slides_html: str) -> bool:
     """Return True if title or slides HTML explicitly reference Học viện Hải quân / HVHQ."""
     cleaned_slides = _strip_ignored_blocks(str(slides_html or ""), strip_code_pre=False)
@@ -1844,7 +1887,7 @@ def build_web_deck(
         blocked_svg_keys=blocked_svg_keys,
     )
 
-    # 4. Resolve multi-subject options (lang, KaTeX, DTSo pack, profile, logo)
+    # 4. Resolve multi-subject options (lang, KaTeX, DTSo/Universal packs, profile, logo)
     cli_lang = str(lang).strip() if lang is not None else ""
     raw_meta_lang = str(meta.get("lang") or "").strip()
     raw_lang = cli_lang or raw_meta_lang or "vi"
@@ -1852,18 +1895,22 @@ def build_web_deck(
 
     has_math = has_math_delimiters(inlined_slides)
     detected_dtso = uses_dtso_pack(inlined_slides)
+    detected_universal = uses_universal_pack(inlined_slides)
     detected_hvhq = uses_hvhq_context(parsed["title"], inlined_slides)
 
-    cli_pack = str(pack or "auto").strip().lower()
-    if cli_pack not in ("auto", "all", "none", "dtso"):
-        raise ValueError(f"Invalid --pack value: {pack!r} (expected auto|all|none|dtso).")
+    cli_pack_set = parse_pack_option(pack)
 
     raw_meta_packs = meta.get("packs")
     meta_packs: list[str] | None
     if isinstance(raw_meta_packs, str):
-        meta_packs = [raw_meta_packs.strip().lower()] if raw_meta_packs.strip() else []
+        meta_packs = [tok.strip().lower() for tok in raw_meta_packs.split(",") if tok.strip()]
     elif isinstance(raw_meta_packs, list):
-        meta_packs = [str(item).strip().lower() for item in raw_meta_packs if str(item).strip()]
+        meta_packs = [
+            tok.strip().lower()
+            for item in raw_meta_packs
+            for tok in str(item).split(",")
+            if tok.strip()
+        ]
     else:
         meta_packs = None
 
@@ -1876,11 +1923,13 @@ def build_web_deck(
     else:
         keep_katex = has_math
 
-    if cli_pack in ("all", "dtso"):
+    if "all" in cli_pack_set:
         keep_dtso = True
-    elif cli_pack == "none":
+        keep_universal = True
+    elif cli_pack_set == frozenset(("none",)):
         keep_dtso = False
-    else:  # cli_pack == "auto"
+        keep_universal = False
+    elif cli_pack_set == frozenset(("auto",)):
         if meta_packs is not None:
             if "dtso" in meta_packs or "all" in meta_packs:
                 keep_dtso = True
@@ -1888,8 +1937,19 @@ def build_web_deck(
                 keep_dtso = detected_dtso
             else:
                 keep_dtso = False
+
+            if "universal" in meta_packs or "all" in meta_packs:
+                keep_universal = True
+            elif "auto" in meta_packs:
+                keep_universal = detected_universal
+            else:
+                keep_universal = False
         else:
             keep_dtso = detected_dtso
+            keep_universal = detected_universal
+    else:
+        keep_dtso = ("dtso" in cli_pack_set) or ("auto" in cli_pack_set and detected_dtso)
+        keep_universal = ("universal" in cli_pack_set) or ("auto" in cli_pack_set and detected_universal)
 
     cli_profile = str(profile or "auto").strip().lower()
     if cli_profile not in ("auto", "general", "hvhq"):
@@ -1921,6 +1981,9 @@ def build_web_deck(
 
     if not keep_dtso:
         template_html = strip_sentinel_blocks(template_html, "PACK", "dtso")
+
+    if not keep_universal:
+        template_html = strip_sentinel_blocks(template_html, "PACK", "universal")
 
     if raw_logo_low == "none" or (raw_logo_low == "auto" and effective_profile != "hvhq"):
         template_html = strip_sentinel_blocks(template_html, "PROFILE", "logo")
@@ -1999,6 +2062,12 @@ def build_web_deck(
     # 8. Run built-in self-check
     check = self_check_html(final_html, inlined_slides, img_stats)
 
+    kept_packs: list[str] = []
+    if keep_dtso:
+        kept_packs.append("dtso")
+    if keep_universal:
+        kept_packs.append("universal")
+
     return {
         "ok": check["ok"],
         "title": parsed["title"],
@@ -2007,7 +2076,10 @@ def build_web_deck(
         "logo_mode": effective_logo_mode,
         "keep_katex": keep_katex,
         "keep_dtso": keep_dtso,
-        "packs": ["dtso"] if keep_dtso else [],
+        "detected_dtso": detected_dtso,
+        "keep_universal": keep_universal,
+        "detected_universal": detected_universal,
+        "packs": kept_packs,
         "parts_merged": len(all_part_paths),
         "out_path": str(out_file),
         "out_size_bytes": out_file.stat().st_size,
@@ -2070,8 +2142,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--pack",
         default="auto",
-        choices=["auto", "all", "none", "dtso"],
-        help="Widget pack bundling mode: auto (tree-shake DTSo if unused), all, none, or dtso (default: auto)",
+        help="Widget pack bundling mode: auto (tree-shake unused packs), all, none, dtso, universal, or comma-separated (e.g. dtso,universal) (default: auto)",
     )
     parser.add_argument(
         "--logo",

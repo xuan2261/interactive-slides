@@ -19,6 +19,31 @@
       ],
       "exerciseWidgets": []
     },
+    "universal": {
+      "title": "Đa môn học (Universal Interactive Pack)",
+      "css": [
+        "runtime/css/components-universal.css"
+      ],
+      "files": [
+        "runtime/js/widgets/universal/math-expr.js",
+        "runtime/js/widgets/universal/match-order.js",
+        "runtime/js/widgets/universal/diagram-hotspot.js",
+        "runtime/js/widgets/universal/branching-scenario.js",
+        "runtime/js/widgets/universal/parametric-plot.js"
+      ],
+      "widgets": [
+        "match-order",
+        "diagram-hotspot",
+        "branching-scenario",
+        "parametric-plot"
+      ],
+      "exerciseWidgets": [
+        "match-order",
+        "branching-scenario"
+      ],
+      "legacySelectors": [],
+      "verifier": "scripts/verifiers/universal.mjs"
+    },
     "dtso": {
       "title": "Điện tử số (Digital Electronics)",
       "css": [

@@ -53,7 +53,7 @@ jobs:
             node scripts/validate.mjs "$deck" --strict
             node scripts/check_logic.mjs "$deck"
           done
-          for demo in demo-physics-en demo-history-vi; do
+          for demo in demo-physics-en demo-history-vi kinh-te-vi-mo luat-hop-dong; do
             node scripts/build.mjs --content "evals/cases/${demo}.content.md" --out "/tmp/${demo}-cli.html"
             node scripts/validate.mjs "/tmp/${demo}-cli.html" --strict --profile general
             node scripts/check_logic.mjs "/tmp/${demo}-cli.html"

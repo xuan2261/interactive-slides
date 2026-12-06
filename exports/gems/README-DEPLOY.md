@@ -1,26 +1,26 @@
 > **CẢNH BÁO NGỪNG HỖ TRỢ (17/11/2026):** Google đã thay thế Gemini Gems bằng **Gemini Skills** từ ngày 17/11/2026 — thư mục này chỉ giữ lại để tương thích ngược.
 > Vui lòng chuyển sang gói chính thức **Gemini Web Skill** tại `exports/gemini-skill/` (xem `exports/gemini-skill/README-GEMINI.md`).
 
-# Hướng dẫn triển khai Google Gemini Gem (Legacy — Interactive Slides v5.3.1)
+# Hướng dẫn triển khai Google Gemini Gem (Legacy — Interactive Slides v6.0.0)
 
-- **Độ dài `00-INSTRUCTIONS.txt`:** **3941 ký tự**.
+- **Độ dài `00-INSTRUCTIONS.txt`:** **4166 ký tự**.
 - **Không cần Node.js cho giảng viên:** Chỉ cần mở `merge.html` bằng trình duyệt bất kỳ (nén Gzip gọn nhẹ, chạy offline 100%, hỗ trợ đính kèm `.pptx`/ảnh trực tiếp, không lỗi CORS `file://`).
 
 ## Danh sách tệp đóng gói
 
 | Tệp | Kích thước | Vai trò |
 |---|---:|---|
-| `00-INSTRUCTIONS.txt` | 4.4 KB | Instructions dán vào Google Gemini Gem |
-| `01-authoring-and-patterns.md` | 30.0 KB | Knowledge #1: Hợp đồng soạn thảo & 12 mẫu slide |
+| `00-INSTRUCTIONS.txt` | 4.6 KB | Instructions dán vào Google Gemini Gem |
+| `01-authoring-and-patterns.md` | 37.5 KB | Knowledge #1: Hợp đồng soạn thảo & mẫu slide |
 | `02-pedagogy-and-terminology.md` | 15.9 KB | Knowledge #2: Sư phạm HVHQ & chuẩn thuật ngữ |
-| `03-widget-catalog.md` | 12.9 KB | Knowledge #3: Danh mục JSON 19 widget |
-| `TEMPLATE-offline.html` | 1330.4 KB | Bản template offline dự phòng |
-| `merge.html` | 792.7 KB | Công cụ ghép 1 tệp nén Gzip chạy offline trên trình duyệt (hỗ trợ đính kèm .pptx/ảnh) |
+| `03-widget-catalog.md` | 18.2 KB | Knowledge #3: Danh mục JSON 23 widget |
+| `TEMPLATE-offline.html` | 1452.2 KB | Bản template offline dự phòng |
+| `merge.html` | 827.0 KB | Công cụ ghép 1 tệp nén Gzip chạy offline trên trình duyệt (hỗ trợ đính kèm .pptx/ảnh) |
 
 ## Các bước tạo Gemini Gem (3 phút)
 
 1. Mở **Gemini → Gem manager → New Gem**.
-2. Đặt tên Gem (ví dụ: *Trợ lý Soạn Slide Điện tử số v5.3.1*).
+2. Đặt tên Gem (ví dụ: *Trợ lý Soạn Slide Điện tử số v6.0.0*).
 3. Dán toàn bộ nội dung `00-INSTRUCTIONS.txt` vào ô **Instructions**.
 4. Tải 3 tệp tri thức vào **Knowledge**:
    - `01-authoring-and-patterns.md`

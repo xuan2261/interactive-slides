@@ -4,7 +4,7 @@
  * and @@META@@ parser for interactive-slides v5.3.0+.
  *
  * Reads runtime/packs.json dynamically with a safe inline fallback matching the
- * canonical core (2 widgets) + DTSo pack (17 widgets, 3 interactive exercises).
+ * canonical core (2 widgets) + universal pack (4 widgets, 2 interactive exercises) + DTSo pack (17 widgets, 3 interactive exercises).
  */
 
 import fs from 'node:fs';
@@ -40,6 +40,30 @@ export const DEFAULT_PACKS_CONFIG = Object.freeze({
         'runtime/js/core/random-picker.js'
       ],
       css: ['runtime/css/components-core.css']
+    },
+    universal: {
+      id: 'universal',
+      required: false,
+      widgets: [
+        'match-order',
+        'diagram-hotspot',
+        'branching-scenario',
+        'parametric-plot'
+      ],
+      exerciseWidgets: [
+        'match-order',
+        'branching-scenario'
+      ],
+      legacySelectors: [],
+      files: [
+        'runtime/js/widgets/universal/math-expr.js',
+        'runtime/js/widgets/universal/match-order.js',
+        'runtime/js/widgets/universal/diagram-hotspot.js',
+        'runtime/js/widgets/universal/branching-scenario.js',
+        'runtime/js/widgets/universal/parametric-plot.js'
+      ],
+      css: ['runtime/css/components-universal.css'],
+      verifier: 'scripts/verifiers/universal.mjs'
     },
     dtso: {
       id: 'dtso',
@@ -228,7 +252,7 @@ export function getProfileConfig(profileId, projectRoot = DEFAULT_PROJECT_ROOT) 
   return null;
 }
 
-/** Return Set of all canonical widget IDs across core and every declared pack (19 currently) */
+/** Return Set of all canonical widget IDs across core and every declared pack (23 currently) */
 export function getCanonicalWidgets(projectRoot = DEFAULT_PROJECT_ROOT) {
   const cfg = loadPacksConfig(projectRoot);
   const widgets = new Set();
@@ -715,3 +739,108 @@ export function parseMetaBlock(rawJsonStr) {
 
   return parsed;
 }
+
+/**
+ * Resolve which optional subject packs should be included given `--pack` option,
+ * optional `@@META@@` `packs`, auto-detected `usedPacks`, and optional `availablePackIds`.
+ * Supports `'auto'`, `'all'`, `'none'`, single pack IDs (`'dtso'`, `'universal'`),
+ * or comma-separated lists (e.g. `'dtso,universal'`). Throws a clear Error on unknown pack names.
+ * @returns {Set<string>}
+ */
+export function resolveIncludedPacks(packOption, metaPacks, usedPacks, availablePackIds) {
+  let availableSet;
+  if (availablePackIds !== undefined && availablePackIds !== null) {
+    availableSet = new Set(
+      Array.from(availablePackIds)
+        .map((id) => String(id || '').toLowerCase().trim())
+        .filter((id) => id && id !== 'core')
+    );
+  } else {
+    const cfg = loadPacksConfig(DEFAULT_PROJECT_ROOT);
+    availableSet = new Set();
+    for (const srcPacks of [DEFAULT_PACKS_CONFIG.packs, cfg.packs]) {
+      for (const [packId, pack] of Object.entries(srcPacks || {})) {
+        if (!pack || packId === 'core' || pack.required === true || pack.always === true) continue;
+        availableSet.add(String(pack.id || packId).toLowerCase().trim());
+      }
+    }
+  }
+
+  const usedSet = new Set();
+  if (usedPacks) {
+    for (const p of usedPacks) {
+      const norm = String(p || '').toLowerCase().trim();
+      if (norm && availableSet.has(norm)) usedSet.add(norm);
+    }
+  }
+
+  const rawOption =
+    packOption === undefined || packOption === null || String(packOption).trim() === ''
+      ? 'auto'
+      : String(packOption);
+  const tokens = rawOption
+    .split(',')
+    .map((s) => s.toLowerCase().trim())
+    .filter(Boolean);
+
+  if (tokens.length === 0) {
+    throw new Error(
+      `Invalid --pack value "${packOption}": expected auto, all, none, or pack IDs (${Array.from(availableSet).join(', ')}).`
+    );
+  }
+
+  if (tokens.length === 1 && tokens[0] === 'all') {
+    return new Set(availableSet);
+  }
+  if (tokens.length === 1 && tokens[0] === 'none') {
+    return new Set();
+  }
+
+  if (tokens.length === 1 && tokens[0] === 'auto') {
+    if (metaPacks !== undefined && metaPacks !== null) {
+      const metaList = (Array.isArray(metaPacks) ? metaPacks : String(metaPacks).split(','))
+        .map((p) => String(p || '').toLowerCase().trim())
+        .filter(Boolean);
+      if (metaList.length === 0) {
+        return new Set();
+      }
+      const out = new Set();
+      for (const item of metaList) {
+        if (item === 'all') {
+          for (const id of availableSet) out.add(id);
+        } else if (item === 'none') {
+          return new Set();
+        } else if (item === 'auto') {
+          for (const id of usedSet) out.add(id);
+        } else if (item === 'katex') {
+          continue;
+        } else if (availableSet.has(item)) {
+          out.add(item);
+        } else {
+          throw new Error(
+            `Unknown pack "${item}" in @@META@@ packs (available: ${Array.from(availableSet).join(', ')}; or auto, all, none).`
+          );
+        }
+      }
+      return out;
+    }
+    return new Set(usedSet);
+  }
+
+  const result = new Set();
+  for (const tok of tokens) {
+    if (tok === 'all') {
+      for (const id of availableSet) result.add(id);
+    } else if (tok === 'auto') {
+      for (const id of usedSet) result.add(id);
+    } else if (availableSet.has(tok)) {
+      result.add(tok);
+    } else {
+      throw new Error(
+        `Unknown pack "${tok}" in --pack "${packOption}" (available: ${Array.from(availableSet).join(', ')}; or auto, all, none).`
+      );
+    }
+  }
+  return result;
+}
+

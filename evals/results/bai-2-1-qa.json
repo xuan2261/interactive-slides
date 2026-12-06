@@ -65,7 +65,23 @@
     "random_picker": {
       "present": true,
       "passed": true,
-      "picked": "16"
+      "picked": "21"
+    },
+    "match_order": {
+      "present": false,
+      "passed": true
+    },
+    "diagram_hotspot": {
+      "present": false,
+      "passed": true
+    },
+    "branching_scenario": {
+      "present": false,
+      "passed": true
+    },
+    "parametric_plot": {
+      "present": false,
+      "passed": true
     }
   },
   "font_scale_56px": {

@@ -1347,6 +1347,75 @@ body:has(.deck-logo, .hvhq-logo) .reveal .slides > section.stack:not(:first-chil
   cursor: pointer;
 }
 
+/* -- v6 Quiz Cloze (Multi-Blank Inline Fill) -- */
+.quiz-cloze-text {
+  line-height: 1.85;
+  color: var(--text-primary);
+  margin-bottom: 0.5em;
+  overflow-wrap: anywhere;
+}
+
+.quiz-cloze-input {
+  display: inline-block;
+  width: auto;
+  min-width: 4.5em;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.16em 0.5em;
+  margin: 0.1em 0.22em;
+  vertical-align: baseline;
+  font-size: 0.9em;
+  font-family: 'Consolas', 'Fira Code', monospace;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.quiz-cloze-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.quiz-cloze-input.correct {
+  border-color: var(--quiz-correct);
+  background: color-mix(in srgb, var(--quiz-correct) 14%, var(--bg-secondary));
+}
+
+.quiz-cloze-input.wrong {
+  border-color: var(--quiz-wrong);
+  background: color-mix(in srgb, var(--quiz-wrong) 14%, var(--bg-secondary));
+}
+
+.quiz-cloze-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-top: 0.55em;
+  flex-wrap: wrap;
+}
+
+.quiz-cloze-submit {
+  padding: 0.45em 1.05em;
+  background: var(--accent);
+  color: var(--bg-primary);
+  border: none;
+  border-radius: var(--radius);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, opacity 0.2s ease;
+}
+
+.quiz-cloze-submit:hover:not(:disabled) {
+  background: var(--accent-dim);
+}
+
+.quiz-cloze-submit:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 /* === Random Picker Widget (v5.1+) === */
 
 .rp-wrapper {
@@ -1524,6 +1593,927 @@ body:has(.deck-logo, .hvhq-logo) .reveal .slides > section.stack:not(:first-chil
 }
 
 </style>
+  <!-- PACK:universal:START -->
+  <style>
+/* === Universal Interactive Slide Components (v6.0, Subject-Agnostic) === */
+/* Zero hardcoded hex colors: strictly consumes theme.css CSS custom properties. */
+
+/* === Match & Order Widget === */
+
+.mo-wrapper {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 0.7em 0.95em;
+  max-width: 900px;
+  width: 100%;
+  margin: 0.25em auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+  text-align: left;
+}
+
+.mo-title {
+  font-size: 0.95em;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.mo-hint {
+  font-size: 0.72em;
+  color: var(--text-secondary);
+}
+
+.mo-match-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.6em;
+  align-items: stretch;
+}
+
+.mo-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+  min-width: 0;
+}
+
+.mo-order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+}
+
+.mo-order-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  background: var(--bg-secondary);
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 0.25em 0.45em;
+  transition: border-color 0.2s ease, background 0.2s ease;
+  min-width: 0;
+}
+
+.mo-order-row.mo-correct {
+  border-color: var(--signal-1);
+  background: color-mix(in srgb, var(--signal-1) 14%, var(--bg-secondary));
+}
+
+.mo-order-row.mo-wrong {
+  border-color: var(--signal-0);
+  background: color-mix(in srgb, var(--signal-0) 14%, var(--bg-secondary));
+}
+
+.mo-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  width: 100%;
+  min-width: 0;
+  padding: 0.38em 0.6em;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius);
+  font-family: inherit;
+  font-size: 0.8em;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.12s ease;
+}
+
+.mo-order-item {
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 0.2em 0.3em;
+}
+
+.mo-item:hover:not(:disabled):not(.mo-correct):not(.mo-wrong) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-secondary));
+}
+
+.mo-item.mo-selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-secondary));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.mo-item.mo-paired:not(.mo-selected):not(.mo-correct):not(.mo-wrong) {
+  border-color: var(--accent2);
+  background: color-mix(in srgb, var(--accent2) 10%, var(--bg-secondary));
+}
+
+.mo-item.mo-correct {
+  border-color: var(--signal-1);
+  background: color-mix(in srgb, var(--signal-1) 14%, var(--bg-secondary));
+}
+
+.mo-item.mo-wrong {
+  border-color: var(--signal-0);
+  background: color-mix(in srgb, var(--signal-0) 14%, var(--bg-secondary));
+}
+
+.mo-item-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.55em;
+  height: 1.55em;
+  padding: 0 0.25em;
+  border-radius: 999px;
+  font-size: 0.8em;
+  font-weight: 700;
+  flex-shrink: 0;
+  background: var(--bg-card);
+  color: var(--accent);
+  border: 1px solid var(--border-color);
+}
+
+.mo-badge.mo-badge-empty {
+  color: var(--text-secondary);
+}
+
+.mo-badge.mo-badge-linked {
+  background: var(--accent2);
+  color: var(--bg-primary);
+  border-color: var(--accent2);
+}
+
+.mo-order-btns {
+  display: inline-flex;
+  gap: 0.25em;
+  flex-shrink: 0;
+}
+
+.mo-move-btn {
+  padding: 0.2em 0.45em;
+  font-size: 0.72em;
+  font-family: inherit;
+  font-weight: 700;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.mo-move-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.mo-move-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.mo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  align-items: center;
+}
+
+.mo-btn {
+  padding: 0.35em 0.85em;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-color);
+  font-family: inherit;
+  font-size: 0.76em;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  transition: background 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+.mo-check-btn {
+  background: var(--accent);
+  color: var(--bg-primary);
+  border-color: var(--accent);
+}
+
+.mo-check-btn:hover:not(:disabled) {
+  background: var(--accent-dim);
+  border-color: var(--accent-dim);
+}
+
+.mo-btn:hover:not(:disabled):not(.mo-check-btn) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.mo-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mo-result {
+  padding: 0.38em 0.75em;
+  border-radius: var(--radius);
+  font-size: 0.78em;
+  font-weight: 700;
+}
+
+.mo-result-correct {
+  background: color-mix(in srgb, var(--signal-1) 14%, var(--bg-secondary));
+  color: var(--signal-1);
+  border: 1px solid var(--signal-1);
+}
+
+.mo-result-wrong {
+  background: color-mix(in srgb, var(--signal-0) 14%, var(--bg-secondary));
+  color: var(--signal-0);
+  border: 1px solid var(--signal-0);
+}
+
+.mo-explanation {
+  display: none;
+  padding: 0.45em 0.75em;
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-secondary));
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: 0.76em;
+  color: var(--text-secondary);
+}
+
+.mo-explanation.visible {
+  display: block;
+}
+
+/* === Diagram Hotspot Widget === */
+
+.dh-wrapper {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 0.65em 0.9em;
+  max-width: 920px;
+  width: 100%;
+  margin: 0.25em auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45em;
+}
+
+.dh-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 0.5em;
+  flex-wrap: wrap;
+}
+
+.dh-title {
+  font-size: 0.92em;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.dh-counter {
+  font-size: 0.74em;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 0.15em 0.55em;
+}
+
+.dh-stage {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+  border-radius: var(--radius);
+  overflow: visible;
+}
+
+.dh-stage > img,
+.dh-stage > svg {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  height: auto;
+  margin: 0;
+  border-radius: var(--radius);
+}
+
+.dh-stage > img.diagram-img {
+  padding: 0;
+}
+
+.dh-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 1.75em;
+  height: 1.75em;
+  padding: 0 0.28em;
+  border-radius: 999px;
+  border: 2px solid var(--bg-primary);
+  background: var(--accent);
+  color: var(--bg-primary);
+  font-family: inherit;
+  font-size: 0.7em;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dh-pin:hover {
+  transform: translate(-50%, -50%) scale(1.14);
+  z-index: 4;
+}
+
+.dh-pin.dh-pin-explored {
+  background: var(--bg-card);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.dh-pin.dh-pin-active {
+  background: var(--accent2);
+  color: var(--bg-primary);
+  border-color: var(--bg-primary);
+  transform: translate(-50%, -50%) scale(1.18);
+  box-shadow: 0 0 0 3px var(--accent2), 0 2px 8px rgba(0, 0, 0, 0.5);
+  z-index: 5;
+}
+
+.dh-pin.dh-pin-correct {
+  background: var(--signal-1);
+  color: var(--bg-primary);
+  border-color: var(--bg-primary);
+  z-index: 4;
+}
+
+.dh-pin.dh-pin-wrong {
+  background: var(--signal-0);
+  color: var(--bg-primary);
+  border-color: var(--bg-primary);
+  z-index: 4;
+}
+
+.dh-callout {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 0.42em 0.75em;
+  text-align: left;
+  font-size: 0.78em;
+  color: var(--text-primary);
+}
+
+.dh-callout-title {
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 0.15em;
+}
+
+.dh-callout-detail {
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.dh-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  font-size: 0.94em;
+}
+
+.dh-summary-row {
+  line-height: 1.35;
+}
+
+.dh-feedback {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.35em 0.7em;
+  border-radius: var(--radius);
+  font-size: 0.76em;
+  font-weight: 600;
+  text-align: left;
+}
+
+.dh-feedback-correct {
+  background: color-mix(in srgb, var(--signal-1) 14%, var(--bg-secondary));
+  color: var(--signal-1);
+  border: 1px solid var(--signal-1);
+}
+
+.dh-feedback-wrong {
+  background: color-mix(in srgb, var(--signal-0) 14%, var(--bg-secondary));
+  color: var(--signal-0);
+  border: 1px solid var(--signal-0);
+}
+
+.dh-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  width: 100%;
+}
+
+.dh-btn {
+  padding: 0.32em 0.8em;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.74em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dh-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* === Branching Scenario Widget === */
+
+.bs-wrapper {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 0.7em 0.95em;
+  max-width: 880px;
+  width: 100%;
+  margin: 0.25em auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.48em;
+  text-align: left;
+}
+
+.bs-title {
+  font-size: 0.95em;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.bs-breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25em;
+  font-size: 0.7em;
+}
+
+.bs-crumb {
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 0.15em 0.5em;
+  font-family: inherit;
+  font-size: 1em;
+  cursor: pointer;
+}
+
+.bs-crumb:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.bs-crumb.bs-crumb-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+  cursor: default;
+}
+
+.bs-crumb-sep {
+  color: var(--text-secondary);
+}
+
+.bs-feedback {
+  background: color-mix(in srgb, var(--accent2) 12%, var(--bg-secondary));
+  border-left: 3px solid var(--accent2);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  padding: 0.38em 0.7em;
+  font-size: 0.78em;
+  color: var(--text-primary);
+}
+
+.bs-node {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+}
+
+.bs-node-badge {
+  display: inline-block;
+  align-self: flex-start;
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-secondary));
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 0.12em 0.55em;
+  font-size: 0.72em;
+  font-weight: 700;
+}
+
+.bs-node-text {
+  font-size: 0.86em;
+  line-height: 1.45;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.bs-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+}
+
+.bs-choice-btn {
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  padding: 0.45em 0.75em;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius);
+  font-family: inherit;
+  font-size: 0.8em;
+  line-height: 1.35;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.12s ease;
+}
+
+.bs-choice-btn:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-secondary));
+  transform: translateX(3px);
+}
+
+.bs-outcome {
+  padding: 0.45em 0.75em;
+  border-radius: var(--radius);
+  font-size: 0.82em;
+  font-weight: 700;
+  border: 2px solid var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+.bs-outcome-optimal {
+  border-color: var(--signal-1);
+  color: var(--signal-1);
+  background: color-mix(in srgb, var(--signal-1) 14%, var(--bg-secondary));
+}
+
+.bs-outcome-acceptable {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-secondary));
+}
+
+.bs-outcome-risk {
+  border-color: var(--signal-0);
+  color: var(--signal-0);
+  background: color-mix(in srgb, var(--signal-0) 14%, var(--bg-secondary));
+}
+
+.bs-outcome-end {
+  border-color: var(--border-color);
+  color: var(--text-secondary);
+}
+
+.bs-reveal-hint {
+  padding: 0.38em 0.7em;
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-secondary));
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: 0.74em;
+  color: var(--text-secondary);
+}
+
+.bs-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45em;
+}
+
+.bs-btn {
+  padding: 0.32em 0.8em;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.74em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bs-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.bs-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* === Parametric Plot Widget === */
+
+.pp-wrapper {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 0.58em 0.85em;
+  max-width: 920px;
+  width: 100%;
+  margin: 0.2em auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.42em;
+  text-align: left;
+}
+
+.pp-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+  flex-wrap: wrap;
+}
+
+.pp-title {
+  font-size: 0.9em;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.pp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55em;
+  align-items: center;
+  font-size: 0.72em;
+  color: var(--text-primary);
+}
+
+.pp-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32em;
+}
+
+.pp-legend-swatch {
+  display: inline-block;
+  width: 1.35em;
+  height: 0.2em;
+  border-radius: 2px;
+}
+
+.pp-legend-swatch.pp-color-accent { background: var(--accent); }
+.pp-legend-swatch.pp-color-accent2 { background: var(--accent2); }
+.pp-legend-swatch.pp-color-signal1 { background: var(--signal-1); }
+.pp-legend-swatch.pp-color-signal0 { background: var(--signal-0); }
+.pp-legend-swatch.pp-dashed {
+  background: transparent;
+  border-top: 3px dashed var(--accent);
+  height: 0;
+}
+.pp-legend-swatch.pp-dashed.pp-color-accent2 { border-top-color: var(--accent2); }
+.pp-legend-swatch.pp-dashed.pp-color-signal1 { border-top-color: var(--signal-1); }
+.pp-legend-swatch.pp-dashed.pp-color-signal0 { border-top-color: var(--signal-0); }
+
+.pp-svg-wrap {
+  width: 100%;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 0.2em;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.pp-svg {
+  width: 100%;
+  max-height: 255px;
+  height: auto;
+  display: block;
+}
+
+.pp-plot-frame {
+  fill: none;
+  stroke: var(--border-color);
+  stroke-width: 1;
+}
+
+.pp-grid-line {
+  stroke: var(--border-color);
+  stroke-width: 1;
+  opacity: 0.45;
+}
+
+.pp-axis-line {
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+}
+
+.pp-tick-label {
+  fill: var(--text-secondary);
+  font-size: 11px;
+  font-family: 'Consolas', 'Fira Code', monospace;
+}
+
+.pp-axis-label {
+  fill: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pp-curve {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pp-dashed {
+  stroke-dasharray: 6 4;
+}
+
+.pp-proj-line {
+  stroke-width: 1.4;
+  stroke-dasharray: 4 3;
+  opacity: 0.78;
+}
+
+.pp-curve.pp-color-accent,
+.pp-proj-line.pp-color-accent { stroke: var(--accent); }
+.pp-curve.pp-color-accent2,
+.pp-proj-line.pp-color-accent2 { stroke: var(--accent2); }
+.pp-curve.pp-color-signal1,
+.pp-proj-line.pp-color-signal1 { stroke: var(--signal-1); }
+.pp-curve.pp-color-signal0,
+.pp-proj-line.pp-color-signal0 { stroke: var(--signal-0); }
+
+.pp-marker-dot {
+  stroke: var(--bg-primary);
+  stroke-width: 1.5;
+}
+
+.pp-marker-dot.pp-color-accent { fill: var(--accent); }
+.pp-marker-dot.pp-color-accent2 { fill: var(--accent2); }
+.pp-marker-dot.pp-color-signal1 { fill: var(--signal-1); }
+.pp-marker-dot.pp-color-signal0 { fill: var(--signal-0); }
+
+.pp-marker-label {
+  font-size: 11px;
+  font-weight: 700;
+  font-family: 'Consolas', 'Fira Code', monospace;
+}
+
+.pp-marker-label.pp-color-accent { fill: var(--accent); }
+.pp-marker-label.pp-color-accent2 { fill: var(--accent2); }
+.pp-marker-label.pp-color-signal1 { fill: var(--signal-1); }
+.pp-marker-label.pp-color-signal0 { fill: var(--signal-0); }
+
+.pp-sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.35em 0.85em;
+  align-items: center;
+}
+
+.pp-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12em;
+  min-width: 0;
+}
+
+.pp-slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.4em;
+  font-size: 0.72em;
+}
+
+.pp-slider-label {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.pp-slider-val {
+  color: var(--accent);
+  font-family: 'Consolas', 'Fira Code', monospace;
+  font-weight: 700;
+}
+
+.pp-slider-input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.pp-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em;
+}
+
+.pp-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+  align-items: center;
+}
+
+.pp-readout-chip {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 0.18em 0.55em;
+  font-size: 0.72em;
+  color: var(--text-primary);
+}
+
+.pp-readout-label {
+  color: var(--text-secondary);
+}
+
+.pp-readout-val {
+  color: var(--accent);
+  font-family: 'Consolas', 'Fira Code', monospace;
+  font-weight: 700;
+}
+
+.pp-reset-btn {
+  padding: 0.28em 0.75em;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.72em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pp-reset-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@media (max-width: 720px) {
+  .mo-match-grid {
+    grid-template-columns: 1fr;
+  }
+  .pp-sliders {
+    grid-template-columns: 1fr;
+  }
+}
+
+</style>
+  <!-- PACK:universal:END -->
   <!-- PACK:dtso:START -->
   <style>
 /* === Digital Electronics (DTSO) Interactive Widget Components === */
@@ -4757,6 +5747,8 @@ const initCustomControls = function(Reveal){
         'quiz.placeholder': 'Nhập đáp án...',
         'quiz.inputAria': 'Nhập câu trả lời',
         'quiz.check': 'Kiểm tra',
+        'quiz.clozeCheck': 'Kiểm tra tất cả',
+        'quiz.clozeBlankAria': 'Ô trống {index}',
         'quiz.answerSuffix': ' (Đáp án: {answer})',
         'quiz.correct': '✓ Chính xác!',
         'quiz.wrong': '✗ Chưa đúng!',
@@ -4772,6 +5764,42 @@ const initCustomControls = function(Reveal){
         'picker.unit': 'học viên',
         'picker.itemUnit': 'mục',
         'picker.exhausted': 'Đã quay hết {total} {unit} — bấm Đặt lại để quay vòng mới.',
+        'match.matchHint': 'Chọn một mục bên trái rồi chọn mục tương ứng bên phải',
+        'match.orderHint': 'Sắp xếp các mục theo thứ tự đúng (dùng ▲/▼ hoặc bấm 2 mục để đổi chỗ)',
+        'match.check': '✓ Kiểm tra',
+        'match.retry': '↻ Làm lại',
+        'match.reveal': '👁 Xem đáp án',
+        'match.correct': '✓ Chính xác hoàn toàn! ({score}/{total})',
+        'match.wrong': '✗ Đúng {score}/{total} — hãy kiểm tra lại các mục đánh dấu đỏ.',
+        'match.revealed': 'Đáp án đúng ({total}/{total})',
+        'match.moveUp': 'Di chuyển lên',
+        'match.moveDown': 'Di chuyển xuống',
+        'match.leftItemAria': 'Mục trái {index}: {label}',
+        'match.rightItemAria': 'Mục phải {index}: {label}',
+        'match.invalidConfig': 'Cấu hình match-order không hợp lệ (cần 2–8 cặp hoặc 2–8 mục).',
+        'hotspot.explored': 'Đã khám phá: {count}/{total}',
+        'hotspot.promptExplore': 'Bấm vào các điểm đánh dấu trên hình để xem chi tiết.',
+        'hotspot.promptQuiz': 'Tìm vị trí ({current}/{total}): {label}',
+        'hotspot.quizCorrect': '✓ Chính xác! "{label}"',
+        'hotspot.quizWrong': '✗ Chưa đúng (đó là "{clicked}"). Hãy tìm: {target}',
+        'hotspot.quizDone': '✓ Hoàn thành! Điểm: {score}/{total}',
+        'hotspot.quizRevealed': 'Đã hiển thị toàn bộ {total} điểm đánh dấu.',
+        'hotspot.retry': '↻ Làm lại',
+        'hotspot.reveal': '👁 Xem đáp án',
+        'hotspot.missingVisual': 'Thiếu hình ảnh/SVG hoặc danh sách hotspots cho diagram-hotspot.',
+        'scenario.back': '← Quay lại',
+        'scenario.restart': '↺ Bắt đầu lại',
+        'scenario.outcomeOptimal': '✓ Kết quả tối ưu',
+        'scenario.outcomeAcceptable': '≈ Kết quả chấp nhận được',
+        'scenario.outcomeRisk': '⚠ Rủi ro / Cần cân nhắc',
+        'scenario.outcomeEnd': '■ Kết thúc tình huống',
+        'scenario.step': 'Bước {index}',
+        'scenario.revealHint': 'Gợi ý nhánh tối ưu: {hint}',
+        'scenario.noOptimalHint': 'Tình huống có {count} nút kết thúc để khám phá.',
+        'scenario.invalidConfig': 'Cấu hình branching-scenario thiếu start hoặc node không hợp lệ.',
+        'plot.reset': '↺ Đặt lại',
+        'plot.missingMathExpr': 'Thiếu thư viện EduMathExpr cho parametric-plot.',
+        'plot.invalidConfig': 'Cấu hình parametric-plot không hợp lệ: {error}',
         'toolbar.theme': 'Chuyển sáng/tối',
         'toolbar.fullscreen': 'Toàn màn hình',
         'toolbar.fontUp': 'Tăng cỡ chữ (tối đa 56px)',
@@ -4788,6 +5816,8 @@ const initCustomControls = function(Reveal){
         'quiz.placeholder': 'Enter your answer...',
         'quiz.inputAria': 'Enter answer',
         'quiz.check': 'Check',
+        'quiz.clozeCheck': 'Check all',
+        'quiz.clozeBlankAria': 'Blank {index}',
         'quiz.answerSuffix': ' (Answer: {answer})',
         'quiz.correct': '✓ Correct!',
         'quiz.wrong': '✗ Incorrect!',
@@ -4803,6 +5833,42 @@ const initCustomControls = function(Reveal){
         'picker.unit': 'participants',
         'picker.itemUnit': 'items',
         'picker.exhausted': 'Picked all {total} {unit} — click Reset for a new round.',
+        'match.matchHint': 'Select an item on the left, then click its match on the right',
+        'match.orderHint': 'Arrange items in the right order (use ▲/▼ or click two items to swap)',
+        'match.check': '✓ Check',
+        'match.retry': '↻ Retry',
+        'match.reveal': '👁 Reveal',
+        'match.correct': '✓ All correct! ({score}/{total})',
+        'match.wrong': '✗ {score}/{total} correct — review the highlighted items.',
+        'match.revealed': 'Correct answer ({total}/{total})',
+        'match.moveUp': 'Move up',
+        'match.moveDown': 'Move down',
+        'match.leftItemAria': 'Left item {index}: {label}',
+        'match.rightItemAria': 'Right item {index}: {label}',
+        'match.invalidConfig': 'Invalid match-order config (expected 2–8 pairs or 2–8 items).',
+        'hotspot.explored': 'Explored: {count}/{total}',
+        'hotspot.promptExplore': 'Click any marker on the diagram to inspect details.',
+        'hotspot.promptQuiz': 'Locate ({current}/{total}): {label}',
+        'hotspot.quizCorrect': '✓ Correct! "{label}"',
+        'hotspot.quizWrong': '✗ Not quite (that is "{clicked}"). Find: {target}',
+        'hotspot.quizDone': '✓ Completed! Score: {score}/{total}',
+        'hotspot.quizRevealed': 'Showing all {total} markers.',
+        'hotspot.retry': '↻ Retry',
+        'hotspot.reveal': '👁 Reveal',
+        'hotspot.missingVisual': 'Missing image/SVG visual or hotspots list for diagram-hotspot.',
+        'scenario.back': '← Back',
+        'scenario.restart': '↺ Restart',
+        'scenario.outcomeOptimal': '✓ Optimal outcome',
+        'scenario.outcomeAcceptable': '≈ Acceptable outcome',
+        'scenario.outcomeRisk': '⚠ Risky / Suboptimal',
+        'scenario.outcomeEnd': '■ Scenario end',
+        'scenario.step': 'Step {index}',
+        'scenario.revealHint': 'Optimal path hint: {hint}',
+        'scenario.noOptimalHint': 'Scenario has {count} outcome nodes to explore.',
+        'scenario.invalidConfig': 'Invalid branching-scenario config: missing start or target node.',
+        'plot.reset': '↺ Reset',
+        'plot.missingMathExpr': 'Missing EduMathExpr parser for parametric-plot.',
+        'plot.invalidConfig': 'Invalid parametric-plot config: {error}',
         'toolbar.theme': 'Toggle light/dark theme',
         'toolbar.fullscreen': 'Fullscreen',
         'toolbar.fontUp': 'Increase font size (max 56px)',
@@ -4885,7 +5951,7 @@ const initCustomControls = function(Reveal){
      * Sanitize pedagogical rich HTML for safe innerHTML rendering.
      * Strips <script>, <style>, <iframe>, <object>, <embed>, event attributes (on*),
      * and javascript: URLs; allows ONLY safe inline tags:
-     * span (with class="over" only), sub, sup, code, strong, b, em, i, br.
+     * span (with class="over" only), sub, sup, code, mark, kbd, strong, b, em, i, br.
      */
     sanitizeRichHTML: function (html) {
       var input = String(html == null ? '' : html);
@@ -4893,7 +5959,7 @@ const initCustomControls = function(Reveal){
 
       var self = this;
       var ALLOWED_TAGS = {
-        span: true, sub: true, sup: true, code: true,
+        span: true, sub: true, sup: true, code: true, mark: true, kbd: true,
         strong: true, b: true, em: true, i: true, br: true
       };
       var DROP_CONTENT_TAGS = {
@@ -5404,6 +6470,11 @@ const initCustomControls = function(Reveal){
     return cfg;
   }
 
+  function normalizeCommaDecimal(s) {
+    var tNorm = normalizeText(s);
+    return /^[-+]?\d+,\d+$/.test(tNorm) ? tNorm.replace(',', '.') : tNorm;
+  }
+
   function mountQuiz(el, rawCfg) {
     var type = (rawCfg.type || 'mcq').toLowerCase();
     var defaultOptions = type === 'tf' ? [t('quiz.true', null, 'Đúng'), t('quiz.false', null, 'Sai')] : [];
@@ -5416,9 +6487,11 @@ const initCustomControls = function(Reveal){
     var cfg = {
       type: type,
       question: rawCfg.question || '',
+      template: rawCfg.template || '',
       options: resolvedOptions,
       correct: rawCfg.correct,
       answers: Array.isArray(rawCfg.answers) && rawCfg.answers.length > 0 ? rawCfg.answers : null,
+      blanks: Array.isArray(rawCfg.blanks) && rawCfg.blanks.length > 0 ? rawCfg.blanks : null,
       tolerance: resolvedTolerance,
       placeholder: rawCfg.placeholder || t('quiz.placeholder', null, 'Nhập đáp án...'),
       explanation: rawCfg.explanation || '',
@@ -5442,21 +6515,26 @@ const initCustomControls = function(Reveal){
     }
 
     el.classList.add('quiz');
-    var state = { revealed: false, attempts: 0 };
+    var state = { revealed: false, attempts: 0, clozeBlanks: [] };
 
     function render() {
       state.revealed = false;
+      state.clozeBlanks = [];
       el.innerHTML = '';
 
-      var qDiv = document.createElement('div');
-      qDiv.className = 'quiz-question';
-      qDiv.innerHTML = sanitize(cfg.question);
-      el.appendChild(qDiv);
-
-      if (type === 'fill') {
-        renderFill(el, cfg, state, render);
+      if (type === 'cloze') {
+        renderCloze(el, cfg, state, render);
       } else {
-        renderChoice(el, cfg, state, render, type === 'tf');
+        var qDiv = document.createElement('div');
+        qDiv.className = 'quiz-question';
+        qDiv.innerHTML = sanitize(cfg.question);
+        el.appendChild(qDiv);
+
+        if (type === 'fill') {
+          renderFill(el, cfg, state, render);
+        } else {
+          renderChoice(el, cfg, state, render, type === 'tf');
+        }
       }
 
       var exp = document.createElement('div');
@@ -5481,6 +6559,31 @@ const initCustomControls = function(Reveal){
     el._quizReveal = function () {
       if (state.revealed) return;
       state.revealed = true;
+      if (type === 'cloze') {
+        var clozeInputs = el.querySelectorAll('.quiz-cloze-input');
+        var clozeSubmit = el.querySelector('.quiz-cloze-submit');
+        var revealedAnswers = [];
+        clozeInputs.forEach(function (inp, bIdx) {
+          var spec = state.clozeBlanks[bIdx];
+          var ans = spec && spec.primary !== '' ? spec.primary : '';
+          inp.value = ans;
+          inp.classList.remove('wrong');
+          inp.classList.add('correct');
+          inp.disabled = true;
+          if (ans !== '') revealedAnswers.push(ans);
+        });
+        if (clozeSubmit) clozeSubmit.disabled = true;
+        var expCloze = el.querySelector('.quiz-explanation');
+        if (expCloze && cfg.explanation) expCloze.classList.add('visible');
+        if (!el.querySelector('.quiz-badge')) {
+          var cBadge = document.createElement('div');
+          cBadge.className = 'quiz-badge quiz-badge-correct';
+          cBadge.textContent = t('quiz.correct', null, '✓ Chính xác!') +
+            (revealedAnswers.length > 0 ? ' ' + revealedAnswers.join(', ') : '');
+          el.appendChild(cBadge);
+        }
+        return;
+      }
       if (type === 'fill') {
         var displayAns = (cfg.answers && cfg.answers.length > 0)
           ? cfg.answers[0]
@@ -5624,6 +6727,187 @@ const initCustomControls = function(Reveal){
     el.appendChild(row);
   }
 
+  function resolveClozeBlankSpec(cfg, bIdx) {
+    var rawSpec;
+    if (cfg.blanks && cfg.blanks[bIdx] !== undefined) {
+      rawSpec = cfg.blanks[bIdx];
+    } else if (cfg.answers && cfg.answers[bIdx] !== undefined) {
+      rawSpec = cfg.answers[bIdx];
+    }
+
+    var rawAns = [];
+    var tol = cfg.tolerance;
+    var placeholder = '...';
+
+    if (rawSpec && typeof rawSpec === 'object' && !Array.isArray(rawSpec)) {
+      if (Array.isArray(rawSpec.answers) && rawSpec.answers.length > 0) {
+        rawAns = rawSpec.answers;
+      } else if (rawSpec.answer !== undefined && rawSpec.answer !== null) {
+        rawAns = [rawSpec.answer];
+      } else if (rawSpec.correct !== undefined && rawSpec.correct !== null) {
+        rawAns = [rawSpec.correct];
+      } else if (cfg.answers && cfg.answers[bIdx] !== undefined) {
+        rawAns = Array.isArray(cfg.answers[bIdx]) ? cfg.answers[bIdx] : [cfg.answers[bIdx]];
+      }
+      if (typeof rawSpec.tolerance === 'number' && Number.isFinite(rawSpec.tolerance) && rawSpec.tolerance >= 0) {
+        tol = rawSpec.tolerance;
+      }
+      if (rawSpec.placeholder !== undefined && rawSpec.placeholder !== null && String(rawSpec.placeholder) !== '') {
+        placeholder = String(rawSpec.placeholder);
+      }
+    } else if (Array.isArray(rawSpec)) {
+      rawAns = rawSpec;
+    } else if (rawSpec !== undefined && rawSpec !== null) {
+      rawAns = [rawSpec];
+    }
+
+    var acceptedNorm = rawAns.map(normalizeCommaDecimal).filter(Boolean);
+    var hasTol = typeof tol === 'number' && Number.isFinite(tol) && tol >= 0;
+    var acceptedNums = hasTol
+      ? rawAns.map(parseStrictNumber).filter(function (n) { return Number.isFinite(n); })
+      : [];
+    var primary = rawAns.length > 0 && rawAns[0] != null ? String(rawAns[0]) : '';
+
+    return {
+      acceptedNorm: acceptedNorm,
+      acceptedNums: acceptedNums,
+      tolerance: hasTol ? tol : null,
+      placeholder: placeholder,
+      primary: primary
+    };
+  }
+
+  function renderCloze(el, cfg, state, rerender) {
+    var placeholderRe = /\{\{([^{}]*)\}\}/g;
+    var qHasTokens = placeholderRe.test(cfg.question);
+    placeholderRe.lastIndex = 0;
+
+    var tplStr;
+    var headerStr = '';
+    if (qHasTokens) {
+      tplStr = cfg.question;
+    } else if (cfg.template) {
+      tplStr = cfg.template;
+      headerStr = cfg.question;
+    } else {
+      tplStr = cfg.question;
+    }
+
+    if (headerStr) {
+      var hdr = document.createElement('div');
+      hdr.className = 'quiz-question';
+      hdr.innerHTML = sanitize(headerStr);
+      el.appendChild(hdr);
+    }
+
+    var textBox = document.createElement('div');
+    textBox.className = headerStr ? 'quiz-cloze-text' : 'quiz-question quiz-cloze-text';
+
+    var inputs = [];
+    var lastIdx = 0;
+    var blankIdx = 0;
+    var match;
+
+    function addBlankInput(idx) {
+      var spec = resolveClozeBlankSpec(cfg, idx);
+      state.clozeBlanks.push(spec);
+
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'quiz-cloze-input';
+      inp.placeholder = spec.placeholder;
+      inp.setAttribute('aria-label', t('quiz.clozeBlankAria', { index: idx + 1 }, 'Ô trống ' + (idx + 1)));
+      inp.dataset.blankIndex = String(idx);
+      var sizeLen = Math.max(6, Math.min(18, spec.primary.length + 2));
+      inp.size = sizeLen;
+      inp.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') checkCloze();
+      });
+      textBox.appendChild(inp);
+      inputs.push(inp);
+    }
+
+    while ((match = placeholderRe.exec(tplStr)) !== null) {
+      if (match.index > lastIdx) {
+        var span = document.createElement('span');
+        span.innerHTML = sanitize(tplStr.slice(lastIdx, match.index));
+        textBox.appendChild(span);
+      }
+      addBlankInput(blankIdx++);
+      lastIdx = match.index + match[0].length;
+    }
+    if (lastIdx < tplStr.length) {
+      var tailSpan = document.createElement('span');
+      tailSpan.innerHTML = sanitize(tplStr.slice(lastIdx));
+      textBox.appendChild(tailSpan);
+    }
+    if (blankIdx === 0) {
+      var fallbackCount = (cfg.blanks && cfg.blanks.length) || (cfg.answers && cfg.answers.length) || 1;
+      for (var fi = 0; fi < fallbackCount; fi++) {
+        addBlankInput(fi);
+      }
+    }
+
+    el.appendChild(textBox);
+
+    var actions = document.createElement('div');
+    actions.className = 'quiz-cloze-actions';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'quiz-cloze-submit';
+    btn.textContent = t('quiz.clozeCheck', null, t('quiz.check', null, 'Kiểm tra'));
+
+    function checkCloze() {
+      if (state.revealed) return;
+      var anyFilled = inputs.some(function (inp) { return normalizeText(inp.value) !== ''; });
+      if (!anyFilled) return;
+
+      state.revealed = true;
+      state.attempts++;
+      var allOk = true;
+      var mismatches = [];
+
+      for (var i = 0; i < inputs.length; i++) {
+        var inp = inputs[i];
+        var spec = state.clozeBlanks[i];
+        var rawVal = inp.value;
+        var normVal = normalizeCommaDecimal(rawVal);
+        var ok = normVal !== '' && spec.acceptedNorm.indexOf(normVal) !== -1;
+
+        if (!ok && spec.tolerance !== null && spec.acceptedNums.length > 0) {
+          var userNum = parseStrictNumber(rawVal);
+          if (Number.isFinite(userNum)) {
+            for (var k = 0; k < spec.acceptedNums.length; k++) {
+              if (Math.abs(userNum - spec.acceptedNums[k]) <= spec.tolerance + 1e-12) {
+                ok = true;
+                break;
+              }
+            }
+          }
+        }
+
+        inp.disabled = true;
+        inp.classList.add(ok ? 'correct' : 'wrong');
+        if (!ok) {
+          allOk = false;
+          if (spec.primary !== '') {
+            mismatches.push(inputs.length > 1 ? '#' + (i + 1) + ': ' + spec.primary : spec.primary);
+          }
+        }
+      }
+
+      btn.disabled = true;
+      var suffix = !allOk && mismatches.length > 0
+        ? t('quiz.answerSuffix', { answer: mismatches.join('; ') }, ' (Đáp án: ' + mismatches.join('; ') + ')')
+        : '';
+      showFeedback(el, cfg, allOk, rerender, suffix);
+    }
+
+    btn.addEventListener('click', checkCloze);
+    actions.appendChild(btn);
+    el.appendChild(actions);
+  }
+
   function showFeedback(el, cfg, isCorrect, rerender, suffix) {
     var badge = document.createElement('div');
     badge.className = isCorrect ? 'quiz-badge quiz-badge-correct' : 'quiz-badge quiz-badge-wrong';
@@ -5649,12 +6933,19 @@ const initCustomControls = function(Reveal){
   if (typeof document !== 'undefined') {
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'r' && e.key !== 'R') return;
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable)) return;
       if (typeof root.Reveal === 'undefined' || !root.Reveal.getCurrentSlide) return;
       var slide = root.Reveal.getCurrentSlide();
       if (!slide) return;
-      slide.querySelectorAll('.quiz').forEach(function (qEl) {
-        if (typeof qEl._quizReveal === 'function') qEl._quizReveal();
+      var seen = typeof Set !== 'undefined' ? new Set() : null;
+      slide.querySelectorAll('.quiz, [data-widget], ._revealable').forEach(function (wEl) {
+        if (seen) {
+          if (seen.has(wEl)) return;
+          seen.add(wEl);
+        }
+        if (typeof wEl._quizReveal === 'function') wEl._quizReveal();
+        if (typeof wEl._widgetReveal === 'function') wEl._widgetReveal();
       });
     });
   }
@@ -5666,19 +6957,23 @@ const initCustomControls = function(Reveal){
       parseLegacy: parseLegacyQuiz,
       meta: {
         group: 'core',
-        title: 'Quiz Engine (MCQ / Đúng-Sai / Điền khuyết)',
-        description: 'Câu hỏi tương tác có kiểm tra ngay, giải thích chi tiết và nút làm lại.',
+        title: 'Quiz Engine (MCQ / Đúng-Sai / Điền khuyết / Cloze)',
+        description: 'Câu hỏi tương tác có kiểm tra ngay, giải thích chi tiết và nút làm lại (hỗ trợ nhiều ô trống cloze).',
         schema: {
           type: {
             type: 'string',
-            enum: ['mcq', 'tf', 'fill'],
+            enum: ['mcq', 'tf', 'fill', 'cloze'],
             default: 'mcq',
-            description: 'Loại câu hỏi: trắc nghiệm (mcq), đúng/sai (tf), hoặc điền khuyết (fill).'
+            description: 'Loại câu hỏi: trắc nghiệm (mcq), đúng/sai (tf), điền khuyết (fill), hoặc điền nhiều chỗ trống (cloze).'
           },
           question: {
             type: 'string',
             required: true,
-            description: 'Nội dung câu hỏi (hỗ trợ HTML an toàn như <span class="over">, <sub>, <sup> và công thức KaTeX).'
+            description: 'Nội dung câu hỏi (hỗ trợ HTML an toàn, KaTeX, và các placeholder {{blank}}/{{1}} cho cloze).'
+          },
+          template: {
+            type: 'string',
+            description: 'Mẫu câu hỏi chứa {{blank}} / {{1}} tuỳ chọn cho loại cloze (nếu question làm tiêu đề riêng).'
           },
           options: {
             type: 'array',
@@ -5687,18 +6982,22 @@ const initCustomControls = function(Reveal){
           },
           correct: {
             type: 'number|boolean|string',
-            required: true,
             description: 'Chỉ số đáp án đúng (0-based cho mcq/tf), boolean cho tf (true=0, false=1), hoặc đáp án chuỗi/số cho fill.'
           },
           answers: {
             type: 'array',
-            items: 'string|number',
-            description: 'Danh sách các đáp án được chấp nhận cho loại fill (không phân biệt hoa/thường và khoảng trắng thừa).'
+            items: 'string|number|array',
+            description: 'Danh sách đáp án cho fill hoặc mảng đáp án theo từng ô trống cho cloze (hỗ trợ mảng con các đáp án thay thế).'
+          },
+          blanks: {
+            type: 'array',
+            items: 'object',
+            description: 'Cấu hình từng ô trống cho cloze: [{ answers: [...], tolerance?, placeholder? }].'
           },
           tolerance: {
             type: 'number',
             min: 0,
-            description: 'Sai số số học cho phép (>= 0) đối với câu hỏi fill có đáp án dạng số (|user - expected| <= tolerance).'
+            description: 'Sai số số học cho phép (>= 0) đối với câu hỏi fill/cloze có đáp án dạng số (|user - expected| <= tolerance).'
           },
           placeholder: {
             type: 'string',
@@ -5712,7 +7011,7 @@ const initCustomControls = function(Reveal){
           },
           verify: {
             type: 'object',
-            description: 'Metadata tuỳ chọn cho bộ kiểm chứng tự động (ví dụ dtso: kind="gate"|"radix"|"expr"|"kmap"|"ff").'
+            description: 'Metadata tuỳ chọn cho bộ kiểm chứng tự động (ví dụ universal: verify.kind="formula"; dtso: kind="gate"|"radix"|"expr"|"kmap"|"ff").'
           }
         },
         configExample: {
@@ -6026,6 +7325,2689 @@ const initCustomControls = function(Reveal){
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
+
+  <!-- PACK:universal:START -->
+  <!-- Universal Interactive Widgets -->
+  <script>
+/**
+ * EduMathExpr (v6.0) - Safe, sandbox-free mathematical expression parser and evaluator.
+ * Pure tokenizer + recursive-descent parser (zero eval / zero Function constructor).
+ * UMD export: root.EduMathExpr + CommonJS module.exports.
+ */
+(function (root) {
+  'use strict';
+
+  var MAX_EXPR_LENGTH = 512;
+  var MAX_RECURSION_DEPTH = 40;
+
+  var ALLOWED_FUNCTIONS = Object.create(null);
+  ALLOWED_FUNCTIONS.sin = Math.sin;
+  ALLOWED_FUNCTIONS.cos = Math.cos;
+  ALLOWED_FUNCTIONS.tan = Math.tan;
+  ALLOWED_FUNCTIONS.asin = Math.asin;
+  ALLOWED_FUNCTIONS.acos = Math.acos;
+  ALLOWED_FUNCTIONS.atan = Math.atan;
+  ALLOWED_FUNCTIONS.sinh = Math.sinh;
+  ALLOWED_FUNCTIONS.cosh = Math.cosh;
+  ALLOWED_FUNCTIONS.tanh = Math.tanh;
+  ALLOWED_FUNCTIONS.exp = Math.exp;
+  ALLOWED_FUNCTIONS.ln = Math.log;
+  ALLOWED_FUNCTIONS.log = Math.log;
+  ALLOWED_FUNCTIONS.log10 = Math.log10;
+  ALLOWED_FUNCTIONS.sqrt = Math.sqrt;
+  ALLOWED_FUNCTIONS.abs = Math.abs;
+  ALLOWED_FUNCTIONS.min = Math.min;
+  ALLOWED_FUNCTIONS.max = Math.max;
+  ALLOWED_FUNCTIONS.floor = Math.floor;
+  ALLOWED_FUNCTIONS.ceil = Math.ceil;
+  ALLOWED_FUNCTIONS.round = Math.round;
+  ALLOWED_FUNCTIONS.pow = Math.pow;
+  ALLOWED_FUNCTIONS.sign = Math.sign;
+
+  var CONSTANTS = Object.create(null);
+  CONSTANTS.pi = Math.PI;
+  CONSTANTS.e = Math.E;
+
+  var FORBIDDEN_IDENTS = Object.create(null);
+  [
+    '__proto__',
+    'constructor',
+    'prototype',
+    'window',
+    'globalThis',
+    'self',
+    'document',
+    'process',
+    'eval',
+    'Function'
+  ].forEach(function (name) {
+    FORBIDDEN_IDENTS[name] = true;
+  });
+
+  function isSafeIdent(name) {
+    if (typeof name !== 'string') return false;
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return false;
+    if (Object.prototype.hasOwnProperty.call(FORBIDDEN_IDENTS, name)) return false;
+    return true;
+  }
+
+  function isDigit(ch) {
+    return ch >= '0' && ch <= '9';
+  }
+
+  function isIdentStart(ch) {
+    return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_';
+  }
+
+  function isIdentPart(ch) {
+    return isIdentStart(ch) || isDigit(ch);
+  }
+
+  function isWhitespace(ch) {
+    return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f' || ch === '\v';
+  }
+
+  function tokenize(expr) {
+    var tokens = [];
+    var len = expr.length;
+    var i = 0;
+
+    while (i < len) {
+      var ch = expr.charAt(i);
+      if (isWhitespace(ch)) {
+        i++;
+        continue;
+      }
+
+      if (isDigit(ch) || (ch === '.' && i + 1 < len && isDigit(expr.charAt(i + 1)))) {
+        var start = i;
+        while (i < len && isDigit(expr.charAt(i))) {
+          i++;
+        }
+        if (i < len && expr.charAt(i) === '.') {
+          i++;
+          while (i < len && isDigit(expr.charAt(i))) {
+            i++;
+          }
+        }
+        if (i < len && (expr.charAt(i) === 'e' || expr.charAt(i) === 'E')) {
+          var expPos = i + 1;
+          if (expPos < len && (expr.charAt(expPos) === '+' || expr.charAt(expPos) === '-')) {
+            expPos++;
+          }
+          if (expPos < len && isDigit(expr.charAt(expPos))) {
+            i = expPos;
+            while (i < len && isDigit(expr.charAt(i))) {
+              i++;
+            }
+          }
+        }
+        var numStr = expr.slice(start, i);
+        var numVal = Number(numStr);
+        if (!Number.isFinite(numVal)) {
+          throw new Error('Invalid number literal "' + numStr + '" at position ' + start);
+        }
+        tokens.push({ type: 'NUM', value: numVal, pos: start });
+        continue;
+      }
+
+      if (isIdentStart(ch)) {
+        var idStart = i;
+        i++;
+        while (i < len && isIdentPart(expr.charAt(i))) {
+          i++;
+        }
+        var ident = expr.slice(idStart, i);
+        if (!isSafeIdent(ident)) {
+          throw new Error('Forbidden identifier "' + ident + '" at position ' + idStart);
+        }
+        tokens.push({ type: 'IDENT', value: ident, pos: idStart });
+        continue;
+      }
+
+      if (
+        ch === '+' ||
+        ch === '-' ||
+        ch === '*' ||
+        ch === '/' ||
+        ch === '^' ||
+        ch === '(' ||
+        ch === ')' ||
+        ch === ','
+      ) {
+        tokens.push({ type: ch, value: ch, pos: i });
+        i++;
+        continue;
+      }
+
+      throw new Error('Unexpected character "' + ch + '" at position ' + i);
+    }
+
+    return tokens;
+  }
+
+  function parse(expr) {
+    if (typeof expr !== 'string') {
+      throw new Error('Expression must be a string');
+    }
+    if (expr.length > MAX_EXPR_LENGTH) {
+      throw new Error('Expression exceeds maximum length (' + MAX_EXPR_LENGTH + ')');
+    }
+    var trimmed = expr.trim();
+    if (!trimmed) {
+      throw new Error('Expression is empty');
+    }
+
+    var tokens = tokenize(expr);
+    if (tokens.length === 0) {
+      throw new Error('Expression is empty');
+    }
+
+    var pos = 0;
+
+    function peek() {
+      return pos < tokens.length ? tokens[pos] : null;
+    }
+
+    function prev() {
+      return pos > 0 ? tokens[pos - 1] : null;
+    }
+
+    function consume() {
+      return tokens[pos++];
+    }
+
+    function checkDepth(depth) {
+      if (depth > MAX_RECURSION_DEPTH) {
+        throw new Error('Expression exceeds maximum recursion depth (' + MAX_RECURSION_DEPTH + ')');
+      }
+    }
+
+    function canImplicitMul() {
+      var p = prev();
+      var n = peek();
+      if (!p || !n) return false;
+      var leftOk = p.type === 'NUM' || p.type === ')';
+      var rightOk = n.type === 'IDENT' || n.type === '(';
+      return leftOk && rightOk;
+    }
+
+    function parseExpr(depth) {
+      checkDepth(depth);
+      var node = parseTerm(depth);
+      while (peek() && (peek().type === '+' || peek().type === '-')) {
+        var op = consume().type;
+        var right = parseTerm(depth);
+        node = { type: 'binary', op: op, left: node, right: right };
+      }
+      return node;
+    }
+
+    function parseTerm(depth) {
+      checkDepth(depth);
+      var node = parseUnary(depth);
+      while (peek()) {
+        var next = peek();
+        if (next.type === '*' || next.type === '/') {
+          var op = consume().type;
+          var right = parseUnary(depth);
+          node = { type: 'binary', op: op, left: node, right: right };
+        } else if (canImplicitMul()) {
+          var mulRight = parseUnary(depth);
+          node = { type: 'binary', op: '*', left: node, right: mulRight };
+        } else {
+          break;
+        }
+      }
+      return node;
+    }
+
+    function parseUnary(depth) {
+      checkDepth(depth);
+      var next = peek();
+      if (next && (next.type === '+' || next.type === '-')) {
+        var op = consume().type;
+        var arg = parseUnary(depth + 1);
+        return { type: 'unary', op: op, arg: arg };
+      }
+      return parsePower(depth);
+    }
+
+    function parsePower(depth) {
+      checkDepth(depth);
+      var base = parsePrimary(depth);
+      if (peek() && peek().type === '^') {
+        consume();
+        var exp = parseUnary(depth + 1);
+        return { type: 'binary', op: '^', left: base, right: exp };
+      }
+      return base;
+    }
+
+    function parsePrimary(depth) {
+      checkDepth(depth);
+      var tok = peek();
+      if (!tok) {
+        throw new Error('Unexpected end of expression');
+      }
+
+      if (tok.type === 'NUM') {
+        consume();
+        return { type: 'num', value: tok.value };
+      }
+
+      if (tok.type === 'IDENT') {
+        consume();
+        var name = tok.value;
+        if (peek() && peek().type === '(') {
+          if (!Object.prototype.hasOwnProperty.call(ALLOWED_FUNCTIONS, name)) {
+            throw new Error('Disallowed or unknown function "' + name + '"');
+          }
+          consume(); // '('
+          var args = [];
+          if (peek() && peek().type === ')') {
+            throw new Error('Function "' + name + '" requires at least one argument');
+          }
+          args.push(parseExpr(depth + 1));
+          while (peek() && peek().type === ',') {
+            consume();
+            args.push(parseExpr(depth + 1));
+          }
+          if (!peek() || peek().type !== ')') {
+            throw new Error('Expected ")" after arguments to "' + name + '"');
+          }
+          consume(); // ')'
+
+          if (name === 'pow') {
+            if (args.length !== 2) {
+              throw new Error('Function "pow" requires exactly 2 arguments');
+            }
+          } else if (name === 'min' || name === 'max') {
+            if (args.length < 1) {
+              throw new Error('Function "' + name + '" requires at least 1 argument');
+            }
+          } else if (args.length !== 1) {
+            throw new Error('Function "' + name + '" expects 1 argument, got ' + args.length);
+          }
+
+          return { type: 'call', name: name, args: args };
+        }
+
+        return { type: 'ident', name: name };
+      }
+
+      if (tok.type === '(') {
+        consume();
+        var inner = parseExpr(depth + 1);
+        if (!peek() || peek().type !== ')') {
+          throw new Error('Missing closing ")"');
+        }
+        consume();
+        return inner;
+      }
+
+      throw new Error('Unexpected token "' + tok.value + '" at position ' + tok.pos);
+    }
+
+    var ast = parseExpr(1);
+    if (pos < tokens.length) {
+      var extra = tokens[pos];
+      throw new Error('Unexpected token "' + extra.value + '" at position ' + extra.pos);
+    }
+    return ast;
+  }
+
+  function evalAst(node, vars, depth) {
+    if (!node || typeof node !== 'object') return NaN;
+    if (depth > MAX_RECURSION_DEPTH) {
+      throw new Error('Expression exceeds maximum recursion depth (' + MAX_RECURSION_DEPTH + ')');
+    }
+
+    switch (node.type) {
+      case 'num':
+        return typeof node.value === 'number' && Number.isFinite(node.value) ? node.value : NaN;
+
+      case 'ident': {
+        var name = node.name;
+        if (!isSafeIdent(name)) {
+          throw new Error('Forbidden identifier "' + name + '"');
+        }
+        if (vars && Object.prototype.hasOwnProperty.call(vars, name)) {
+          var raw = vars[name];
+          if (raw === null || raw === undefined || typeof raw === 'boolean' || raw === '') {
+            return NaN;
+          }
+          var num = typeof raw === 'number' ? raw : Number(raw);
+          return Number.isFinite(num) ? num : NaN;
+        }
+        if (Object.prototype.hasOwnProperty.call(CONSTANTS, name)) {
+          return CONSTANTS[name];
+        }
+        return NaN;
+      }
+
+      case 'unary': {
+        var val = evalAst(node.arg, vars, depth + 1);
+        if (!Number.isFinite(val)) return NaN;
+        var uRes = node.op === '-' ? -val : val;
+        return Number.isFinite(uRes) ? uRes : NaN;
+      }
+
+      case 'binary': {
+        var l = evalAst(node.left, vars, depth + 1);
+        var r = evalAst(node.right, vars, depth + 1);
+        if (!Number.isFinite(l) || !Number.isFinite(r)) return NaN;
+        var bRes;
+        switch (node.op) {
+          case '+':
+            bRes = l + r;
+            break;
+          case '-':
+            bRes = l - r;
+            break;
+          case '*':
+            bRes = l * r;
+            break;
+          case '/':
+            if (r === 0) return NaN;
+            bRes = l / r;
+            break;
+          case '^':
+            bRes = Math.pow(l, r);
+            break;
+          default:
+            return NaN;
+        }
+        return Number.isFinite(bRes) ? bRes : NaN;
+      }
+
+      case 'call': {
+        if (!Object.prototype.hasOwnProperty.call(ALLOWED_FUNCTIONS, node.name)) {
+          return NaN;
+        }
+        var fn = ALLOWED_FUNCTIONS[node.name];
+        var args = [];
+        for (var i = 0; i < node.args.length; i++) {
+          var argVal = evalAst(node.args[i], vars, depth + 1);
+          if (!Number.isFinite(argVal)) return NaN;
+          args.push(argVal);
+        }
+        var cRes = fn.apply(null, args);
+        return typeof cRes === 'number' && Number.isFinite(cRes) ? cRes : NaN;
+      }
+
+      default:
+        return NaN;
+    }
+  }
+
+  function evaluate(exprOrAst, vars) {
+    var ast = typeof exprOrAst === 'string' ? parse(exprOrAst) : exprOrAst;
+    var safeVars = vars && typeof vars === 'object' ? vars : {};
+    var out = evalAst(ast, safeVars, 1);
+    return typeof out === 'number' && Number.isFinite(out) ? out : NaN;
+  }
+
+  var EduMathExpr = {
+    parse: parse,
+    evaluate: evaluate,
+    isSafeIdent: isSafeIdent,
+    ALLOWED_FUNCTIONS: ALLOWED_FUNCTIONS
+  };
+
+  root.EduMathExpr = EduMathExpr;
+  if (root.EduWidgets && typeof root.EduWidgets === 'object') {
+    root.EduWidgets.MathExpr = EduMathExpr;
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = EduMathExpr;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/**
+ * MatchOrder (v6.0) - Universal interactive matching & ordering exercise widget.
+ * Supports:
+ *   - mode: "match" (pairs: [{ left, right }], 2-8 pairs)
+ *   - mode: "order" (items: [...], 2-8 items in canonical order)
+ * Deterministic content-seeded non-identity shuffle, keyboard/click accessible,
+ * rich HTML sanitization, KaTeX math rendering, i18n, and R-key _widgetReveal.
+ */
+(function (root) {
+  'use strict';
+
+  function t(key, vars, fallback) {
+    if (root.EduWidgets && typeof root.EduWidgets.t === 'function') {
+      var res = root.EduWidgets.t(key, vars);
+      if (res !== key) return res;
+    }
+    return fallback != null ? fallback : key;
+  }
+
+  function sanitize(html) {
+    if (root.EduWidgets && typeof root.EduWidgets.sanitizeRichHTML === 'function') {
+      return root.EduWidgets.sanitizeRichHTML(html);
+    }
+    return String(html == null ? '' : html)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderMath(el) {
+    if (typeof root.renderMathInElement === 'function') {
+      try {
+        root.renderMathInElement(el, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+          ],
+          throwOnError: false
+        });
+      } catch (e) { /* ignore KaTeX error */ }
+    }
+  }
+
+  function stripText(html) {
+    return String(html == null ? '' : html).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  }
+
+  function hashSeed(str) {
+    var h = 2166136261;
+    var s = String(str || '');
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function makePrng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var x = Math.imul(a ^ (a >>> 15), 1 | a);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function shuffleNonIdentity(length, seedStr, sameItemAt) {
+    var arr = [];
+    for (var i = 0; i < length; i++) arr.push(i);
+    if (length < 2) return arr;
+
+    var rand = makePrng(hashSeed(seedStr));
+    for (var j = length - 1; j > 0; j--) {
+      var k = Math.floor(rand() * (j + 1));
+      var tmp = arr[j];
+      arr[j] = arr[k];
+      arr[k] = tmp;
+    }
+
+    var isIdentity = true;
+    for (var p = 0; p < length; p++) {
+      var same = sameItemAt ? sameItemAt(arr[p], p) : (arr[p] === p);
+      if (!same) {
+        isIdentity = false;
+        break;
+      }
+    }
+
+    if (isIdentity) {
+      var swapIdx = -1;
+      for (var q = 1; q < length; q++) {
+        if (!sameItemAt || !sameItemAt(arr[q], 0)) {
+          swapIdx = q;
+          break;
+        }
+      }
+      if (swapIdx === -1) swapIdx = 1;
+      var t0 = arr[0];
+      arr[0] = arr[swapIdx];
+      arr[swapIdx] = t0;
+    }
+
+    return arr;
+  }
+
+  function showErr(el, msg) {
+    if (root.EduWidgets && typeof root.EduWidgets.renderError === 'function') {
+      root.EduWidgets.renderError(el, msg);
+      return;
+    }
+    var box = document.createElement('div');
+    box.className = 'widget-error';
+    box.textContent = msg;
+    el.innerHTML = '';
+    el.appendChild(box);
+  }
+
+  function mountMatchOrder(el, rawCfg) {
+    var cfg = rawCfg || {};
+    var mode = cfg.mode ? String(cfg.mode).toLowerCase().trim() : '';
+    if (!mode) {
+      if (Array.isArray(cfg.pairs)) mode = 'match';
+      else if (Array.isArray(cfg.items)) mode = 'order';
+    }
+
+    if (mode !== 'match' && mode !== 'order') {
+      showErr(el, t('match.invalidConfig', null, 'Cấu hình match-order không hợp lệ (cần 2–8 cặp hoặc 2–8 mục).'));
+      return;
+    }
+
+    if (mode === 'match') {
+      if (!Array.isArray(cfg.pairs) || cfg.pairs.length < 2 || cfg.pairs.length > 8) {
+        showErr(el, t('match.invalidConfig', null, 'Cấu hình match-order không hợp lệ (cần 2–8 cặp hoặc 2–8 mục).'));
+        return;
+      }
+      for (var pi = 0; pi < cfg.pairs.length; pi++) {
+        var pr = cfg.pairs[pi];
+        if (!pr || pr.left == null || pr.right == null || String(pr.left).trim() === '' || String(pr.right).trim() === '') {
+          showErr(el, t('match.invalidConfig', null, 'Cấu hình match-order không hợp lệ (cần 2–8 cặp hoặc 2–8 mục).'));
+          return;
+        }
+      }
+    } else {
+      if (!Array.isArray(cfg.items) || cfg.items.length < 2 || cfg.items.length > 8) {
+        showErr(el, t('match.invalidConfig', null, 'Cấu hình match-order không hợp lệ (cần 2–8 cặp hoặc 2–8 mục).'));
+        return;
+      }
+      for (var ii = 0; ii < cfg.items.length; ii++) {
+        if (cfg.items[ii] == null || String(cfg.items[ii]).trim() === '') {
+          showErr(el, t('match.invalidConfig', null, 'Cấu hình match-order không hợp lệ (cần 2–8 cặp hoặc 2–8 mục).'));
+          return;
+        }
+      }
+    }
+
+    var title = cfg.title != null ? String(cfg.title).trim() : '';
+    var explanation = cfg.explanation != null ? String(cfg.explanation).trim() : '';
+
+    el.classList.add('match-order', 'mo-' + mode, '_revealable');
+    el.innerHTML = '';
+
+    var wrapper = document.createElement('div');
+    wrapper.className = 'mo-wrapper';
+
+    if (title) {
+      var titleEl = document.createElement('div');
+      titleEl.className = 'mo-title';
+      titleEl.innerHTML = sanitize(title);
+      wrapper.appendChild(titleEl);
+    }
+
+    var hintEl = document.createElement('div');
+    hintEl.className = 'mo-hint';
+    hintEl.textContent = mode === 'match'
+      ? t('match.matchHint', null, 'Chọn một mục bên trái rồi chọn mục tương ứng bên phải')
+      : t('match.orderHint', null, 'Sắp xếp các mục theo thứ tự đúng (dùng ▲/▼ hoặc bấm 2 mục để đổi chỗ)');
+    wrapper.appendChild(hintEl);
+
+    var stageEl = document.createElement('div');
+    stageEl.className = 'mo-stage';
+    wrapper.appendChild(stageEl);
+
+    var controls = document.createElement('div');
+    controls.className = 'mo-controls';
+
+    var checkBtn = document.createElement('button');
+    checkBtn.type = 'button';
+    checkBtn.className = 'mo-btn mo-check-btn';
+    checkBtn.textContent = t('match.check', null, '✓ Kiểm tra');
+
+    var retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'mo-btn mo-retry-btn';
+    retryBtn.textContent = t('match.retry', null, '↻ Làm lại');
+
+    var revealBtn = document.createElement('button');
+    revealBtn.type = 'button';
+    revealBtn.className = 'mo-btn mo-reveal-btn';
+    revealBtn.textContent = t('match.reveal', null, '👁 Xem đáp án');
+
+    controls.appendChild(checkBtn);
+    controls.appendChild(retryBtn);
+    controls.appendChild(revealBtn);
+    wrapper.appendChild(controls);
+
+    var resultEl = document.createElement('div');
+    resultEl.className = 'mo-result';
+    resultEl.style.display = 'none';
+    wrapper.appendChild(resultEl);
+
+    var expEl = document.createElement('div');
+    expEl.className = 'mo-explanation';
+    if (explanation) {
+      expEl.innerHTML = sanitize(explanation);
+    }
+    wrapper.appendChild(expEl);
+
+    el.appendChild(wrapper);
+
+    if (mode === 'match') {
+      mountMatchMode(el, cfg.pairs, explanation, stageEl, checkBtn, retryBtn, revealBtn, resultEl, expEl);
+    } else {
+      mountOrderMode(el, cfg.items, explanation, stageEl, checkBtn, retryBtn, revealBtn, resultEl, expEl);
+    }
+
+    renderMath(el);
+  }
+
+  function mountMatchMode(el, rawPairs, explanation, stageEl, checkBtn, retryBtn, revealBtn, resultEl, expEl) {
+    var pairs = rawPairs.map(function (p) {
+      return { left: String(p.left), right: String(p.right) };
+    });
+    var n = pairs.length;
+    var seedBase = pairs.map(function (p) { return p.left + '=>' + p.right; }).join('|');
+    var rightOrder = shuffleNonIdentity(n, seedBase, function (origIdx, slot) {
+      return pairs[origIdx].right === pairs[slot].right;
+    });
+
+    var links = new Array(n);
+    for (var li = 0; li < n; li++) links[li] = null;
+    var activeLeft = null;
+    var checked = false;
+    var revealed = false;
+
+    var grid = document.createElement('div');
+    grid.className = 'mo-match-grid';
+    var leftCol = document.createElement('div');
+    leftCol.className = 'mo-col mo-col-left';
+    var rightCol = document.createElement('div');
+    rightCol.className = 'mo-col mo-col-right';
+
+    var leftBtns = [];
+    var leftBadges = [];
+    var rightBtns = [];
+    var rightBadges = [];
+
+    for (var i = 0; i < n; i++) {
+      (function (leftIdx) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mo-item mo-left-item';
+        btn.dataset.index = String(leftIdx);
+        btn.setAttribute('aria-label', t('match.leftItemAria', {
+          index: leftIdx + 1,
+          label: stripText(pairs[leftIdx].left)
+        }, 'Mục trái ' + (leftIdx + 1) + ': ' + stripText(pairs[leftIdx].left)));
+
+        var badge = document.createElement('span');
+        badge.className = 'mo-badge mo-badge-left';
+        badge.textContent = String(leftIdx + 1);
+
+        var txt = document.createElement('span');
+        txt.className = 'mo-item-text';
+        txt.innerHTML = sanitize(pairs[leftIdx].left);
+
+        btn.appendChild(badge);
+        btn.appendChild(txt);
+        btn.addEventListener('click', function () {
+          if (checked || revealed) return;
+          if (activeLeft === leftIdx) {
+            activeLeft = null;
+          } else if (links[leftIdx] !== null) {
+            links[leftIdx] = null;
+            activeLeft = leftIdx;
+          } else {
+            activeLeft = leftIdx;
+          }
+          syncUI();
+        });
+
+        leftCol.appendChild(btn);
+        leftBtns.push(btn);
+        leftBadges.push(badge);
+      })(i);
+    }
+
+    for (var s = 0; s < n; s++) {
+      (function (slot) {
+        var origIdx = rightOrder[slot];
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mo-item mo-right-item';
+        btn.dataset.slot = String(slot);
+        btn.setAttribute('aria-label', t('match.rightItemAria', {
+          index: slot + 1,
+          label: stripText(pairs[origIdx].right)
+        }, 'Mục phải ' + (slot + 1) + ': ' + stripText(pairs[origIdx].right)));
+
+        var badge = document.createElement('span');
+        badge.className = 'mo-badge mo-badge-right mo-badge-empty';
+        badge.textContent = '?';
+
+        var txt = document.createElement('span');
+        txt.className = 'mo-item-text';
+        txt.innerHTML = sanitize(pairs[origIdx].right);
+
+        btn.appendChild(badge);
+        btn.appendChild(txt);
+        btn.addEventListener('click', function () {
+          if (checked || revealed) return;
+          var prevLeft = links.indexOf(slot);
+          if (activeLeft !== null) {
+            if (prevLeft !== -1) links[prevLeft] = null;
+            links[activeLeft] = slot;
+            activeLeft = null;
+          } else if (prevLeft !== -1) {
+            links[prevLeft] = null;
+          }
+          syncUI();
+        });
+
+        rightCol.appendChild(btn);
+        rightBtns.push(btn);
+        rightBadges.push(badge);
+      })(s);
+    }
+
+    grid.appendChild(leftCol);
+    grid.appendChild(rightCol);
+    stageEl.appendChild(grid);
+
+    function clearStatusClasses() {
+      for (var k = 0; k < n; k++) {
+        leftBtns[k].classList.remove('mo-correct', 'mo-wrong');
+        rightBtns[k].classList.remove('mo-correct', 'mo-wrong');
+      }
+    }
+
+    function syncUI() {
+      var slotToLeft = new Array(n);
+      for (var k = 0; k < n; k++) slotToLeft[k] = -1;
+      for (var li2 = 0; li2 < n; li2++) {
+        if (links[li2] !== null) slotToLeft[links[li2]] = li2;
+      }
+
+      for (var i2 = 0; i2 < n; i2++) {
+        var lBtn = leftBtns[i2];
+        var isSel = activeLeft === i2;
+        var isPaired = links[i2] !== null;
+        lBtn.classList.toggle('mo-selected', isSel);
+        lBtn.classList.toggle('mo-paired', isPaired);
+        lBtn.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+        leftBadges[i2].classList.toggle('mo-badge-linked', isPaired);
+      }
+
+      for (var s2 = 0; s2 < n; s2++) {
+        var rBtn = rightBtns[s2];
+        var rBadge = rightBadges[s2];
+        var owner = slotToLeft[s2];
+        var rPaired = owner !== -1;
+        rBtn.classList.toggle('mo-paired', rPaired);
+        rBadge.classList.toggle('mo-badge-empty', !rPaired);
+        rBadge.classList.toggle('mo-badge-linked', rPaired);
+        rBadge.textContent = rPaired ? String(owner + 1) : '?';
+      }
+
+      checkBtn.disabled = checked || revealed;
+    }
+
+    function grade() {
+      if (checked || revealed) return;
+      checked = true;
+      activeLeft = null;
+      syncUI();
+      clearStatusClasses();
+
+      var score = 0;
+      var slotSeen = new Array(n);
+      for (var k = 0; k < n; k++) slotSeen[k] = false;
+
+      for (var i2 = 0; i2 < n; i2++) {
+        var slot = links[i2];
+        var isOk = false;
+        if (slot !== null) {
+          slotSeen[slot] = true;
+          isOk = rightOrder[slot] === i2 || pairs[rightOrder[slot]].right === pairs[i2].right;
+        }
+        leftBtns[i2].classList.add(isOk ? 'mo-correct' : 'mo-wrong');
+        if (slot !== null) {
+          rightBtns[slot].classList.add(isOk ? 'mo-correct' : 'mo-wrong');
+        }
+        if (isOk) score++;
+      }
+
+      for (var s2 = 0; s2 < n; s2++) {
+        if (!slotSeen[s2]) {
+          rightBtns[s2].classList.add('mo-wrong');
+        }
+      }
+
+      resultEl.style.display = 'block';
+      if (score === n) {
+        resultEl.className = 'mo-result mo-result-correct';
+        resultEl.textContent = t('match.correct', { score: score, total: n }, '✓ Chính xác hoàn toàn! (' + score + '/' + n + ')');
+        if (explanation) expEl.classList.add('visible');
+      } else {
+        resultEl.className = 'mo-result mo-result-wrong';
+        resultEl.textContent = t('match.wrong', { score: score, total: n }, '✗ Đúng ' + score + '/' + n + ' — hãy kiểm tra lại các mục đánh dấu đỏ.');
+      }
+    }
+
+    function reset() {
+      checked = false;
+      revealed = false;
+      activeLeft = null;
+      for (var k = 0; k < n; k++) links[k] = null;
+      clearStatusClasses();
+      resultEl.style.display = 'none';
+      expEl.classList.remove('visible');
+      syncUI();
+    }
+
+    function reveal() {
+      if (revealed) return;
+      revealed = true;
+      checked = true;
+      activeLeft = null;
+      for (var i2 = 0; i2 < n; i2++) {
+        var slot = rightOrder.indexOf(i2);
+        links[i2] = slot;
+      }
+      syncUI();
+      clearStatusClasses();
+      for (var k = 0; k < n; k++) {
+        leftBtns[k].classList.add('mo-correct');
+        rightBtns[k].classList.add('mo-correct');
+      }
+      resultEl.style.display = 'block';
+      resultEl.className = 'mo-result mo-result-correct';
+      resultEl.textContent = t('match.revealed', { total: n }, 'Đáp án đúng (' + n + '/' + n + ')');
+      if (explanation) expEl.classList.add('visible');
+    }
+
+    checkBtn.addEventListener('click', grade);
+    retryBtn.addEventListener('click', reset);
+    revealBtn.addEventListener('click', reveal);
+    el._widgetReveal = reveal;
+    syncUI();
+  }
+
+  function mountOrderMode(el, rawItems, explanation, stageEl, checkBtn, retryBtn, revealBtn, resultEl, expEl) {
+    var items = rawItems.map(function (it) { return String(it); });
+    var n = items.length;
+    var seedBase = items.join('|');
+    var attempt = 0;
+    var order = shuffleNonIdentity(n, seedBase, function (origIdx, pos) {
+      return items[origIdx] === items[pos];
+    });
+    var swapIdx = null;
+    var checked = false;
+    var revealed = false;
+
+    var listEl = document.createElement('div');
+    listEl.className = 'mo-order-list';
+    stageEl.appendChild(listEl);
+
+    function renderRows() {
+      listEl.innerHTML = '';
+      for (var pos = 0; pos < n; pos++) {
+        (function (rowPos) {
+          var origIdx = order[rowPos];
+          var row = document.createElement('div');
+          row.className = 'mo-order-row';
+          row.dataset.pos = String(rowPos);
+          row.dataset.origIndex = String(origIdx);
+
+          if (checked || revealed) {
+            var isOk = origIdx === rowPos || items[origIdx] === items[rowPos];
+            row.classList.add(isOk ? 'mo-correct' : 'mo-wrong');
+          }
+
+          var badge = document.createElement('span');
+          badge.className = 'mo-badge';
+          badge.textContent = String(rowPos + 1);
+
+          var itemBtn = document.createElement('button');
+          itemBtn.type = 'button';
+          itemBtn.className = 'mo-item mo-order-item';
+          if (swapIdx === rowPos) itemBtn.classList.add('mo-selected');
+          itemBtn.setAttribute('aria-pressed', swapIdx === rowPos ? 'true' : 'false');
+
+          var txt = document.createElement('span');
+          txt.className = 'mo-item-text';
+          txt.innerHTML = sanitize(items[origIdx]);
+          itemBtn.appendChild(txt);
+
+          itemBtn.addEventListener('click', function () {
+            if (checked || revealed) return;
+            if (swapIdx === null) {
+              swapIdx = rowPos;
+            } else if (swapIdx === rowPos) {
+              swapIdx = null;
+            } else {
+              var tVal = order[swapIdx];
+              order[swapIdx] = order[rowPos];
+              order[rowPos] = tVal;
+              swapIdx = null;
+            }
+            renderRows();
+          });
+
+          var moveWrap = document.createElement('div');
+          moveWrap.className = 'mo-order-btns';
+
+          var upBtn = document.createElement('button');
+          upBtn.type = 'button';
+          upBtn.className = 'mo-move-btn mo-move-up';
+          upBtn.textContent = '▲';
+          upBtn.setAttribute('aria-label', t('match.moveUp', null, 'Di chuyển lên'));
+          upBtn.disabled = rowPos === 0 || checked || revealed;
+          upBtn.addEventListener('click', function (ev) {
+            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+            if (checked || revealed || rowPos === 0) return;
+            var prevVal = order[rowPos - 1];
+            order[rowPos - 1] = order[rowPos];
+            order[rowPos] = prevVal;
+            swapIdx = null;
+            renderRows();
+          });
+
+          var downBtn = document.createElement('button');
+          downBtn.type = 'button';
+          downBtn.className = 'mo-move-btn mo-move-down';
+          downBtn.textContent = '▼';
+          downBtn.setAttribute('aria-label', t('match.moveDown', null, 'Di chuyển xuống'));
+          downBtn.disabled = rowPos === n - 1 || checked || revealed;
+          downBtn.addEventListener('click', function (ev) {
+            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+            if (checked || revealed || rowPos === n - 1) return;
+            var nextVal = order[rowPos + 1];
+            order[rowPos + 1] = order[rowPos];
+            order[rowPos] = nextVal;
+            swapIdx = null;
+            renderRows();
+          });
+
+          moveWrap.appendChild(upBtn);
+          moveWrap.appendChild(downBtn);
+
+          row.appendChild(badge);
+          row.appendChild(itemBtn);
+          row.appendChild(moveWrap);
+          listEl.appendChild(row);
+        })(pos);
+      }
+
+      checkBtn.disabled = checked || revealed;
+      renderMath(listEl);
+    }
+
+    function grade() {
+      if (checked || revealed) return;
+      checked = true;
+      swapIdx = null;
+      var score = 0;
+      for (var p = 0; p < n; p++) {
+        if (order[p] === p || items[order[p]] === items[p]) score++;
+      }
+      renderRows();
+      resultEl.style.display = 'block';
+      if (score === n) {
+        resultEl.className = 'mo-result mo-result-correct';
+        resultEl.textContent = t('match.correct', { score: score, total: n }, '✓ Chính xác hoàn toàn! (' + score + '/' + n + ')');
+        if (explanation) expEl.classList.add('visible');
+      } else {
+        resultEl.className = 'mo-result mo-result-wrong';
+        resultEl.textContent = t('match.wrong', { score: score, total: n }, '✗ Đúng ' + score + '/' + n + ' — hãy kiểm tra lại các mục đánh dấu đỏ.');
+      }
+    }
+
+    function reset() {
+      attempt++;
+      checked = false;
+      revealed = false;
+      swapIdx = null;
+      order = shuffleNonIdentity(n, seedBase + '#' + attempt, function (origIdx, pos) {
+        return items[origIdx] === items[pos];
+      });
+      resultEl.style.display = 'none';
+      expEl.classList.remove('visible');
+      renderRows();
+    }
+
+    function reveal() {
+      if (revealed) return;
+      revealed = true;
+      checked = true;
+      swapIdx = null;
+      for (var p = 0; p < n; p++) order[p] = p;
+      renderRows();
+      resultEl.style.display = 'block';
+      resultEl.className = 'mo-result mo-result-correct';
+      resultEl.textContent = t('match.revealed', { total: n }, 'Đáp án đúng (' + n + '/' + n + ')');
+      if (explanation) expEl.classList.add('visible');
+    }
+
+    checkBtn.addEventListener('click', grade);
+    retryBtn.addEventListener('click', reset);
+    revealBtn.addEventListener('click', reveal);
+    el._widgetReveal = reveal;
+    renderRows();
+  }
+
+  if (root.EduWidgets && typeof root.EduWidgets.register === 'function') {
+    root.EduWidgets.register('match-order', {
+      mount: mountMatchOrder,
+      meta: {
+        group: 'universal',
+        title: 'Ghép cặp & Sắp xếp thứ tự (Match / Order)',
+        description: 'Bài tập tương tác ghép cặp hai cột (match) hoặc sắp xếp trình tự (order) cho mọi môn học.',
+        schema: {
+          mode: {
+            type: 'string',
+            enum: ['match', 'order'],
+            default: 'match',
+            description: 'Chế độ bài tập: ghép cặp (match) hoặc sắp xếp thứ tự (order).'
+          },
+          title: {
+            type: 'string',
+            description: 'Tiêu đề ngắn gọn cho bài tập (tuỳ chọn).'
+          },
+          pairs: {
+            type: 'array',
+            items: 'object',
+            description: 'Danh sách 2–8 cặp { left, right } khi mode="match".'
+          },
+          items: {
+            type: 'array',
+            items: 'string',
+            description: 'Danh sách 2–8 mục theo thứ tự chuẩn khi mode="order".'
+          },
+          explanation: {
+            type: 'string',
+            default: '',
+            description: 'Giải thích hiển thị khi hoàn thành đúng hoặc nhấn Xem đáp án (R).'
+          }
+        },
+        configExample: {
+          mode: 'match',
+          title: 'Ghép đại lượng với đơn vị SI',
+          pairs: [
+            { left: 'Lực', right: 'Newton (N)' },
+            { left: 'Công suất', right: 'Watt (W)' },
+            { left: 'Điện trở', right: 'Ohm (Ω)' }
+          ],
+          explanation: '1 N = 1 kg·m/s², 1 W = 1 J/s, 1 Ω = 1 V/A.'
+        }
+      }
+    });
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/**
+ * DiagramHotspot (v6.0) - Slot-based interactive diagram hotspot exploration and quiz widget.
+ * Captures pre-existing visual child elements (<img>, <svg>, etc.) into `.dh-stage` before
+ * mounting pins; falls back to `config.image` only when no slot child elements are present.
+ * Modes: "explore" (default) and "quiz", with KaTeX, HTML sanitization, i18n, and R-key reveal.
+ */
+(function (root) {
+  'use strict';
+
+  function t(key, vars, fallback) {
+    if (root.EduWidgets && typeof root.EduWidgets.t === 'function') {
+      var res = root.EduWidgets.t(key, vars);
+      if (res !== key) return res;
+    }
+    return fallback != null ? fallback : key;
+  }
+
+  function sanitize(html) {
+    if (root.EduWidgets && typeof root.EduWidgets.sanitizeRichHTML === 'function') {
+      return root.EduWidgets.sanitizeRichHTML(html);
+    }
+    return String(html == null ? '' : html)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderMath(el) {
+    if (typeof root.renderMathInElement === 'function') {
+      try {
+        root.renderMathInElement(el, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+          ],
+          throwOnError: false
+        });
+      } catch (e) { /* ignore KaTeX error */ }
+    }
+  }
+
+  function stripText(html) {
+    return String(html == null ? '' : html).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  }
+
+  function clamp(val, min, max) {
+    if (!Number.isFinite(val)) return (min + max) / 2;
+    return Math.max(min, Math.min(max, val));
+  }
+
+  function hashSeed(str) {
+    var h = 2166136261;
+    var s = String(str || '');
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function makePrng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var x = Math.imul(a ^ (a >>> 15), 1 | a);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function shuffleNonIdentity(length, seedStr) {
+    var arr = [];
+    for (var i = 0; i < length; i++) arr.push(i);
+    if (length < 2) return arr;
+    var rand = makePrng(hashSeed(seedStr));
+    for (var j = length - 1; j > 0; j--) {
+      var k = Math.floor(rand() * (j + 1));
+      var tmp = arr[j];
+      arr[j] = arr[k];
+      arr[k] = tmp;
+    }
+    var same = true;
+    for (var p = 0; p < length; p++) {
+      if (arr[p] !== p) {
+        same = false;
+        break;
+      }
+    }
+    if (same) {
+      var t0 = arr[0];
+      arr[0] = arr[1];
+      arr[1] = t0;
+    }
+    return arr;
+  }
+
+  function showErr(el, msg) {
+    if (root.EduWidgets && typeof root.EduWidgets.renderError === 'function') {
+      root.EduWidgets.renderError(el, msg);
+      return;
+    }
+    var box = document.createElement('div');
+    box.className = 'widget-error';
+    box.textContent = msg;
+    el.innerHTML = '';
+    el.appendChild(box);
+  }
+
+  function captureSlotElements(el) {
+    var visualNodes = [];
+    var raw = el.children && el.children.length > 0 ? el.children : (el.childNodes || []);
+    for (var i = 0; i < raw.length; i++) {
+      var child = raw[i];
+      if (child && (child.nodeType === undefined || child.nodeType === 1)) {
+        visualNodes.push(child);
+      }
+    }
+    for (var j = 0; j < visualNodes.length; j++) {
+      if (typeof el.removeChild === 'function' && visualNodes[j].parentNode === el) {
+        el.removeChild(visualNodes[j]);
+      }
+    }
+    return visualNodes;
+  }
+
+  function mountDiagramHotspot(el, rawCfg) {
+    var cfg = rawCfg || {};
+    var slotNodes = captureSlotElements(el);
+    var hotspotsRaw = Array.isArray(cfg.hotspots) ? cfg.hotspots : [];
+
+    if ((slotNodes.length === 0 && !cfg.image) || hotspotsRaw.length === 0) {
+      showErr(el, t('hotspot.missingVisual', null, 'Thiếu hình ảnh/SVG hoặc danh sách hotspots cho diagram-hotspot.'));
+      return;
+    }
+
+    var mode = cfg.mode ? String(cfg.mode).toLowerCase().trim() : 'explore';
+    if (mode !== 'explore' && mode !== 'quiz') mode = 'explore';
+    var title = cfg.title != null ? String(cfg.title).trim() : '';
+
+    var hotspots = hotspotsRaw.map(function (h, idx) {
+      var item = h || {};
+      return {
+        id: item.id != null ? String(item.id) : String(idx + 1),
+        x: clamp(Number(item.x), 0, 100),
+        y: clamp(Number(item.y), 0, 100),
+        label: item.label != null ? String(item.label) : String(idx + 1),
+        detail: item.detail != null ? String(item.detail) : ''
+      };
+    });
+
+    el.classList.add('diagram-hotspot', 'dh-' + mode, '_revealable');
+    el.innerHTML = '';
+
+    var wrapper = document.createElement('div');
+    wrapper.className = 'dh-wrapper';
+
+    var header = document.createElement('div');
+    header.className = 'dh-header';
+
+    if (title) {
+      var titleEl = document.createElement('div');
+      titleEl.className = 'dh-title';
+      titleEl.innerHTML = sanitize(title);
+      header.appendChild(titleEl);
+    }
+
+    var statusEl = document.createElement('div');
+    statusEl.className = 'dh-counter';
+    header.appendChild(statusEl);
+    wrapper.appendChild(header);
+
+    var stage = document.createElement('div');
+    stage.className = 'dh-stage';
+
+    if (slotNodes.length > 0) {
+      for (var s = 0; s < slotNodes.length; s++) {
+        stage.appendChild(slotNodes[s]);
+      }
+    } else if (cfg.image) {
+      var img = document.createElement('img');
+      img.className = 'diagram-img';
+      img.src = String(cfg.image);
+      img.alt = cfg.imageAlt ? String(cfg.imageAlt) : (stripText(title) || 'Diagram');
+      stage.appendChild(img);
+    }
+
+    var pinBtns = [];
+    for (var i = 0; i < hotspots.length; i++) {
+      var hs = hotspots[i];
+      var pin = document.createElement('button');
+      pin.type = 'button';
+      pin.className = 'dh-pin';
+      pin.style.left = hs.x + '%';
+      pin.style.top = hs.y + '%';
+      pin.textContent = String(i + 1);
+      pin.dataset.index = String(i);
+      pin.dataset.hotspotId = hs.id;
+      pin.setAttribute('aria-label', mode === 'quiz'
+        ? String(i + 1)
+        : (stripText(hs.label) || String(i + 1)));
+      stage.appendChild(pin);
+      pinBtns.push(pin);
+    }
+    wrapper.appendChild(stage);
+
+    var callout = document.createElement('div');
+    callout.className = 'dh-callout';
+    wrapper.appendChild(callout);
+
+    el.appendChild(wrapper);
+
+    if (mode === 'explore') {
+      mountExploreMode(el, hotspots, pinBtns, statusEl, callout);
+    } else {
+      mountQuizMode(el, wrapper, hotspots, pinBtns, statusEl, callout);
+    }
+
+    renderMath(el);
+  }
+
+  function renderAllSummary(callout, hotspots, headingText) {
+    callout.innerHTML = '';
+    if (headingText) {
+      var hdr = document.createElement('div');
+      hdr.className = 'dh-callout-title';
+      hdr.textContent = headingText;
+      callout.appendChild(hdr);
+    }
+    var list = document.createElement('div');
+    list.className = 'dh-summary-list';
+    for (var i = 0; i < hotspots.length; i++) {
+      var row = document.createElement('div');
+      row.className = 'dh-summary-row';
+      var lbl = document.createElement('strong');
+      lbl.innerHTML = (i + 1) + '. ' + sanitize(hotspots[i].label);
+      row.appendChild(lbl);
+      if (hotspots[i].detail) {
+        var det = document.createElement('span');
+        det.innerHTML = ' — ' + sanitize(hotspots[i].detail);
+        row.appendChild(det);
+      }
+      list.appendChild(row);
+    }
+    callout.appendChild(list);
+    renderMath(callout);
+  }
+
+  function mountExploreMode(el, hotspots, pinBtns, statusEl, callout) {
+    var explored = new Set();
+    var total = hotspots.length;
+
+    function updateCounter() {
+      statusEl.textContent = t('hotspot.explored', { count: explored.size, total: total }, 'Đã khám phá: ' + explored.size + '/' + total);
+    }
+
+    function showInitialPrompt() {
+      callout.innerHTML = '';
+      var p = document.createElement('div');
+      p.className = 'dh-callout-detail';
+      p.textContent = t('hotspot.promptExplore', null, 'Bấm vào các điểm đánh dấu trên hình để xem chi tiết.');
+      callout.appendChild(p);
+    }
+
+    for (var i = 0; i < hotspots.length; i++) {
+      (function (idx) {
+        pinBtns[idx].addEventListener('click', function () {
+          for (var k = 0; k < pinBtns.length; k++) {
+            pinBtns[k].classList.remove('dh-pin-active');
+          }
+          pinBtns[idx].classList.add('dh-pin-active', 'dh-pin-explored');
+          explored.add(idx);
+          updateCounter();
+
+          callout.innerHTML = '';
+          var titleDiv = document.createElement('div');
+          titleDiv.className = 'dh-callout-title';
+          titleDiv.innerHTML = (idx + 1) + '. ' + sanitize(hotspots[idx].label);
+          callout.appendChild(titleDiv);
+
+          if (hotspots[idx].detail) {
+            var detDiv = document.createElement('div');
+            detDiv.className = 'dh-callout-detail';
+            detDiv.innerHTML = sanitize(hotspots[idx].detail);
+            callout.appendChild(detDiv);
+          }
+          renderMath(callout);
+        });
+      })(i);
+    }
+
+    el._widgetReveal = function () {
+      for (var k = 0; k < pinBtns.length; k++) {
+        explored.add(k);
+        pinBtns[k].classList.remove('dh-pin-active');
+        pinBtns[k].classList.add('dh-pin-explored');
+      }
+      updateCounter();
+      renderAllSummary(callout, hotspots, t('hotspot.quizRevealed', { total: total }, 'Đã hiển thị toàn bộ ' + total + ' điểm đánh dấu.'));
+    };
+
+    updateCounter();
+    showInitialPrompt();
+  }
+
+  function mountQuizMode(el, wrapper, hotspots, pinBtns, statusEl, callout) {
+    var total = hotspots.length;
+    var seedStr = hotspots.map(function (h) { return h.label + '@' + h.x + ',' + h.y; }).join('|');
+    var queue = shuffleNonIdentity(total, seedStr);
+
+    var step = 0;
+    var score = 0;
+    var hadMistake = false;
+    var done = false;
+    var revealed = false;
+    var solvedIndices = new Set();
+
+    var feedbackEl = document.createElement('div');
+    feedbackEl.className = 'dh-feedback';
+    feedbackEl.style.display = 'none';
+    wrapper.appendChild(feedbackEl);
+
+    var controls = document.createElement('div');
+    controls.className = 'dh-controls';
+
+    var retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'dh-btn dh-retry-btn';
+    retryBtn.textContent = t('hotspot.retry', null, '↻ Làm lại');
+
+    var revealBtn = document.createElement('button');
+    revealBtn.type = 'button';
+    revealBtn.className = 'dh-btn dh-reveal-btn';
+    revealBtn.textContent = t('hotspot.reveal', null, '👁 Xem đáp án');
+
+    controls.appendChild(retryBtn);
+    controls.appendChild(revealBtn);
+    wrapper.appendChild(controls);
+
+    function updatePrompt() {
+      if (done) {
+        statusEl.textContent = score + '/' + total;
+        return;
+      }
+      var targetIdx = queue[step];
+      var target = hotspots[targetIdx];
+      statusEl.textContent = (step + 1) + '/' + total;
+      callout.innerHTML = '';
+      var promptDiv = document.createElement('div');
+      promptDiv.className = 'dh-callout-title';
+      promptDiv.innerHTML = sanitize(t('hotspot.promptQuiz', {
+        current: step + 1,
+        total: total,
+        label: target.label
+      }, 'Tìm vị trí (' + (step + 1) + '/' + total + '): ' + target.label));
+      callout.appendChild(promptDiv);
+      renderMath(callout);
+    }
+
+    for (var i = 0; i < hotspots.length; i++) {
+      (function (idx) {
+        pinBtns[idx].addEventListener('click', function () {
+          if (done || revealed || solvedIndices.has(idx)) return;
+
+          for (var k = 0; k < pinBtns.length; k++) {
+            pinBtns[k].classList.remove('dh-pin-wrong');
+          }
+
+          var targetIdx = queue[step];
+          var target = hotspots[targetIdx];
+          var isMatch = idx === targetIdx || hotspots[idx].label === target.label;
+
+          if (isMatch) {
+            solvedIndices.add(idx);
+            pinBtns[idx].classList.add('dh-pin-correct');
+            if (!hadMistake) score++;
+            hadMistake = false;
+            step++;
+
+            feedbackEl.style.display = 'block';
+            feedbackEl.className = 'dh-feedback dh-feedback-correct';
+            feedbackEl.innerHTML = '';
+            var okSpan = document.createElement('span');
+            okSpan.innerHTML = sanitize(t('hotspot.quizCorrect', {
+              label: hotspots[idx].label
+            }, '✓ Chính xác! "' + hotspots[idx].label + '"'));
+            feedbackEl.appendChild(okSpan);
+            if (hotspots[idx].detail) {
+              var detSpan = document.createElement('span');
+              detSpan.innerHTML = ' — ' + sanitize(hotspots[idx].detail);
+              feedbackEl.appendChild(detSpan);
+            }
+            renderMath(feedbackEl);
+
+            if (step >= total) {
+              done = true;
+              statusEl.textContent = score + '/' + total;
+              callout.innerHTML = '';
+              var doneDiv = document.createElement('div');
+              doneDiv.className = 'dh-callout-title';
+              doneDiv.textContent = t('hotspot.quizDone', { score: score, total: total }, '✓ Hoàn thành! Điểm: ' + score + '/' + total);
+              callout.appendChild(doneDiv);
+            } else {
+              updatePrompt();
+            }
+          } else {
+            hadMistake = true;
+            pinBtns[idx].classList.add('dh-pin-wrong');
+            feedbackEl.style.display = 'block';
+            feedbackEl.className = 'dh-feedback dh-feedback-wrong';
+            feedbackEl.innerHTML = sanitize(t('hotspot.quizWrong', {
+              clicked: stripText(hotspots[idx].label),
+              target: stripText(target.label)
+            }, '✗ Chưa đúng (đó là "' + stripText(hotspots[idx].label) + '"). Hãy tìm: ' + stripText(target.label)));
+          }
+        });
+      })(i);
+    }
+
+    function resetQuiz() {
+      step = 0;
+      score = 0;
+      hadMistake = false;
+      done = false;
+      revealed = false;
+      solvedIndices.clear();
+      for (var k = 0; k < pinBtns.length; k++) {
+        pinBtns[k].classList.remove('dh-pin-correct', 'dh-pin-wrong', 'dh-pin-active');
+      }
+      feedbackEl.style.display = 'none';
+      feedbackEl.innerHTML = '';
+      updatePrompt();
+    }
+
+    function revealQuiz() {
+      if (revealed) return;
+      revealed = true;
+      done = true;
+      for (var k = 0; k < pinBtns.length; k++) {
+        pinBtns[k].classList.remove('dh-pin-wrong', 'dh-pin-active');
+        pinBtns[k].classList.add('dh-pin-correct');
+      }
+      statusEl.textContent = total + '/' + total;
+      feedbackEl.style.display = 'none';
+      renderAllSummary(callout, hotspots, t('hotspot.quizRevealed', { total: total }, 'Đã hiển thị toàn bộ ' + total + ' điểm đánh dấu.'));
+    }
+
+    retryBtn.addEventListener('click', resetQuiz);
+    revealBtn.addEventListener('click', revealQuiz);
+    el._widgetReveal = revealQuiz;
+    updatePrompt();
+  }
+
+  if (root.EduWidgets && typeof root.EduWidgets.register === 'function') {
+    root.EduWidgets.register('diagram-hotspot', {
+      mount: mountDiagramHotspot,
+      meta: {
+        group: 'universal',
+        title: 'Điểm nóng trên hình / sơ đồ (Diagram Hotspot)',
+        description: 'Khám phá hoặc kiểm tra vị trí trực tiếp trên ảnh/SVG đặt trong slot của widget.',
+        schema: {
+          mode: {
+            type: 'string',
+            enum: ['explore', 'quiz'],
+            default: 'explore',
+            description: 'Chế độ khám phá chi tiết (explore) hoặc đố tìm vị trí trên sơ đồ (quiz).'
+          },
+          title: {
+            type: 'string',
+            description: 'Tiêu đề sơ đồ (tuỳ chọn).'
+          },
+          image: {
+            type: 'string',
+            description: 'Đường dẫn ảnh dự phòng chỉ dùng khi slot bên trong widget không có <img> hoặc <svg>.'
+          },
+          hotspots: {
+            type: 'array',
+            required: true,
+            items: 'object',
+            description: 'Danh sách điểm đánh dấu: [{ id?, x, y, label, detail? }] với toạ độ x, y trong [0..100] (%).'
+          }
+        },
+        configExample: {
+          mode: 'explore',
+          title: 'Cấu trúc tế bào',
+          hotspots: [
+            { id: 'nucleus', x: 50, y: 48, label: 'Nhân tế bào', detail: 'Chứa vật chất di truyền DNA.' },
+            { id: 'mito', x: 72, y: 65, label: 'Ti thể', detail: 'Nhà máy tạo năng lượng ATP.' }
+          ]
+        }
+      }
+    });
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/**
+ * BranchingScenario (v6.0) - Interactive decision-tree / case-study scenario widget.
+ * Supports breadcrumb history navigation, choice feedback banners, styled outcome cards
+ * (optimal / acceptable / risk / end), Back/Restart controls, HTML sanitization, KaTeX,
+ * and safe R-key _widgetReveal hint.
+ */
+(function (root) {
+  'use strict';
+
+  function t(key, vars, fallback) {
+    if (root.EduWidgets && typeof root.EduWidgets.t === 'function') {
+      var res = root.EduWidgets.t(key, vars);
+      if (res !== key) return res;
+    }
+    return fallback != null ? fallback : key;
+  }
+
+  function sanitize(html) {
+    if (root.EduWidgets && typeof root.EduWidgets.sanitizeRichHTML === 'function') {
+      return root.EduWidgets.sanitizeRichHTML(html);
+    }
+    return String(html == null ? '' : html)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderMath(el) {
+    if (typeof root.renderMathInElement === 'function') {
+      try {
+        root.renderMathInElement(el, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+          ],
+          throwOnError: false
+        });
+      } catch (e) { /* ignore KaTeX error */ }
+    }
+  }
+
+  function stripText(html) {
+    return String(html == null ? '' : html).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+  }
+
+  function hasOwn(obj, key) {
+    return Boolean(obj && Object.prototype.hasOwnProperty.call(obj, key));
+  }
+
+  function showErr(el, msg) {
+    if (root.EduWidgets && typeof root.EduWidgets.renderError === 'function') {
+      root.EduWidgets.renderError(el, msg);
+      return;
+    }
+    var box = document.createElement('div');
+    box.className = 'widget-error';
+    box.textContent = msg;
+    el.innerHTML = '';
+    el.appendChild(box);
+  }
+
+  function getOutcomeInfo(outcome) {
+    var kind = String(outcome || 'end').toLowerCase().trim();
+    switch (kind) {
+      case 'optimal':
+        return { cls: 'bs-outcome-optimal', label: t('scenario.outcomeOptimal', null, '✓ Kết quả tối ưu') };
+      case 'acceptable':
+        return { cls: 'bs-outcome-acceptable', label: t('scenario.outcomeAcceptable', null, '≈ Kết quả chấp nhận được') };
+      case 'risk':
+        return { cls: 'bs-outcome-risk', label: t('scenario.outcomeRisk', null, '⚠ Rủi ro / Cần cân nhắc') };
+      default:
+        return { cls: 'bs-outcome-end', label: t('scenario.outcomeEnd', null, '■ Kết thúc tình huống') };
+    }
+  }
+
+  function findOptimalHint(nodes, startId) {
+    var visited = Object.create(null);
+    var queue = [{ id: startId, path: [] }];
+    visited[startId] = true;
+    var outcomeCount = 0;
+
+    while (queue.length > 0) {
+      var cur = queue.shift();
+      var node = nodes[cur.id];
+      if (!node || typeof node !== 'object') continue;
+      var choices = Array.isArray(node.choices) ? node.choices : [];
+      var isEnd = Boolean(node.outcome) || choices.length === 0;
+      if (isEnd) {
+        outcomeCount++;
+        if (String(node.outcome || '').toLowerCase().trim() === 'optimal') {
+          return { found: true, path: cur.path, outcomeCount: outcomeCount };
+        }
+      }
+      for (var i = 0; i < choices.length; i++) {
+        var ch = choices[i];
+        if (!ch || !ch.next || !hasOwn(nodes, ch.next)) continue;
+        if (!visited[ch.next]) {
+          visited[ch.next] = true;
+          queue.push({
+            id: ch.next,
+            path: cur.path.concat([stripText(ch.label || ch.next)])
+          });
+        }
+      }
+    }
+
+    return { found: false, path: [], outcomeCount: outcomeCount };
+  }
+
+  function mountBranchingScenario(el, rawCfg) {
+    var cfg = rawCfg || {};
+    var nodes = cfg.nodes;
+    if (!nodes || typeof nodes !== 'object' || Array.isArray(nodes)) {
+      showErr(el, t('scenario.invalidConfig', null, 'Cấu hình branching-scenario thiếu start hoặc node không hợp lệ.'));
+      return;
+    }
+
+    var startId = cfg.start != null && String(cfg.start).trim() !== ''
+      ? String(cfg.start).trim()
+      : (hasOwn(nodes, 'start') ? 'start' : '');
+
+    if (!startId || !hasOwn(nodes, startId) || !nodes[startId] || typeof nodes[startId] !== 'object') {
+      showErr(el, t('scenario.invalidConfig', null, 'Cấu hình branching-scenario thiếu start hoặc node không hợp lệ.'));
+      return;
+    }
+
+    var title = cfg.title != null ? String(cfg.title).trim() : '';
+
+    el.classList.add('branching-scenario', '_revealable');
+    el.innerHTML = '';
+
+    var wrapper = document.createElement('div');
+    wrapper.className = 'bs-wrapper';
+
+    if (title) {
+      var titleEl = document.createElement('div');
+      titleEl.className = 'bs-title';
+      titleEl.innerHTML = sanitize(title);
+      wrapper.appendChild(titleEl);
+    }
+
+    var breadcrumbsEl = document.createElement('div');
+    breadcrumbsEl.className = 'bs-breadcrumbs';
+    wrapper.appendChild(breadcrumbsEl);
+
+    var feedbackEl = document.createElement('div');
+    feedbackEl.className = 'bs-feedback';
+    feedbackEl.style.display = 'none';
+    wrapper.appendChild(feedbackEl);
+
+    var nodeEl = document.createElement('div');
+    nodeEl.className = 'bs-node';
+    wrapper.appendChild(nodeEl);
+
+    var hintEl = document.createElement('div');
+    hintEl.className = 'bs-reveal-hint';
+    hintEl.style.display = 'none';
+    wrapper.appendChild(hintEl);
+
+    var controlsEl = document.createElement('div');
+    controlsEl.className = 'bs-controls';
+
+    var backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'bs-btn bs-back-btn';
+    backBtn.textContent = t('scenario.back', null, '← Quay lại');
+
+    var restartBtn = document.createElement('button');
+    restartBtn.type = 'button';
+    restartBtn.className = 'bs-btn bs-restart-btn';
+    restartBtn.textContent = t('scenario.restart', null, '↺ Bắt đầu lại');
+
+    controlsEl.appendChild(backBtn);
+    controlsEl.appendChild(restartBtn);
+    wrapper.appendChild(controlsEl);
+
+    el.appendChild(wrapper);
+
+    var history = [{ nodeId: startId, feedback: null }];
+    var hintShown = false;
+
+    function render() {
+      var currentEntry = history[history.length - 1];
+      var node = nodes[currentEntry.nodeId];
+
+      // 1. Breadcrumbs
+      breadcrumbsEl.innerHTML = '';
+      for (var h = 0; h < history.length; h++) {
+        (function (stepIdx) {
+          var entry = history[stepIdx];
+          var hNode = nodes[entry.nodeId] || {};
+          var labelText = hNode.badge
+            ? stripText(hNode.badge)
+            : t('scenario.step', { index: stepIdx + 1 }, 'Bước ' + (stepIdx + 1));
+
+          var crumb = document.createElement('button');
+          crumb.type = 'button';
+          crumb.className = stepIdx === history.length - 1 ? 'bs-crumb bs-crumb-active' : 'bs-crumb';
+          crumb.textContent = labelText;
+          crumb.disabled = stepIdx === history.length - 1;
+          crumb.addEventListener('click', function () {
+            if (stepIdx < history.length - 1) {
+              history = history.slice(0, stepIdx + 1);
+              render();
+            }
+          });
+          breadcrumbsEl.appendChild(crumb);
+
+          if (stepIdx < history.length - 1) {
+            var sep = document.createElement('span');
+            sep.className = 'bs-crumb-sep';
+            sep.textContent = '›';
+            breadcrumbsEl.appendChild(sep);
+          }
+        })(h);
+      }
+
+      // 2. Previous choice feedback banner
+      if (currentEntry.feedback) {
+        feedbackEl.style.display = 'block';
+        feedbackEl.innerHTML = sanitize(currentEntry.feedback);
+      } else {
+        feedbackEl.style.display = 'none';
+        feedbackEl.innerHTML = '';
+      }
+
+      // 3. Current node card
+      nodeEl.innerHTML = '';
+      if (!node || typeof node !== 'object') {
+        var errDiv = document.createElement('div');
+        errDiv.className = 'widget-error';
+        errDiv.textContent = t('scenario.invalidConfig', null, 'Cấu hình branching-scenario thiếu start hoặc node không hợp lệ.');
+        nodeEl.appendChild(errDiv);
+      } else {
+        if (node.badge) {
+          var badgeEl = document.createElement('div');
+          badgeEl.className = 'bs-node-badge';
+          badgeEl.innerHTML = sanitize(node.badge);
+          nodeEl.appendChild(badgeEl);
+        }
+
+        var textEl = document.createElement('div');
+        textEl.className = 'bs-node-text';
+        textEl.innerHTML = sanitize(node.text || '');
+        nodeEl.appendChild(textEl);
+
+        var choices = Array.isArray(node.choices) ? node.choices : [];
+        var isOutcome = Boolean(node.outcome) || choices.length === 0;
+
+        if (isOutcome) {
+          var outInfo = getOutcomeInfo(node.outcome);
+          var outCard = document.createElement('div');
+          outCard.className = 'bs-outcome ' + outInfo.cls;
+          outCard.textContent = outInfo.label;
+          nodeEl.appendChild(outCard);
+        } else {
+          var choicesBox = document.createElement('div');
+          choicesBox.className = 'bs-choices';
+          for (var c = 0; c < choices.length; c++) {
+            (function (choice) {
+              if (!choice) return;
+              var btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'bs-choice-btn';
+              btn.innerHTML = sanitize(choice.label || '');
+              btn.addEventListener('click', function () {
+                if (!choice.next || !hasOwn(nodes, choice.next)) {
+                  showErr(nodeEl, t('scenario.invalidConfig', null, 'Cấu hình branching-scenario thiếu start hoặc node không hợp lệ.'));
+                  return;
+                }
+                history.push({
+                  nodeId: String(choice.next),
+                  feedback: choice.feedback != null && String(choice.feedback).trim() !== '' ? String(choice.feedback) : null
+                });
+                render();
+              });
+              choicesBox.appendChild(btn);
+            })(choices[c]);
+          }
+          nodeEl.appendChild(choicesBox);
+        }
+      }
+
+      // 4. Controls
+      backBtn.disabled = history.length <= 1;
+      restartBtn.disabled = history.length <= 1;
+
+      renderMath(wrapper);
+    }
+
+    backBtn.addEventListener('click', function () {
+      if (history.length <= 1) return;
+      history.pop();
+      render();
+    });
+
+    restartBtn.addEventListener('click', function () {
+      history = [{ nodeId: startId, feedback: null }];
+      hintShown = false;
+      hintEl.style.display = 'none';
+      hintEl.textContent = '';
+      render();
+    });
+
+    el._widgetReveal = function () {
+      if (hintShown) return;
+      hintShown = true;
+      var info = findOptimalHint(nodes, startId);
+      hintEl.style.display = 'block';
+      if (info.found && info.path.length > 0) {
+        hintEl.textContent = t('scenario.revealHint', { hint: info.path.join(' → ') }, 'Gợi ý nhánh tối ưu: ' + info.path.join(' → '));
+      } else {
+        hintEl.textContent = t('scenario.noOptimalHint', { count: info.outcomeCount }, 'Tình huống có ' + info.outcomeCount + ' nút kết thúc để khám phá.');
+      }
+    };
+
+    render();
+  }
+
+  if (root.EduWidgets && typeof root.EduWidgets.register === 'function') {
+    root.EduWidgets.register('branching-scenario', {
+      mount: mountBranchingScenario,
+      meta: {
+        group: 'universal',
+        title: 'Tình huống phân nhánh (Branching Scenario)',
+        description: 'Cây quyết định tương tác theo từng bước với phản hồi lựa chọn, dấu vết hành trình và thẻ kết quả.',
+        schema: {
+          title: {
+            type: 'string',
+            description: 'Tiêu đề tình huống (tuỳ chọn).'
+          },
+          start: {
+            type: 'string',
+            required: true,
+            description: 'ID của nút khởi đầu trong object nodes.'
+          },
+          nodes: {
+            type: 'object',
+            required: true,
+            description: 'Bản đồ nút { [id]: { text, badge?, choices?: [{ label, next, feedback? }], outcome?: "optimal"|"acceptable"|"risk"|"end" } }.'
+          }
+        },
+        configExample: {
+          title: 'Xử lý sự cố máy chủ web',
+          start: 's1',
+          nodes: {
+            s1: {
+              badge: 'Triệu chứng',
+              text: 'API trả về lỗi 502 Bad Gateway sau khi triển khai bản mới.',
+              choices: [
+                { label: 'Kiểm tra log container & healthcheck', next: 's2_ok', feedback: 'Phát hiện cổng lắng nghe bị sai cấu hình.' },
+                { label: 'Khởi động lại toàn bộ database', next: 's2_risk', feedback: 'Gây gián đoạn thêm cho các dịch vụ khác.' }
+              ]
+            },
+            s2_ok: { badge: 'Kết thúc', text: 'Sửa cổng healthcheck và khôi phục 100% lưu lượng.', outcome: 'optimal' },
+            s2_risk: { badge: 'Kết thúc', text: 'Downtime kéo dài vì khởi động lại nhầm thành phần.', outcome: 'risk' }
+          }
+        }
+      }
+    });
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/**
+ * ParametricPlot (v6.0) - Interactive mathematical & scientific SVG curve plotter.
+ * Depends on EduMathExpr (safe AST parser/evaluator, zero eval/Function).
+ * Supports multi-curve sampling (120 pts/curve, NaN/asymptote path breaks), interactive sliders,
+ * markers with dashed axis projections, live readout chips, legend, Reset, KaTeX, and theme CSS tokens.
+ */
+(function (root) {
+  'use strict';
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var SAMPLES = 120;
+  var VIEW_W = 600;
+  var VIEW_H = 280;
+  var PAD_L = 54;
+  var PAD_R = 18;
+  var PAD_T = 18;
+  var PAD_B = 38;
+  var PLOT_W = VIEW_W - PAD_L - PAD_R;
+  var PLOT_H = VIEW_H - PAD_T - PAD_B;
+  var clipSeq = 0;
+
+  function t(key, vars, fallback) {
+    if (root.EduWidgets && typeof root.EduWidgets.t === 'function') {
+      var res = root.EduWidgets.t(key, vars);
+      if (res !== key) return res;
+    }
+    return fallback != null ? fallback : key;
+  }
+
+  function sanitize(html) {
+    if (root.EduWidgets && typeof root.EduWidgets.sanitizeRichHTML === 'function') {
+      return root.EduWidgets.sanitizeRichHTML(html);
+    }
+    return String(html == null ? '' : html)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderMath(el) {
+    if (typeof root.renderMathInElement === 'function') {
+      try {
+        root.renderMathInElement(el, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '\\(', right: '\\)', display: false }
+          ],
+          throwOnError: false
+        });
+      } catch (e) { /* ignore KaTeX error */ }
+    }
+  }
+
+  function hasOwn(obj, key) {
+    return Boolean(obj && Object.prototype.hasOwnProperty.call(obj, key));
+  }
+
+  function showErr(el, msg) {
+    if (root.EduWidgets && typeof root.EduWidgets.renderError === 'function') {
+      root.EduWidgets.renderError(el, msg);
+      return;
+    }
+    var box = document.createElement('div');
+    box.className = 'widget-error';
+    box.textContent = msg;
+    el.innerHTML = '';
+    el.appendChild(box);
+  }
+
+  function getMathExpr() {
+    if (root.EduMathExpr && typeof root.EduMathExpr.parse === 'function' && typeof root.EduMathExpr.evaluate === 'function') {
+      return root.EduMathExpr;
+    }
+    if (root.EduWidgets && root.EduWidgets.MathExpr && typeof root.EduWidgets.MathExpr.parse === 'function') {
+      return root.EduWidgets.MathExpr;
+    }
+    return null;
+  }
+
+  function normalizeColor(c) {
+    var key = String(c || 'accent').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (key === 'accent2' || key === 'signal1' || key === 'signal0') return key;
+    return 'accent';
+  }
+
+  function parseRange(raw, fallback) {
+    var src = raw !== undefined ? raw : fallback;
+    if (!Array.isArray(src) || src.length !== 2) return null;
+    var lo = Number(src[0]);
+    var hi = Number(src[1]);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return null;
+    return [lo, hi];
+  }
+
+  function computeTicks(min, max, maxTicks) {
+    var span = max - min;
+    if (!Number.isFinite(span) || span <= 0) return [min, max];
+    var target = maxTicks || 6;
+    var rawStep = span / target;
+    var pow10 = Math.pow(10, Math.floor(Math.log10(rawStep)));
+    var norm = rawStep / pow10;
+    var niceNorm;
+    if (norm <= 1.2) niceNorm = 1;
+    else if (norm <= 2.4) niceNorm = 2;
+    else if (norm <= 5.5) niceNorm = 5;
+    else niceNorm = 10;
+    var step = niceNorm * pow10;
+
+    var startIdx = Math.ceil((min - step * 1e-9) / step);
+    var endIdx = Math.floor((max + step * 1e-9) / step);
+    var ticks = [];
+    for (var i = startIdx; i <= endIdx && ticks.length < 16; i++) {
+      var val = i * step;
+      if (Math.abs(val) < step * 1e-9) val = 0;
+      ticks.push(val);
+    }
+    return ticks;
+  }
+
+  function formatNum(v, decimals) {
+    if (!Number.isFinite(v)) return '—';
+    var clean = Math.abs(v) < 1e-12 ? 0 : v;
+    if (typeof decimals === 'number' && Number.isInteger(decimals) && decimals >= 0 && decimals <= 8) {
+      return clean.toFixed(decimals);
+    }
+    if (clean !== 0 && (Math.abs(clean) >= 1e5 || Math.abs(clean) < 1e-3)) {
+      return clean.toExponential(2);
+    }
+    return String(Number(clean.toFixed(4)));
+  }
+
+  function formatTick(v) {
+    if (!Number.isFinite(v)) return '';
+    var clean = Math.abs(v) < 1e-12 ? 0 : v;
+    if (clean !== 0 && (Math.abs(clean) >= 1e4 || Math.abs(clean) < 1e-3)) {
+      return clean.toExponential(1);
+    }
+    return String(Number(clean.toFixed(3)));
+  }
+
+  function svgEl(tag, attrs, text) {
+    var node = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      var keys = Object.keys(attrs);
+      for (var i = 0; i < keys.length; i++) {
+        node.setAttribute(keys[i], String(attrs[keys[i]]));
+      }
+    }
+    if (text !== undefined) node.textContent = String(text);
+    return node;
+  }
+
+  function mountParametricPlot(el, rawCfg) {
+    var MathExpr = getMathExpr();
+    if (!MathExpr) {
+      showErr(el, t('plot.missingMathExpr', null, 'Thiếu thư viện EduMathExpr cho parametric-plot.'));
+      return;
+    }
+
+    var cfg = rawCfg || {};
+    var xRange = parseRange(cfg.xRange, [-5, 5]);
+    var yRange = parseRange(cfg.yRange, [-5, 5]);
+    if (!xRange || !yRange) {
+      showErr(el, t('plot.invalidConfig', { error: 'xRange / yRange' }, 'Cấu hình parametric-plot không hợp lệ: xRange / yRange'));
+      return;
+    }
+
+    var rawCurves = Array.isArray(cfg.curves) ? cfg.curves : [];
+    if (rawCurves.length === 0) {
+      showErr(el, t('plot.invalidConfig', { error: 'curves' }, 'Cấu hình parametric-plot không hợp lệ: curves'));
+      return;
+    }
+
+    var parsedCurves = [];
+    var parsedMarkers = [];
+    var parsedReadouts = [];
+    var params = [];
+    var paramValues = {};
+
+    try {
+      var rawParams = Array.isArray(cfg.params) ? cfg.params : [];
+      for (var pi = 0; pi < rawParams.length; pi++) {
+        var p = rawParams[pi] || {};
+        var pName = String(p.name || '').trim();
+        if (!MathExpr.isSafeIdent(pName)) {
+          throw new Error('Invalid parameter name: ' + pName);
+        }
+        var pMin = Number(p.min != null ? p.min : 0);
+        var pMax = Number(p.max != null ? p.max : 10);
+        var pStep = Number(p.step != null ? p.step : (pMax - pMin) / 100);
+        var pDef = Number(p.value != null ? p.value : (pMin + pMax) / 2);
+        if (!Number.isFinite(pMin) || !Number.isFinite(pMax) || pMax <= pMin || !Number.isFinite(pStep) || pStep <= 0) {
+          throw new Error('Invalid bounds for parameter ' + pName);
+        }
+        if (!Number.isFinite(pDef)) pDef = pMin;
+        pDef = Math.max(pMin, Math.min(pMax, pDef));
+
+        params.push({
+          name: pName,
+          label: p.label != null ? String(p.label) : pName,
+          min: pMin,
+          max: pMax,
+          step: pStep,
+          defaultVal: pDef,
+          unit: p.unit != null ? String(p.unit) : ''
+        });
+        paramValues[pName] = pDef;
+      }
+
+      for (var ci = 0; ci < rawCurves.length; ci++) {
+        var c = rawCurves[ci] || {};
+        if (!c.expr || typeof c.expr !== 'string') {
+          throw new Error('Curve #' + (ci + 1) + ' missing expr');
+        }
+        parsedCurves.push({
+          ast: MathExpr.parse(c.expr),
+          label: c.label != null ? String(c.label) : '',
+          color: normalizeColor(c.color),
+          dashed: Boolean(c.dashed)
+        });
+      }
+
+      var rawMarkers = Array.isArray(cfg.markers) ? cfg.markers : [];
+      for (var mi = 0; mi < rawMarkers.length; mi++) {
+        var m = rawMarkers[mi] || {};
+        if (!m.xExpr || !m.yExpr) {
+          throw new Error('Marker #' + (mi + 1) + ' missing xExpr/yExpr');
+        }
+        parsedMarkers.push({
+          xAst: MathExpr.parse(String(m.xExpr)),
+          yAst: MathExpr.parse(String(m.yExpr)),
+          label: m.label != null ? String(m.label) : '',
+          color: normalizeColor(m.color || 'accent2')
+        });
+      }
+
+      var rawReadouts = Array.isArray(cfg.readout) ? cfg.readout : [];
+      for (var ri = 0; ri < rawReadouts.length; ri++) {
+        var r = rawReadouts[ri] || {};
+        if (!r.expr || typeof r.expr !== 'string') {
+          throw new Error('Readout #' + (ri + 1) + ' missing expr');
+        }
+        parsedReadouts.push({
+          label: r.label != null ? String(r.label) : r.expr,
+          ast: MathExpr.parse(r.expr),
+          unit: r.unit != null ? String(r.unit) : '',
+          decimals: r.decimals
+        });
+      }
+    } catch (err) {
+      var msg = err && err.message ? err.message : String(err);
+      showErr(el, t('plot.invalidConfig', { error: msg }, 'Cấu hình parametric-plot không hợp lệ: ' + msg));
+      return;
+    }
+
+    var xmin = xRange[0];
+    var xmax = xRange[1];
+    var ymin = yRange[0];
+    var ymax = yRange[1];
+    var ySpan = ymax - ymin;
+
+    function mapX(x) {
+      return PAD_L + ((x - xmin) / (xmax - xmin)) * PLOT_W;
+    }
+
+    function mapY(y) {
+      return PAD_T + ((ymax - y) / (ymax - ymin)) * PLOT_H;
+    }
+
+    el.classList.add('parametric-plot');
+    el.innerHTML = '';
+
+    var wrapper = document.createElement('div');
+    wrapper.className = 'pp-wrapper';
+
+    var hasLegend = parsedCurves.some(function (c) { return c.label !== ''; });
+    if (cfg.title || hasLegend) {
+      var topBar = document.createElement('div');
+      topBar.className = 'pp-topbar';
+      if (cfg.title) {
+        var titleEl = document.createElement('div');
+        titleEl.className = 'pp-title';
+        titleEl.innerHTML = sanitize(cfg.title);
+        topBar.appendChild(titleEl);
+      }
+      if (hasLegend) {
+        var legendEl = document.createElement('div');
+        legendEl.className = 'pp-legend';
+        for (var li = 0; li < parsedCurves.length; li++) {
+          var lc = parsedCurves[li];
+          if (!lc.label) continue;
+          var item = document.createElement('span');
+          item.className = 'pp-legend-item';
+          var swatch = document.createElement('span');
+          swatch.className = 'pp-legend-swatch pp-color-' + lc.color + (lc.dashed ? ' pp-dashed' : '');
+          var lbl = document.createElement('span');
+          lbl.innerHTML = sanitize(lc.label);
+          item.appendChild(swatch);
+          item.appendChild(lbl);
+          legendEl.appendChild(item);
+        }
+        topBar.appendChild(legendEl);
+      }
+      wrapper.appendChild(topBar);
+    }
+
+    var svgWrap = document.createElement('div');
+    svgWrap.className = 'pp-svg-wrap';
+    var svg = svgEl('svg', {
+      viewBox: '0 0 ' + VIEW_W + ' ' + VIEW_H,
+      class: 'pp-svg',
+      role: 'img',
+      'aria-label': cfg.title ? String(cfg.title).replace(/<[^>]*>/g, '') : 'Parametric plot'
+    });
+
+    var clipId = 'pp-clip-' + (++clipSeq);
+    var defs = svgEl('defs');
+    var clipPath = svgEl('clipPath', { id: clipId });
+    clipPath.appendChild(svgEl('rect', { x: PAD_L, y: PAD_T, width: PLOT_W, height: PLOT_H }));
+    defs.appendChild(clipPath);
+    svg.appendChild(defs);
+
+    var gridGroup = svgEl('g', { class: 'pp-grid-layer' });
+    var xTicks = computeTicks(xmin, xmax, 6);
+    var yTicks = computeTicks(ymin, ymax, 5);
+
+    var yAxisPx = ymin <= 0 && ymax >= 0 ? mapY(0) : (PAD_T + PLOT_H);
+    var xAxisPx = xmin <= 0 && xmax >= 0 ? mapX(0) : PAD_L;
+
+    // Frame border
+    gridGroup.appendChild(svgEl('rect', {
+      x: PAD_L,
+      y: PAD_T,
+      width: PLOT_W,
+      height: PLOT_H,
+      class: 'pp-plot-frame'
+    }));
+
+    for (var xi = 0; xi < xTicks.length; xi++) {
+      var tx = xTicks[xi];
+      var px = mapX(tx);
+      gridGroup.appendChild(svgEl('line', {
+        x1: px.toFixed(2),
+        y1: PAD_T,
+        x2: px.toFixed(2),
+        y2: PAD_T + PLOT_H,
+        class: 'pp-grid-line'
+      }));
+      gridGroup.appendChild(svgEl('text', {
+        x: px.toFixed(2),
+        y: PAD_T + PLOT_H + 14,
+        'text-anchor': 'middle',
+        class: 'pp-tick-label'
+      }, formatTick(tx)));
+    }
+
+    for (var yi = 0; yi < yTicks.length; yi++) {
+      var ty = yTicks[yi];
+      var py = mapY(ty);
+      gridGroup.appendChild(svgEl('line', {
+        x1: PAD_L,
+        y1: py.toFixed(2),
+        x2: PAD_L + PLOT_W,
+        y2: py.toFixed(2),
+        class: 'pp-grid-line'
+      }));
+      gridGroup.appendChild(svgEl('text', {
+        x: PAD_L - 6,
+        y: (py + 4).toFixed(2),
+        'text-anchor': 'end',
+        class: 'pp-tick-label'
+      }, formatTick(ty)));
+    }
+
+    // Axes
+    gridGroup.appendChild(svgEl('line', {
+      x1: PAD_L,
+      y1: yAxisPx.toFixed(2),
+      x2: PAD_L + PLOT_W,
+      y2: yAxisPx.toFixed(2),
+      class: 'pp-axis-line'
+    }));
+    gridGroup.appendChild(svgEl('line', {
+      x1: xAxisPx.toFixed(2),
+      y1: PAD_T,
+      x2: xAxisPx.toFixed(2),
+      y2: PAD_T + PLOT_H,
+      class: 'pp-axis-line'
+    }));
+
+    if (cfg.xLabel) {
+      gridGroup.appendChild(svgEl('text', {
+        x: PAD_L + PLOT_W / 2,
+        y: VIEW_H - 5,
+        'text-anchor': 'middle',
+        class: 'pp-axis-label'
+      }, String(cfg.xLabel)));
+    }
+    if (cfg.yLabel) {
+      var yLblX = 14;
+      var yLblY = PAD_T + PLOT_H / 2;
+      gridGroup.appendChild(svgEl('text', {
+        x: yLblX,
+        y: yLblY,
+        'text-anchor': 'middle',
+        transform: 'rotate(-90 ' + yLblX + ' ' + yLblY + ')',
+        class: 'pp-axis-label'
+      }, String(cfg.yLabel)));
+    }
+    svg.appendChild(gridGroup);
+
+    var curvesLayer = svgEl('g', {
+      class: 'pp-curves-layer',
+      'clip-path': 'url(#' + clipId + ')'
+    });
+    var curvePaths = [];
+    for (var cIdx = 0; cIdx < parsedCurves.length; cIdx++) {
+      var curveSpec = parsedCurves[cIdx];
+      var cls = 'pp-curve pp-color-' + curveSpec.color + (curveSpec.dashed ? ' pp-dashed' : '');
+      var pathNode = svgEl('path', { class: cls, d: '' });
+      curvesLayer.appendChild(pathNode);
+      curvePaths.push(pathNode);
+    }
+    svg.appendChild(curvesLayer);
+
+    var markersLayer = svgEl('g', { class: 'pp-markers-layer' });
+    svg.appendChild(markersLayer);
+
+    svgWrap.appendChild(svg);
+    wrapper.appendChild(svgWrap);
+
+    var sliderControls = [];
+    if (params.length > 0) {
+      var slidersGrid = document.createElement('div');
+      slidersGrid.className = 'pp-sliders';
+
+      for (var sIdx = 0; sIdx < params.length; sIdx++) {
+        (function (param) {
+          var row = document.createElement('div');
+          row.className = 'pp-slider-row';
+
+          var topRow = document.createElement('div');
+          topRow.className = 'pp-slider-head';
+
+          var lblEl = document.createElement('label');
+          lblEl.className = 'pp-slider-label';
+          lblEl.innerHTML = sanitize(param.label);
+
+          var valEl = document.createElement('span');
+          valEl.className = 'pp-slider-val';
+          valEl.textContent = formatNum(param.defaultVal) + (param.unit ? ' ' + param.unit : '');
+
+          topRow.appendChild(lblEl);
+          topRow.appendChild(valEl);
+
+          var rangeInput = document.createElement('input');
+          rangeInput.type = 'range';
+          rangeInput.className = 'pp-slider-input';
+          rangeInput.min = String(param.min);
+          rangeInput.max = String(param.max);
+          rangeInput.step = String(param.step);
+          rangeInput.value = String(param.defaultVal);
+          rangeInput.dataset.param = param.name;
+          rangeInput.setAttribute('aria-label', param.label.replace(/<[^>]*>/g, ''));
+
+          rangeInput.addEventListener('input', function () {
+            var numVal = Number(rangeInput.value);
+            if (!Number.isFinite(numVal)) return;
+            paramValues[param.name] = numVal;
+            valEl.textContent = formatNum(numVal) + (param.unit ? ' ' + param.unit : '');
+            updatePlot();
+          });
+
+          row.appendChild(topRow);
+          row.appendChild(rangeInput);
+          slidersGrid.appendChild(row);
+          sliderControls.push({ param: param, input: rangeInput, valEl: valEl });
+        })(params[sIdx]);
+      }
+
+      wrapper.appendChild(slidersGrid);
+    }
+
+    var readoutValueEls = [];
+    if (parsedReadouts.length > 0 || params.length > 0) {
+      var footer = document.createElement('div');
+      footer.className = 'pp-footer';
+
+      var readoutsWrap = document.createElement('div');
+      readoutsWrap.className = 'pp-readouts';
+
+      for (var rIdx = 0; rIdx < parsedReadouts.length; rIdx++) {
+        var rSpec = parsedReadouts[rIdx];
+        var chip = document.createElement('div');
+        chip.className = 'pp-readout-chip';
+
+        var rLbl = document.createElement('span');
+        rLbl.className = 'pp-readout-label';
+        rLbl.innerHTML = sanitize(rSpec.label) + ': ';
+
+        var rVal = document.createElement('span');
+        rVal.className = 'pp-readout-val';
+
+        chip.appendChild(rLbl);
+        chip.appendChild(rVal);
+        readoutsWrap.appendChild(chip);
+        readoutValueEls.push({ spec: rSpec, valEl: rVal });
+      }
+      footer.appendChild(readoutsWrap);
+
+      if (params.length > 0) {
+        var resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'pp-reset-btn';
+        resetBtn.textContent = t('plot.reset', null, '↺ Đặt lại');
+        resetBtn.addEventListener('click', function () {
+          for (var i = 0; i < sliderControls.length; i++) {
+            var sc = sliderControls[i];
+            paramValues[sc.param.name] = sc.param.defaultVal;
+            sc.input.value = String(sc.param.defaultVal);
+            sc.valEl.textContent = formatNum(sc.param.defaultVal) + (sc.param.unit ? ' ' + sc.param.unit : '');
+          }
+          updatePlot();
+        });
+        footer.appendChild(resetBtn);
+      }
+
+      wrapper.appendChild(footer);
+    }
+
+    el.appendChild(wrapper);
+
+    function buildCurvePath(ast) {
+      var vars = Object.assign({}, paramValues);
+      var setX = !hasOwn(paramValues, 'x');
+      var setT = !hasOwn(paramValues, 't');
+      var cmds = [];
+      var penDown = false;
+      var prevY = null;
+
+      for (var i = 0; i < SAMPLES; i++) {
+        var x = xmin + (i / (SAMPLES - 1)) * (xmax - xmin);
+        if (setX) vars.x = x;
+        if (setT) vars.t = x;
+
+        var y = MathExpr.evaluate(ast, vars);
+        var inReasonableBounds = Number.isFinite(y) && y >= ymin - 2 * ySpan && y <= ymax + 2 * ySpan;
+
+        if (!inReasonableBounds) {
+          penDown = false;
+          prevY = null;
+          continue;
+        }
+
+        if (penDown && prevY !== null && Math.abs(y - prevY) > 1.5 * ySpan) {
+          penDown = false;
+        }
+
+        var sx = mapX(x);
+        var sy = mapY(y);
+        if (!penDown) {
+          cmds.push('M ' + sx.toFixed(2) + ' ' + sy.toFixed(2));
+          penDown = true;
+        } else {
+          cmds.push('L ' + sx.toFixed(2) + ' ' + sy.toFixed(2));
+        }
+        prevY = y;
+      }
+
+      return cmds.join(' ');
+    }
+
+    function updatePlot() {
+      // 1. Curves
+      for (var i = 0; i < parsedCurves.length; i++) {
+        var d = buildCurvePath(parsedCurves[i].ast);
+        curvePaths[i].setAttribute('d', d);
+      }
+
+      // 2. Markers
+      while (markersLayer.firstChild) {
+        markersLayer.removeChild(markersLayer.firstChild);
+      }
+      for (var mIdx = 0; mIdx < parsedMarkers.length; mIdx++) {
+        var mk = parsedMarkers[mIdx];
+        var mx = MathExpr.evaluate(mk.xAst, paramValues);
+        var my = MathExpr.evaluate(mk.yAst, paramValues);
+        if (!Number.isFinite(mx) || !Number.isFinite(my)) continue;
+        if (mx < xmin - 0.02 * (xmax - xmin) || mx > xmax + 0.02 * (xmax - xmin)) continue;
+        if (my < ymin - 0.02 * ySpan || my > ymax + 0.02 * ySpan) continue;
+
+        var px = mapX(mx);
+        var py = mapY(my);
+        var cCls = 'pp-color-' + mk.color;
+
+        markersLayer.appendChild(svgEl('line', {
+          x1: px.toFixed(2),
+          y1: py.toFixed(2),
+          x2: px.toFixed(2),
+          y2: yAxisPx.toFixed(2),
+          class: 'pp-proj-line ' + cCls
+        }));
+        markersLayer.appendChild(svgEl('line', {
+          x1: px.toFixed(2),
+          y1: py.toFixed(2),
+          x2: xAxisPx.toFixed(2),
+          y2: py.toFixed(2),
+          class: 'pp-proj-line ' + cCls
+        }));
+        markersLayer.appendChild(svgEl('circle', {
+          cx: px.toFixed(2),
+          cy: py.toFixed(2),
+          r: '4.5',
+          class: 'pp-marker-dot ' + cCls
+        }));
+
+        if (mk.label) {
+          var nearRight = px > PAD_L + PLOT_W - 75;
+          var nearTop = py < PAD_T + 20;
+          var lblX = nearRight ? px - 8 : px + 8;
+          var lblY = nearTop ? py + 15 : py - 8;
+          markersLayer.appendChild(svgEl('text', {
+            x: lblX.toFixed(2),
+            y: lblY.toFixed(2),
+            'text-anchor': nearRight ? 'end' : 'start',
+            class: 'pp-marker-label ' + cCls
+          }, mk.label));
+        }
+      }
+
+      // 3. Readout chips
+      for (var ri = 0; ri < readoutValueEls.length; ri++) {
+        var rItem = readoutValueEls[ri];
+        var val = MathExpr.evaluate(rItem.spec.ast, paramValues);
+        var formatted = formatNum(val, rItem.spec.decimals);
+        rItem.valEl.textContent = formatted + (rItem.spec.unit && Number.isFinite(val) ? ' ' + rItem.spec.unit : '');
+      }
+    }
+
+    updatePlot();
+    renderMath(wrapper);
+  }
+
+  if (root.EduWidgets && typeof root.EduWidgets.register === 'function') {
+    root.EduWidgets.register('parametric-plot', {
+      mount: mountParametricPlot,
+      meta: {
+        group: 'universal',
+        title: 'Đồ thị tham số tương tác (Parametric Plot)',
+        description: 'Vẽ đồ thị hàm số SVG trực tiếp từ biểu thức toán học với thanh trượt tham số, điểm đánh dấu và bảng đọc giá trị tức thời.',
+        schema: {
+          title: { type: 'string', description: 'Tiêu đề đồ thị (tuỳ chọn).' },
+          xRange: { type: 'array', items: 'number', default: [-5, 5], description: 'Khoảng trục hoành [xmin, xmax].' },
+          yRange: { type: 'array', items: 'number', default: [-5, 5], description: 'Khoảng trục tung [ymin, ymax].' },
+          xLabel: { type: 'string', description: 'Nhãn trục X.' },
+          yLabel: { type: 'string', description: 'Nhãn trục Y.' },
+          params: {
+            type: 'array',
+            items: 'object',
+            description: 'Danh sách thanh trượt tham số: [{ name, label?, min, max, step, value, unit? }].'
+          },
+          curves: {
+            type: 'array',
+            required: true,
+            items: 'object',
+            description: 'Danh sách đường cong: [{ expr, label?, color?: "accent"|"accent2"|"signal1"|"signal0", dashed?: boolean }].'
+          },
+          markers: {
+            type: 'array',
+            items: 'object',
+            description: 'Điểm đánh dấu động: [{ xExpr, yExpr, label?, color? }].'
+          },
+          readout: {
+            type: 'array',
+            items: 'object',
+            description: 'Thẻ đọc giá trị tức thời: [{ label, expr, unit?, decimals? }].'
+          }
+        },
+        configExample: {
+          title: 'Sóng điều hoà y = A·sin(ωx)',
+          xRange: [0, 6.28],
+          yRange: [-3, 3],
+          xLabel: 'x (rad)',
+          yLabel: 'y',
+          params: [
+            { name: 'A', label: 'Biên độ A', min: 0.5, max: 2.5, step: 0.1, value: 1.5 },
+            { name: 'w', label: 'Tần số ω', min: 1, max: 4, step: 0.5, value: 2 }
+          ],
+          curves: [{ expr: 'A*sin(w*x)', label: 'A·sin(ωx)', color: 'accent' }],
+          readout: [{ label: 'Đỉnh', expr: 'A', decimals: 2 }]
+        }
+      }
+    });
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <!-- PACK:universal:END -->
 
   <!-- PACK:dtso:START -->
   <!-- Digital Electronics (DTSO) Interactive Widgets -->

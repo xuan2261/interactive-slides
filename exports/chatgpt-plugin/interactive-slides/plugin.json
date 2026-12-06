@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "interactive-slides",
-  "version": "5.3.1",
+  "version": "6.0.0",
   "description": "Convert PPTX, PDF, or Markdown lecture notes for any subject (STEM, Economics, Law, History, Medicine, Languages, Military, and Digital Electronics) into 100% offline interactive HTML5 Reveal.js slides.",
   "author": {
     "name": "Interactive Slides Team"
@@ -20,7 +20,7 @@
       "interface": {
         "displayName": "Interactive Slides",
         "shortDescription": "Create 100% offline interactive HTML5 Reveal.js lectures for any subject from PPTX, PDF, or Markdown",
-        "longDescription": "Convert PowerPoint, PDF, or Markdown lecture notes across STEM, Economics, Law, History, Medicine, Languages, Military Studies, and Digital Electronics into a single offline HTML5 Reveal.js 5.2 presentation with Chalkboard, bilingual UI (vi/en), quizzes (MCQ/TF/Fill with numeric tolerance), random picker (numbers or custom teams), optional KaTeX math, and tree-shaken domain widget packs.",
+        "longDescription": "Convert PowerPoint, PDF, or Markdown lecture notes across STEM, Economics, Law, History, Medicine, Languages, Military Studies, and Digital Electronics into a single offline HTML5 Reveal.js 5.2 presentation with Chalkboard, bilingual UI (vi/en), quizzes (MCQ/TF/Fill/Cloze with numeric tolerance), random picker, optional KaTeX math, and tree-shaken Universal & DTSo widget packs.",
         "developerName": "Interactive Slides Team",
         "category": "Education",
         "capabilities": [

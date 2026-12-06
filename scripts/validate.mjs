@@ -452,6 +452,23 @@ function extractTopLevelSectionRanges(html) {
   return ranges;
 }
 
+/** Extract non-empty accepted answer values from a single cloze blank entry */
+function extractClozeBlankAnswers(entry) {
+  let raw = [];
+  if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+    if (Array.isArray(entry.answers)) raw = entry.answers;
+    else if (Array.isArray(entry.accepted)) raw = entry.accepted;
+    else if (entry.answer !== undefined && entry.answer !== null) raw = [entry.answer];
+    else if (entry.correct !== undefined && entry.correct !== null) raw = [entry.correct];
+    else if (entry.value !== undefined && entry.value !== null) raw = [entry.value];
+  } else if (Array.isArray(entry)) {
+    raw = entry;
+  } else if (entry !== null && entry !== undefined) {
+    raw = [entry];
+  }
+  return raw.filter((a) => a !== null && a !== undefined && String(a).trim().length > 0);
+}
+
 /** Validate a quiz configuration object (canonical or legacy) */
 function validateQuizConfig(cfg, label, errors) {
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) {
@@ -464,13 +481,50 @@ function validateQuizConfig(cfg, label, errors) {
     cfg.type === undefined
       ? 'mcq'
       : (typeof cfg.type === 'string' ? cfg.type.toLowerCase().trim() : '');
-  if (!['mcq', 'tf', 'fill'].includes(type)) {
-    errors.push(`${label}: "type" must be one of "mcq", "tf", "fill" (got ${JSON.stringify(cfg.type)}).`);
+  if (!['mcq', 'tf', 'fill', 'cloze'].includes(type)) {
+    errors.push(`${label}: "type" must be one of "mcq", "tf", "fill", "cloze" (got ${JSON.stringify(cfg.type)}).`);
     return;
   }
 
-  if (typeof cfg.question !== 'string' || !cfg.question.trim()) {
-    errors.push(`${label}: "question" must be a non-empty string.`);
+  if (type === 'cloze') {
+    const qStr = typeof cfg.question === 'string' ? cfg.question : '';
+    const tStr = typeof cfg.template === 'string' ? cfg.template : '';
+    if (cfg.question !== undefined && typeof cfg.question !== 'string') {
+      errors.push(`${label}: cloze "question" must be a string when provided.`);
+    }
+    if (cfg.template !== undefined && typeof cfg.template !== 'string') {
+      errors.push(`${label}: cloze "template" must be a string when provided.`);
+    }
+    if (!qStr.trim() && !tStr.trim()) {
+      errors.push(`${label}: cloze quiz must provide a non-empty "question" or "template" string.`);
+    }
+    const placeholderSource = /\{\{[^{}]*\}\}/.test(tStr)
+      ? tStr
+      : (/\{\{[^{}]*\}\}/.test(qStr) ? qStr : (tStr || qStr));
+    const placeholders = Array.from(placeholderSource.matchAll(/\{\{([^{}]*)\}\}/g));
+    if (placeholders.length < 1) {
+      errors.push(`${label}: cloze "question" or "template" must contain at least 1 "{{...}}" placeholder.`);
+    }
+
+    const rawBlanks = cfg.blanks !== undefined ? cfg.blanks : cfg.answers;
+    if (!Array.isArray(rawBlanks)) {
+      errors.push(`${label}: cloze quiz must provide a "blanks" or "answers" array.`);
+    } else {
+      if (placeholders.length > 0 && rawBlanks.length !== placeholders.length) {
+        errors.push(
+          `${label}: cloze blank count (${rawBlanks.length}) must match "{{...}}" placeholder count (${placeholders.length}).`
+        );
+      }
+      rawBlanks.forEach((blank, i) => {
+        if (extractClozeBlankAnswers(blank).length === 0) {
+          errors.push(`${label}: cloze blank[${i}] must have at least 1 non-empty accepted answer.`);
+        }
+      });
+    }
+  } else {
+    if (typeof cfg.question !== 'string' || !cfg.question.trim()) {
+      errors.push(`${label}: "question" must be a non-empty string.`);
+    }
   }
 
   if (type === 'mcq') {
@@ -512,6 +566,10 @@ function validateQuizConfig(cfg, label, errors) {
     }
   }
 
+  if (cfg.verify !== undefined && (cfg.verify === null || typeof cfg.verify !== 'object' || Array.isArray(cfg.verify))) {
+    errors.push(`${label}: "verify" when provided must be a JSON object.`);
+  }
+
   if (typeof cfg.explanation !== 'string' || !cfg.explanation.trim()) {
     errors.push(`${label}: "explanation" must be a non-empty string.`);
   }
@@ -538,6 +596,8 @@ export function validateDeck(html, options = {}) {
   const errors = [];
   const warnings = [];
   const src = String(html || '');
+  const canonicalWidgets = getCanonicalWidgets();
+  const interactiveExercises = getExerciseWidgets();
 
   const tags = scanHtmlTags(src, { skipRawText: true });
   const htmlNoBodies = stripScriptAndStyleBodies(src);
@@ -739,8 +799,8 @@ export function validateDeck(html, options = {}) {
 
     if (hasWidget) {
       const wName = (attrs['data-widget'] || '').trim();
-      if (!CANONICAL_WIDGETS.has(wName)) {
-        errors.push(`Unknown widget data-widget="${wName}" (not in canonical ${CANONICAL_WIDGETS.size}-widget registry).`);
+      if (!canonicalWidgets.has(wName)) {
+        errors.push(`Unknown widget data-widget="${wName}" (not in canonical ${canonicalWidgets.size}-widget registry).`);
       } else {
         widgetsFound[wName] = (widgetsFound[wName] || 0) + 1;
       }
@@ -884,7 +944,7 @@ export function validateDeck(html, options = {}) {
       const wName = (t.attrs['data-widget'] || '').trim();
       const classes = (t.attrs.class || '').split(/\s+/).filter(Boolean);
 
-      if (INTERACTIVE_EXERCISES.has(wName)) {
+      if (interactiveExercises.has(wName)) {
         exerciseCount++;
       } else if (!wName && LEGACY_EXERCISE_CLASSES.some((c) => classes.includes(c))) {
         exerciseCount++;
@@ -894,8 +954,9 @@ export function validateDeck(html, options = {}) {
       }
     }
     if (exerciseCount > 1) {
+      const exerciseList = Array.from(interactiveExercises).join(' / ');
       errors.push(
-        `Slide #${slideNum} has ${exerciseCount} interactive exercises (max 1 per <section>: conversion-exercise / tt-exercise / td-exercise).`
+        `Slide #${slideNum} has ${exerciseCount} interactive exercises (max 1 per <section>: ${exerciseList}).`
       );
     }
     if (idx > 0 && !hasSpeakerNotes) {

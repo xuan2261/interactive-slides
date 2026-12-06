@@ -1,0 +1,206 @@
+{
+  "ok": true,
+  "deck": "evals/decks/kinh-te-vi-mo-v6.html",
+  "reveal_ready": true,
+  "total_slides": 26,
+  "unique_slides_visited": 26,
+  "steps_taken": 60,
+  "console_errors": [],
+  "page_errors": [],
+  "external_requests": [],
+  "local_404s": [],
+  "layout_28px": {
+    "passed": true,
+    "horizontal_overflows": [],
+    "broken_images": [],
+    "widget_errors": 0,
+    "katex_errors": 0,
+    "logo_h2_overlaps": [],
+    "logo_indent_leaks": []
+  },
+  "plugin_checks": {
+    "passed": true,
+    "buttons": {
+      "checked": [
+        {
+          "name": "menu-icon",
+          "selector": ".slide-menu-button i, .slide-menu-button a, .slide-menu-button",
+          "width": 24,
+          "height": 28.7,
+          "visible": true
+        },
+        {
+          "name": "Bật/tắt bút ghi chú trên slide (C)",
+          "selector": "#customcontrols ul > li button",
+          "width": 24,
+          "height": 25.7,
+          "visible": true
+        },
+        {
+          "name": "Bật/tắt bảng đen (B)",
+          "selector": "#customcontrols ul > li button",
+          "width": 24,
+          "height": 25.7,
+          "visible": true
+        }
+      ],
+      "passed": true
+    },
+    "shortcuts_smoke": {
+      "tested": [
+        "B",
+        "C",
+        "M"
+      ],
+      "passed": true,
+      "errors_added": 0
+    }
+  },
+  "widget_checks": {
+    "quiz": {
+      "present": true,
+      "passed": true,
+      "badge_text": "✗ Chưa đúng!"
+    },
+    "random_picker": {
+      "present": true,
+      "passed": true,
+      "picked": "Nhóm Điều tiết (Nhà nước)"
+    },
+    "match_order": {
+      "present": true,
+      "passed": true,
+      "feedback": "1"
+    },
+    "diagram_hotspot": {
+      "present": true,
+      "passed": true,
+      "detail_text": "1. CS (Thặng dư tiêu dùng)Thặng dư tiêu dùng sau khi có giá trần Pc: người mua được hàng ở mức giá thấp Pc nhưng số lượn"
+    },
+    "branching_scenario": {
+      "present": true,
+      "passed": true,
+      "breadcrumb": "Bước 1 • Chính sách›Bước 2 • Hệ quả thiếu hụt"
+    },
+    "parametric_plot": {
+      "present": true,
+      "passed": true,
+      "path_count": 2,
+      "had_slider": true,
+      "path_changed": true
+    }
+  },
+  "font_scale_56px": {
+    "passed": true,
+    "achieved_px": 56.0,
+    "used_toolbar_button": true,
+    "samples": [
+      {
+        "slide": [
+          0,
+          0
+        ],
+        "rect_ok": true,
+        "horizontal_ok": true,
+        "vertical_scroll_ok": true,
+        "metrics": {
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 803,
+          "clientHeight": 720,
+          "overflowY": "auto",
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 83
+        }
+      },
+      {
+        "slide": [
+          6,
+          0
+        ],
+        "rect_ok": true,
+        "horizontal_ok": true,
+        "vertical_scroll_ok": true,
+        "metrics": {
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 2175,
+          "clientHeight": 720,
+          "overflowY": "auto",
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
+        }
+      },
+      {
+        "slide": [
+          13,
+          0
+        ],
+        "rect_ok": true,
+        "horizontal_ok": true,
+        "vertical_scroll_ok": true,
+        "metrics": {
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 1266,
+          "clientHeight": 720,
+          "overflowY": "auto",
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
+        }
+      },
+      {
+        "slide": [
+          19,
+          0
+        ],
+        "rect_ok": true,
+        "horizontal_ok": true,
+        "vertical_scroll_ok": true,
+        "metrics": {
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 1153,
+          "clientHeight": 720,
+          "overflowY": "auto",
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
+        }
+      },
+      {
+        "slide": [
+          25,
+          0
+        ],
+        "rect_ok": true,
+        "horizontal_ok": true,
+        "vertical_scroll_ok": true,
+        "metrics": {
+          "rectWidth": 1254.4,
+          "rectHeight": 705.6,
+          "scrollWidth": 1280,
+          "clientWidth": 1280,
+          "scrollHeight": 1911,
+          "clientHeight": 720,
+          "overflowY": "auto",
+          "hasOverflowClass": true,
+          "needsScroll": true,
+          "scrollTopAfter": 100
+        }
+      }
+    ]
+  },
+  "screenshots_saved": []
+}
